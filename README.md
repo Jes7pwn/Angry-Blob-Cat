@@ -2,7 +2,8 @@
 
 A personal assistant that lives on your Windows desktop and runs on a **free local AI model** through [Ollama](https://ollama.com). Nothing you type leaves your PC.
 
-![Screenshot](assets/screenshot.png)
+<img width="480" height="680" alt="image" src="https://github.com/user-attachments/assets/e634b339-90d2-4025-99b7-0b7234ffde59" />
+
 
 ## Quick tip first
 
