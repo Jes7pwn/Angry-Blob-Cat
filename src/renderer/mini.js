@@ -53,14 +53,20 @@ window.assistant.onMiniStart(() => {
 });
 
 // Reply pieces arrive here as they stream in.
+let drawPending = false;
 window.assistant.onMiniToken((piece) => {
   reply += piece;
-  replyEl.textContent = reply;
-  replyEl.scrollTop = replyEl.scrollHeight;
+  if (drawPending) return;
+  drawPending = true;
+  requestAnimationFrame(() => {
+    drawPending = false;
+    window.renderMarkdown(replyEl, reply, { streaming: true });
+    replyEl.scrollTop = replyEl.scrollHeight;
+  });
 });
 window.assistant.onMiniDone(({ text, error }) => {
   if (error) replyEl.textContent = `😾 ${error}`;
-  else if (text) replyEl.textContent = text;
+  else if (text) window.renderMarkdown(replyEl, text);
   askEl.disabled = false;
   askEl.focus();
 });

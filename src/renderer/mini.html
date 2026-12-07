@@ -5,6 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:" />
   <title>Angry Blob Cat</title>
   <link rel="stylesheet" href="buddy.css" />
+  <link rel="stylesheet" href="markdown.css" />
   <link rel="stylesheet" href="mini.css" />
 </head>
 <body>
@@ -26,6 +27,11 @@
     <div id="label" hidden></div>
   </div>
 
+  <!-- Markdown, HTML cleaning and code coloring (from node_modules) -->
+  <script src="../../node_modules/marked/lib/marked.umd.js"></script>
+  <script src="../../node_modules/dompurify/dist/purify.min.js"></script>
+  <script src="../../node_modules/@highlightjs/cdn-assets/highlight.min.js"></script>
+  <script src="markdown.js"></script>
   <script src="buddy.js"></script>
   <script src="theme.js"></script>
   <script src="mini.js"></script>

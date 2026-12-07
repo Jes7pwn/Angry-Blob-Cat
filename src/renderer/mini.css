@@ -71,7 +71,8 @@ body { display: flex; flex-direction: column; justify-content: flex-end; }
 #reply {
   flex: 1;
   overflow-y: auto;
-  white-space: pre-wrap;
+  --line: color-mix(in srgb, var(--text, #ececf1) 16%, transparent);
+  --code: color-mix(in srgb, var(--bg, #15151c) 70%, black);
   word-wrap: break-word;
   user-select: text;
   line-height: 1.4;

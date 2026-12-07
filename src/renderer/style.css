@@ -34,33 +34,111 @@ header select { flex: 1; }
 main {
   flex: 1;
   overflow-y: auto;
-  padding: 12px;
+  padding: 14px 12px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
+  scroll-behavior: smooth;
 }
+
+/* slim scrollbars that match the theme */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- Message rows ---------- */
+.row { display: flex; gap: 8px; align-items: flex-start; animation: pop-in 0.18s ease-out; }
+.row.user { justify-content: flex-end; }
+.row.error { justify-content: stretch; }
+.row .content { display: flex; flex-direction: column; min-width: 0; max-width: 88%; }
+.row.user .content { align-items: flex-end; max-width: 80%; }
+.row.error .content { max-width: 100%; flex: 1; }
+
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* the character's little face next to each answer */
+.avatar {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--buddy-body) 18%, var(--panel));
+  padding: 2px;
+  overflow: hidden;
+}
+.buddy.static * { animation: none !important; }
+.buddy.static .dots { display: none; }
 
 .msg {
-  max-width: 90%;
-  padding: 8px 12px;
-  border-radius: 10px;
-  white-space: pre-wrap;
+  padding: 9px 13px;
+  border-radius: 14px;
   word-wrap: break-word;
 }
-.msg.user { align-self: flex-end; background: var(--you); }
-.msg.assistant { align-self: flex-start; background: var(--panel); }
-.msg.error { align-self: stretch; background: color-mix(in srgb, #e5484d 30%, var(--panel)); }
-
-.msg pre {
-  background: var(--code);
-  padding: 8px;
-  border-radius: 6px;
-  overflow-x: auto;
-  white-space: pre;
-  font-family: Consolas, monospace;
+.msg.user {
+  background: var(--you);
+  border-bottom-right-radius: 4px;
+  white-space: pre-wrap;
+}
+.msg.assistant {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-top-left-radius: 4px;
+  min-width: 48px;
+}
+.msg.error {
+  background: color-mix(in srgb, #e5484d 22%, var(--panel));
+  border: 1px solid color-mix(in srgb, #e5484d 45%, transparent);
+  white-space: pre-wrap;
 }
 
-.empty { color: var(--muted); text-align: center; margin-top: 30%; }
+/* tool chips above an answer: "Checking your calendar" */
+.tools { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.tools:empty { display: none; }
+.chip {
+  font-size: 11.5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.chip::before { content: '🔧 '; }
+.chip.running::after { content: '…'; }
+.chip.done::before { content: '✓ '; color: var(--accent); }
+
+/* bouncing dots while waiting */
+.typing { display: inline-flex; gap: 4px; padding: 4px 2px; }
+.typing i {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--muted);
+  animation: typing 1s infinite ease-in-out;
+}
+.typing i:nth-child(2) { animation-delay: 0.15s; }
+.typing i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes typing {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+  30%           { transform: translateY(-5px); opacity: 1; }
+}
+
+/* "Copy" under a finished answer, shown on hover */
+.actions { display: flex; gap: 6px; margin-top: 3px; opacity: 0; transition: opacity 0.15s; }
+.row:hover .actions { opacity: 1; }
+.actions button {
+  font-size: 11px;
+  padding: 1px 8px;
+  border-radius: 6px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+}
+.actions button:hover { color: var(--text); border-color: var(--line); }
+
+.empty { color: var(--muted); text-align: center; margin-top: 30%; line-height: 1.7; }
 
 textarea, input, select, button {
   font: inherit;
@@ -90,7 +168,6 @@ dialog input, dialog textarea { display: block; width: 100%; margin-top: 4px; }
 .row { display: flex; justify-content: flex-end; gap: 8px; }
 .note { color: var(--muted); min-height: 1em; }
 
-.tool { align-self: flex-start; color: var(--muted); font-size: 12px; }
 fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 12px; }
 .row.left { justify-content: flex-start; flex-wrap: wrap; }
 

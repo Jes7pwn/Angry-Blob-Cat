@@ -24,34 +24,76 @@ let history = [];
 let busy = false;
 
 // ---------- Drawing messages ----------
+//
+// Each message is a "row":
+//
+//   assistant:  [avatar] ┌ 🔧 Checking your calendar ✓ ┐   <- tool chips
+//                        │ formatted Markdown answer    │   <- bubble
+//                        └ Copy                         ┘   <- actions
+//
+//   you:                          ┌ your text ┐
+//                                 └───────────┘
 
-// Turn text into safe HTML pieces. Text between ``` marks becomes a code box.
-// We use textContent (never innerHTML) so the model can't inject HTML.
-function renderText(el, text) {
-  el.replaceChildren();
-  const parts = text.split('```');
-  parts.forEach((part, i) => {
-    if (i % 2 === 1) {
-      // Inside a code block. Drop the language name on the first line, if any.
-      const pre = document.createElement('pre');
-      pre.textContent = part.replace(/^[a-zA-Z0-9_+-]*\n/, '');
-      el.appendChild(pre);
-    } else if (part) {
-      // Trim blank lines next to code boxes so there are no big gaps.
-      const trimmed = part.replace(i > 0 ? /^\n+/ : /^$/, '').replace(i < parts.length - 1 ? /\n+$/ : /^$/, '');
-      el.appendChild(document.createTextNode(trimmed));
-    }
-  });
+let avatarImage = null; // your custom picture, if you chose one
+
+function scrollToBottom() {
+  messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
-function addBubble(role, text = '') {
+function addRow(role, text = '') {
   messagesEl.querySelector('.empty')?.remove();
-  const el = document.createElement('div');
-  el.className = `msg ${role}`;
-  renderText(el, text);
-  messagesEl.appendChild(el);
-  messagesEl.scrollTop = messagesEl.scrollHeight;
-  return el;
+  const row = document.createElement('div');
+  row.className = `row ${role}`;
+  const content = document.createElement('div');
+  content.className = 'content';
+  const bubble = document.createElement('div');
+  bubble.className = `msg ${role}`;
+
+  if (role === 'assistant') {
+    const avatar = document.createElement('div');
+    avatar.className = 'avatar';
+    window.createBuddy(avatar, avatarImage, currentCharacter).setState('idle');
+    avatar.classList.add('static'); // a still picture, not animated
+    const tools = document.createElement('div');
+    tools.className = 'tools';
+    content.append(tools, bubble);
+    row.append(avatar, content);
+    if (text) window.renderMarkdown(bubble, text);
+  } else {
+    bubble.textContent = text; // your text and errors are shown exactly as typed
+    content.append(bubble);
+    row.append(content);
+  }
+  messagesEl.appendChild(row);
+  scrollToBottom();
+  return { row, bubble, tools: row.querySelector('.tools') };
+}
+
+// Three bouncing dots while waiting for the first words.
+function showTyping(bubble) {
+  bubble.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
+}
+
+// Small action bar under a finished answer.
+function addActions(row, text) {
+  const bar = document.createElement('div');
+  bar.className = 'actions';
+  const copy = document.createElement('button');
+  copy.type = 'button';
+  copy.textContent = 'Copy';
+  copy.title = 'Copy this answer';
+  copy.addEventListener('click', () => {
+    window.assistant.copyText(text);
+    copy.textContent = 'Copied ✓';
+    setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
+  });
+  bar.append(copy);
+  row.querySelector('.content').append(bar);
+}
+
+// Errors use the same row style as you, but in red.
+function addBubble(role, text) {
+  return addRow(role, text).bubble;
 }
 
 function showEmpty() {
@@ -77,47 +119,64 @@ async function send() {
   }
 
   inputEl.value = '';
-  addBubble('user', text);
+  addRow('user', text);
   history.push({ role: 'user', content: text });
 
-  const bubble = addBubble('assistant', '…');
+  const { row, bubble, tools } = addRow('assistant');
+  showTyping(bubble);
   let reply = '';
   setBusy(true);
+
+  // Re-draw at most once per screen frame, so long replies stay smooth.
+  let drawPending = false;
+  const draw = () => {
+    if (drawPending) return;
+    drawPending = true;
+    requestAnimationFrame(() => {
+      drawPending = false;
+      window.renderMarkdown(bubble, reply, { streaming: true });
+      scrollToBottom();
+    });
+  };
 
   // Each time main.js forwards a new piece, add it to the bubble.
   const stopListening = window.assistant.onToken((piece) => {
     reply += piece;
-    renderText(bubble, reply);
-    messagesEl.scrollTop = messagesEl.scrollHeight;
+    draw();
   });
 
-  // When the assistant uses a tool, show a small grey line like "🔧 Searching Gmail…".
+  // When the assistant uses a tool, add a chip like "🔧 Searching Gmail".
   // Any text it wrote before the tool call is cleared, because the real answer comes after.
   const stopToolListening = window.assistant.onTool((label) => {
-    const line = document.createElement('div');
-    line.className = 'tool';
-    line.textContent = `🔧 ${label}…`;
-    messagesEl.insertBefore(line, bubble);
+    tools.querySelectorAll('.chip.running').forEach((c) => c.classList.replace('running', 'done'));
+    const chip = document.createElement('span');
+    chip.className = 'chip running';
+    chip.textContent = label;
+    tools.appendChild(chip);
     reply = '';
-    renderText(bubble, '…');
+    showTyping(bubble);
+    scrollToBottom();
   });
 
   const result = await window.assistant.send(history);
   stopListening();
   stopToolListening();
   setBusy(false);
+  tools.querySelectorAll('.chip.running').forEach((c) => c.classList.replace('running', 'done'));
 
   if (result.ok) {
     // The final text from main.js is the source of truth. (The last streamed
     // pieces can arrive a moment after the result, so we don't rely on them.)
     if (result.text) reply = result.text;
-    renderText(bubble, reply || (result.stopped ? '(stopped)' : '(no reply)'));
+    window.renderMarkdown(bubble, reply || (result.stopped ? '_(stopped)_' : '_(no reply)_'));
+    if (reply) addActions(row, reply);
     history.push({ role: 'assistant', content: reply });
   } else {
-    bubble.remove();
+    row.remove();
     history.pop(); // forget the message that failed, so you can retry
     addBubble('error', friendlyError(result.error));
   }
+  scrollToBottom();
   inputEl.focus();
 }
 
@@ -360,7 +419,8 @@ const greeting = () => (window.CHARACTERS[currentCharacter] || window.CHARACTERS
 async function loadBuddy() {
   const s = await window.assistant.getSettings();
   currentCharacter = s.character;
-  buddy = window.createBuddy($('buddy'), await window.assistant.getAvatar(), s.character);
+  avatarImage = await window.assistant.getAvatar();
+  buddy = window.createBuddy($('buddy'), avatarImage, s.character);
   $('buddyStatus').textContent = greeting();
 }
 window.assistant.onBuddyState(({ state, label }) => {

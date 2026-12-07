@@ -17,7 +17,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, nativeImage, dialog, screen } = require('electron');
+const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, nativeImage, dialog, screen, clipboard, shell } = require('electron');
 // Keep settings in %APPDATA%\\desktop-assistant, even in the installed version
 // (otherwise Windows would use a new folder named after "Desktop Assistant"
 // and you'd lose your settings and Google sign-in).
@@ -82,6 +82,7 @@ function createWindow() {
   });
 
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  openLinksOutside(win);
   win.once('ready-to-show', () => {
     if (startHidden) buddyWin.showInactive(); // started with Windows: just the buddy
     else win.show();
@@ -133,6 +134,7 @@ function createBuddyWindow() {
     }
   });
   buddyWin.loadFile(path.join(__dirname, 'renderer', 'mini.html'));
+  openLinksOutside(buddyWin);
   buddyWin.on('close', (event) => {
     if (!quitting) { event.preventDefault(); buddyWin.hide(); }
   });
@@ -460,6 +462,19 @@ ipcMain.handle('pc:removeFolder', (_event, folder) =>
 
 // ---------- IPC: buddy and avatar ----------
 ipcMain.handle('app:minimize', () => minimizeToBuddy());
+ipcMain.handle('clipboard:write', (_event, text) => clipboard.writeText(String(text)));
+
+// Links in answers open in your normal browser, never inside the app.
+function openLinksOutside(w) {
+  w.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:|^obsidian:/i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  w.webContents.on('will-navigate', (event, url) => {
+    event.preventDefault();
+    if (/^https?:|^obsidian:/i.test(url)) shell.openExternal(url);
+  });
+}
 
 // ---------- IPC: updates ----------
 ipcMain.handle('update:status', () => updater.status());

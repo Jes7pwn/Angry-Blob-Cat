@@ -9,6 +9,14 @@ A grumpy-but-helpful chibi cat blob that lives on your Windows desktop. It's a p
 
 Press **Ctrl + Shift + Space** anywhere in Windows to open the assistant, or shrink it back to the floating buddy. Closing the window hides it to the tray. To quit, right-click the purple tray icon and choose **Quit**.
 
+## Chat formatting
+
+Answers are shown as real **Markdown**: headings, bold and italics, numbered and bullet lists, checkboxes, tables, quotes and links (links open in your browser). Code blocks get **colors**, a **language label** and a **Copy** button. Hover over an answer to **Copy** the whole thing.
+
+Each answer has your character's face next to it, **tool chips** above it (like "✓ Checking your calendar"), and bouncing dots while it thinks. The mini chat box uses the same formatting.
+
+Safety: answers are cleaned with DOMPurify before they're shown, so HTML from a web page can't run scripts in the app. Pictures from answers are blocked.
+
 ## Characters
 
 Pick your buddy in **⚙ Settings → Theme → Character**:

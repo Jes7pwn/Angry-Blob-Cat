@@ -48,6 +48,8 @@ contextBridge.exposeInMainWorld('assistant', {
   addPcFolder: () => ipcRenderer.invoke('pc:addFolder'),
   removePcFolder: (folder) => ipcRenderer.invoke('pc:removeFolder', folder),
 
+  copyText: (text) => ipcRenderer.invoke('clipboard:write', text),
+
   // Updates
   updateStatus: () => ipcRenderer.invoke('update:status'),
   checkForUpdates: () => ipcRenderer.invoke('update:check'),
