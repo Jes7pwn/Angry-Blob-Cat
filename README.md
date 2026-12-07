@@ -22,7 +22,44 @@ Press **Ctrl + Shift + Space** anywhere in Windows to open the assistant, or shr
  [ Chat window ]  <--click buddy----  [ floating buddy ]
 ```
 
-## Setup (one time)
+## Install it as a Windows program
+
+**Quick tip first:** the easy way is to download **Desktop-Assistant-Setup-x.y.z.exe** from the [Releases page](https://github.com/Jes7pwn/desktop-assistant/releases) and run it. You still need Ollama running.
+
+1. Download the newest **Setup .exe** from **Releases**.
+2. Run it. Windows may show **"Windows protected your PC"** because the app isn't signed with a paid certificate. Click **More info**, then **Run anyway**.
+3. Choose where to install it and click **Install**.
+4. Open **Desktop Assistant** from the Start menu or the desktop shortcut.
+5. Optional: in **⚙ Settings**, tick **Start with Windows**. It will then open quietly as the floating buddy when you log in.
+
+Your settings, Google sign-in and avatar carry over from the `npm start` version, because both use `%APPDATA%\desktop-assistant`.
+
+**To uninstall:** Windows Settings → Apps → Installed apps → Desktop Assistant → Uninstall.
+
+### How the installer gets built
+
+```
+ you push code to GitHub
+        |
+        v
+ GitHub Actions (a Windows computer GitHub lends us)
+   npm ci  ->  npm run check  ->  electron-builder
+        |
+        v
+ Desktop-Assistant-Setup-x.y.z.exe
+   - every push: on the Actions run page, under "Artifacts"
+   - tags like v0.4.0: on the Releases page
+```
+
+To make a new release: change `"version"` in `package.json`, then in PowerShell:
+```powershell
+git tag v0.4.0
+git push origin v0.4.0
+```
+
+To build the installer on your own PC instead: `npm install`, then `npm run dist`. The installer appears in the `dist` folder.
+
+## Run from the code (for development)
 
 1. **Make sure Ollama is running.** Look for the llama icon in your system tray. If it isn't there, open "Ollama" from the Start menu.
 2. **Download a model** (skip this if you already have one). Open PowerShell and run:
@@ -131,6 +168,8 @@ This takes about 10 minutes, one time. You're making your own private "app" in G
 | `src/google/calendar.js` | List and add calendar events |
 | `src/google/tasks.js` | List, add, and complete Google Tasks |
 | `src/google/drive.js` | Search and read Drive files |
+| `build/icon.ico` | The app icon used by the installer and the .exe |
+| `.github/workflows/build-windows.yml` | Builds the installer on GitHub |
 | `src/settings.js` | Saves your settings to `%APPDATA%\desktop-assistant\settings.json` |
 | `src/renderer/` | The chat window you see and type in |
 | `src/renderer/buddy.js`, `buddy.css` | The buddy avatar and its animations (idle, thinking, talking) |

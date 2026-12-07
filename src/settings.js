@@ -17,6 +17,7 @@ const DEFAULTS = {
   ollamaUrl: 'http://127.0.0.1:11434', // where Ollama listens on your PC
   model: '',                            // empty = pick the first model Ollama has
   hotkey: 'Control+Shift+Space',        // shortcut that shows/hides the window
+  startWithWindows: false,              // open quietly (as the buddy) when you log in
   systemPrompt:
     'You are a friendly personal assistant running on the user\'s Windows PC. ' +
     'Give clear, step-by-step answers. Put the most useful tip first. ' +

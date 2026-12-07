@@ -18,6 +18,12 @@
 const fs = require('fs');
 const path = require('path');
 const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, nativeImage, dialog, screen } = require('electron');
+// Keep settings in %APPDATA%\\desktop-assistant, even in the installed version
+// (otherwise Windows would use a new folder named after "Desktop Assistant"
+// and you'd lose your settings and Google sign-in).
+app.setPath('userData', path.join(app.getPath('appData'), 'desktop-assistant'));
+app.setAppUserModelId('com.jes7pwn.desktopassistant'); // groups the taskbar icon correctly
+
 const settings = require('./settings');
 const ollama = require('./ollama');
 const tools = require('./tools');
@@ -30,6 +36,16 @@ let buddyWin = null;     // the small floating buddy (shown when minimized)
 let tray = null;         // the tray icon
 let quitting = false;    // true when the user really wants to quit
 let currentChat = null;  // lets the Stop button cancel a reply
+
+// When Windows starts the app at login, it passes --hidden so it starts quietly.
+const startHidden = process.argv.includes('--hidden');
+
+// ---------- Start with Windows ----------
+// Only works in the installed version (not with "npm start").
+function applyStartWithWindows(on) {
+  if (!app.isPackaged) return;
+  app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden'] });
+}
 
 // Only allow one copy of the app. Opening it again just shows the window.
 if (!app.requestSingleInstanceLock()) {
@@ -46,7 +62,8 @@ function createWindow() {
     minWidth: 360,
     minHeight: 420,
     title: 'Assistant',
-    icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+    icon: path.join(__dirname, '..', 'assets', 'icon-256.png'),
+    show: false, // shown once it's ready (or kept hidden when starting with Windows)
     backgroundColor: '#15151c',
     autoHideMenuBar: true,
     webPreferences: {
@@ -58,6 +75,10 @@ function createWindow() {
   });
 
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.once('ready-to-show', () => {
+    if (startHidden) buddyWin.showInactive(); // started with Windows: just the buddy
+    else win.show();
+  });
 
   // The minimize button turns the window into the floating buddy.
   win.on('minimize', (event) => {
@@ -165,6 +186,7 @@ ipcMain.handle('settings:get', () => settings.load());
 
 ipcMain.handle('settings:save', (_event, changes) => {
   const next = settings.save(changes);
+  if ('startWithWindows' in changes) applyStartWithWindows(next.startWithWindows);
   const ok = registerHotkey(next.hotkey);
   return { settings: next, hotkeyOk: ok };
 });
@@ -353,6 +375,7 @@ app.whenReady().then(() => {
   createBuddyWindow();
   createTray();
   registerHotkey(settings.load().hotkey);
+  applyStartWithWindows(settings.load().startWithWindows);
 });
 
 app.on('before-quit', () => { quitting = true; });

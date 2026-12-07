@@ -1,17 +1,50 @@
 {
   "name": "desktop-assistant",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A personal desktop assistant that runs on a local Ollama model.",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "check": "node --check src/main.js && node --check src/preload.js && node --check src/ollama.js && node --check src/settings.js && node --check src/tools.js && node --check src/google/auth.js && node --check src/google/gmail.js && node --check src/google/calendar.js && node --check src/google/drive.js && node --check src/google/tasks.js && node --check src/renderer/renderer.js && node --check src/renderer/buddy.js && node --check src/renderer/mini.js"
+    "check": "node --check src/main.js && node --check src/preload.js && node --check src/ollama.js && node --check src/settings.js && node --check src/tools.js && node --check src/google/auth.js && node --check src/google/gmail.js && node --check src/google/calendar.js && node --check src/google/drive.js && node --check src/google/tasks.js && node --check src/renderer/renderer.js && node --check src/renderer/buddy.js && node --check src/renderer/mini.js",
+    "dist": "electron-builder --win --x64",
+    "dist:dir": "electron-builder --win --x64 --dir"
   },
   "license": "MIT",
   "devDependencies": {
-    "electron": "^45.6.1"
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
   },
   "dependencies": {
     "google-auth-library": "^11.3.4"
+  },
+  "productName": "Desktop Assistant",
+  "author": "Jes7pwn",
+  "build": {
+    "appId": "com.jes7pwn.desktopassistant",
+    "productName": "Desktop Assistant",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Desktop Assistant",
+      "artifactName": "Desktop-Assistant-Setup-${version}.${ext}"
+    }
   }
 }

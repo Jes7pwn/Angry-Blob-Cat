@@ -103,3 +103,6 @@ fieldset { border: 1px solid #33334a; border-radius: 8px; margin: 0 0 12px; }
 }
 #buddyBar #buddy { width: 64px; height: 64px; flex: none; }
 #buddyStatus { color: var(--muted); }
+
+dialog label.check { display: flex; align-items: center; gap: 8px; }
+dialog label.check input { width: auto; display: inline; margin: 0; }

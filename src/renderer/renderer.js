@@ -156,6 +156,7 @@ async function loadModels() {
 async function openSettings() {
   const s = await window.assistant.getSettings();
   $('hotkey').value = s.hotkey;
+  $('startWithWindows').checked = !!s.startWithWindows;
   $('ollamaUrl').value = s.ollamaUrl;
   $('systemPrompt').value = s.systemPrompt;
   $('settingsNote').textContent = '';
@@ -193,6 +194,7 @@ async function saveSettings(event) {
   event.preventDefault();
   const { hotkeyOk } = await window.assistant.saveSettings({
     hotkey: $('hotkey').value.trim(),
+    startWithWindows: $('startWithWindows').checked,
     ollamaUrl: $('ollamaUrl').value.trim().replace(/\/$/, ''),
     systemPrompt: $('systemPrompt').value
   });
