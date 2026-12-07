@@ -87,7 +87,16 @@ function addActions(row, text) {
     copy.textContent = 'Copied ✓';
     setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
   });
-  bar.append(copy);
+  // 🔊 Read this answer aloud (works even when "Read answers aloud" is off).
+  const listen = document.createElement('button');
+  listen.type = 'button';
+  listen.textContent = '🔊 Listen';
+  listen.title = 'Read this answer aloud (click again to stop)';
+  listen.addEventListener('click', () => {
+    if (window.speechSynthesis?.speaking) window.voice.stopSpeaking();
+    else window.voice.speak(text, { force: true });
+  });
+  bar.append(copy, listen);
   row.querySelector('.content').append(bar);
 }
 
@@ -119,6 +128,7 @@ async function send() {
   }
 
   inputEl.value = '';
+  window.voice.stopSpeaking(); // a new question interrupts the old answer
   addRow('user', text);
   history.push({ role: 'user', content: text });
 
@@ -170,6 +180,7 @@ async function send() {
     if (result.text) reply = result.text;
     window.renderMarkdown(bubble, reply || (result.stopped ? '_(stopped)_' : '_(no reply)_'));
     if (reply) addActions(row, reply);
+    if (reply && !result.stopped) window.voice.speak(reply); // only if "Read answers aloud" is on
     history.push({ role: 'assistant', content: reply });
   } else {
     row.remove();
@@ -279,6 +290,8 @@ async function openSettings() {
     if (!editor.isCustom()) editor.usePreset(window.CHARACTER_PRESETS[editedCharacter]);
   };
 
+  await fillSoundTab(s);
+
   showTab('general');
   $('settings').showModal();
 }
@@ -380,8 +393,11 @@ async function saveSettings(event) {
     obsidian: { ...(await window.assistant.getSettings()).obsidian, tasksNote: $('tasksNote').value.trim() || 'Tasks.md' },
     theme: editedTheme,
     themePreset: editedPreset,
-    character: editedCharacter
+    character: editedCharacter,
+    ...readSoundTab()
   });
+  window.voice.refresh(); // use the new sound/voice settings right away
+  applyVoiceButtons();
   savedTheme = editedTheme;
   $('settings').returnValue = 'save';
   if (!hotkeyOk) {
@@ -395,7 +411,7 @@ async function saveSettings(event) {
 // ---------- Wire up buttons and keys ----------
 
 $('send').addEventListener('click', send);
-$('stop').addEventListener('click', () => window.assistant.stop());
+$('stop').addEventListener('click', () => { window.assistant.stop(); window.voice.stopSpeaking(); });
 $('newChat').addEventListener('click', () => { history = []; showEmpty(); inputEl.focus(); });
 $('openSettings').addEventListener('click', openSettings);
 $('saveSettings').addEventListener('click', saveSettings);
@@ -480,3 +496,176 @@ window.assistant.getSettings().then((s) => window.applyTheme(s.theme));
 loadModels();
 loadBuddy().then(() => { if (!history.length) showEmpty(); });
 inputEl.focus();
+
+
+// ---------- Sounds, voice and microphone ----------
+//
+//   main.js says "play the reply sound"  ->  voice.js plays the file
+//   answer finished                      ->  voice.js reads it aloud (if on)
+//   🎤 click -> recording (red)  -> click again -> Whisper turns it into text
+//
+
+window.assistant.onPlaySound((name) => window.voice.playSound(name));
+
+// Mouth moves while talking (in this window and on the floating cat).
+window.voice.setTalkHandler((on) => window.assistant.setTalking(on));
+
+// 🔇 / 🔊 button in the top bar: quick on/off for "Read answers aloud".
+async function applyVoiceButtons() {
+  const s = await window.assistant.getSettings();
+  $('voiceToggle').textContent = s.voice.speak ? '🔊' : '🔇';
+  $('voiceToggle').classList.toggle('on', s.voice.speak);
+  $('mic').hidden = !s.voiceInput.enabled;
+}
+$('voiceToggle').addEventListener('click', async () => {
+  const s = await window.assistant.getSettings();
+  await window.assistant.saveSettings({ voice: { ...s.voice, speak: !s.voice.speak } });
+  if (s.voice.speak) window.voice.stopSpeaking();
+  window.voice.refresh();
+  applyVoiceButtons();
+});
+applyVoiceButtons();
+
+// 🎤 Microphone. Shared by the main window and the mini chat (mini.js).
+//   First click: start recording.  Second click: stop and turn speech into text.
+async function micClick() {
+  const mic = $('mic');
+  if (busy || mic.classList.contains('working')) return;
+  if (!window.voice.isListening()) {
+    try {
+      window.voice.stopSpeaking();
+      await window.voice.startListening();
+      mic.classList.add('recording');
+      mic.title = 'Listening… click to stop';
+    } catch (err) {
+      addBubble('error', `Couldn't use the microphone (${err.message}). Check Windows Settings → Privacy & security → Microphone. Tip: Win+H also lets you dictate into any box.`);
+    }
+    return;
+  }
+  mic.classList.replace('recording', 'working');
+  mic.title = 'Turning your words into text…';
+  const before = inputEl.placeholder;
+  inputEl.placeholder = '🎧 Listening back…';
+  try {
+    const text = await window.voice.stopListening({
+      onProgress: (pct) => { inputEl.placeholder = `⬇️ Downloading the voice model (first time only)… ${pct}%`; }
+    });
+    if (text) {
+      inputEl.value = (inputEl.value ? inputEl.value + ' ' : '') + text;
+      const s = await window.assistant.getSettings();
+      if (s.voiceInput.autoSend) send();
+      else inputEl.focus();
+    }
+  } catch (err) {
+    addBubble('error', `Voice input didn't work: ${err.message}. Tip: press Win+H to use Windows dictation instead.`);
+  } finally {
+    mic.classList.remove('working', 'recording');
+    mic.title = 'Talk instead of typing (click to start, click again to stop)';
+    inputEl.placeholder = before;
+  }
+}
+$('mic').addEventListener('click', micClick);
+
+// ----- Settings → Sounds & Voice tab -----
+
+const SOUND_LABELS = {
+  reply: '💬 Answer ready',
+  notify: '🔔 Answer ready (while away)',
+  action: '✅ Action done',
+  error: '⚠️ Something went wrong'
+};
+
+async function showSoundRows(s) {
+  const info = await window.assistant.soundInfo(); // { reply: 'my-ding.mp3' or null, ... }
+  $('soundRows').replaceChildren(...Object.keys(SOUND_LABELS).map((name) => {
+    const row = document.createElement('div');
+    row.className = 'sound-row';
+    row.innerHTML = `
+      <label class="check"><input type="checkbox" data-event="${name}" /> <span></span></label>
+      <span class="file"></span>
+      <button type="button" data-do="play" title="Play">▶</button>
+      <button type="button" data-do="choose" title="Use your own .mp3 or .wav">Choose…</button>
+      <button type="button" data-do="reset" title="Back to the built-in sound">Reset</button>`;
+    row.querySelector('span').textContent = SOUND_LABELS[name];
+    row.querySelector('input').checked = s.alerts.events[name] !== false;
+    row.querySelector('.file').textContent = info[name] ? `🎵 ${info[name]}` : 'built-in';
+    row.querySelector('[data-do="play"]').onclick = async () => {
+      window.voice.refresh();
+      window.voice.playSound(name, { force: true, volume: Number($('volume').value) });
+    };
+    row.querySelector('[data-do="choose"]').onclick = async () => {
+      const r = await window.assistant.chooseSound(name);
+      if (r?.error) $('settingsNote').textContent = r.error;
+      window.voice.refresh();
+      showSoundRows(s);
+    };
+    row.querySelector('[data-do="reset"]').onclick = async () => {
+      await window.assistant.resetSound(name);
+      window.voice.refresh();
+      showSoundRows(s);
+    };
+    return row;
+  }));
+}
+
+function fillVoiceList(selected) {
+  const list = window.voice.voices();
+  $('voiceName').replaceChildren(
+    new Option('Windows default voice', ''),
+    ...list.map((v) => new Option(`${v.name} (${v.lang})`, v.name))
+  );
+  $('voiceName').value = list.some((v) => v.name === selected) ? selected : '';
+}
+
+async function fillSoundTab(s) {
+  $('notifyReplies').checked = s.alerts.notifyReplies;
+  $('notifyActions').checked = s.alerts.notifyActions;
+  $('soundOn').checked = s.alerts.sound;
+  $('volume').value = s.alerts.volume;
+  await showSoundRows(s);
+
+  $('speakOn').checked = s.voice.speak;
+  fillVoiceList(s.voice.name);
+  // Windows loads its voice list a moment later, so fill it again when ready.
+  if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => fillVoiceList($('voiceName').value || s.voice.name);
+  $('voiceRate').value = s.voice.rate;
+  $('charPitch').checked = !s.voice.pitch;
+  $('voicePitch').value = s.voice.pitch || window.voice.CHARACTER_PITCH[s.character] || 1;
+  $('voicePitch').disabled = $('charPitch').checked;
+
+  $('micOn').checked = s.voiceInput.enabled;
+  $('autoSend').checked = s.voiceInput.autoSend;
+  $('sttModel').value = s.voiceInput.model;
+}
+$('charPitch').addEventListener('change', () => { $('voicePitch').disabled = $('charPitch').checked; });
+
+function readSoundTab() {
+  const events = {};
+  document.querySelectorAll('#soundRows input[data-event]').forEach((c) => { events[c.dataset.event] = c.checked; });
+  return {
+    alerts: {
+      notifyReplies: $('notifyReplies').checked,
+      notifyActions: $('notifyActions').checked,
+      sound: $('soundOn').checked,
+      volume: Number($('volume').value),
+      events
+    },
+    voice: {
+      speak: $('speakOn').checked,
+      name: $('voiceName').value,
+      rate: Number($('voiceRate').value),
+      pitch: $('charPitch').checked ? 0 : Number($('voicePitch').value)
+    },
+    voiceInput: {
+      enabled: $('micOn').checked,
+      autoSend: $('autoSend').checked,
+      model: $('sttModel').value
+    }
+  };
+}
+
+// ▶ Test voice: uses what's on screen right now, before you save.
+$('testVoice').addEventListener('click', () => {
+  const name = (window.CHARACTERS[editedCharacter] || window.CHARACTERS.cat).name;
+  window.voice.speak(`Hi! I'm ${name}. This is how I sound.`, { force: true, override: readSoundTab().voice, character: editedCharacter });
+});

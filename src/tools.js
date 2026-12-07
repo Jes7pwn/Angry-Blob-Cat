@@ -444,4 +444,8 @@ async function runTool(name, args, askUser, enabled) {
   }
 }
 
-module.exports = { definitions, runTool, LABELS };
+// "Actions" are tools that change something (they all ask first).
+// When one succeeds, you get a notification and the "action" sound.
+const isAction = (name) => !!TOOLS[name]?.confirm;
+
+module.exports = { definitions, runTool, LABELS, isAction };

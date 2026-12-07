@@ -145,3 +145,42 @@ buddyEl.addEventListener('pointerup', () => {
 });
 
 start();
+
+
+// ---------- 🎤 Talk instead of typing ----------
+//   click: start recording (red)  ->  click again: Whisper writes it into the box -> sent
+const micEl = $('mic');
+async function showMic() {
+  window.voice.refresh();
+  const s = await window.assistant.getSettings();
+  micEl.hidden = !s.voiceInput.enabled;
+}
+showMic();
+window.assistant.onThemeChanged(showMic); // Settings were saved
+
+micEl.addEventListener('click', async () => {
+  if (askEl.disabled || micEl.classList.contains('working')) return;
+  if (!window.voice.isListening()) {
+    try {
+      await window.voice.startListening();
+      micEl.classList.add('recording');
+    } catch (err) {
+      replyEl.textContent = `😾 Couldn't use the microphone (${err.message}). Tip: Win+H dictates too.`;
+    }
+    return;
+  }
+  micEl.classList.replace('recording', 'working');
+  try {
+    const text = await window.voice.stopListening({
+      onProgress: (pct) => { replyEl.textContent = `⬇️ Downloading the voice model (first time only)… ${pct}%`; }
+    });
+    if (text) {
+      askEl.value = text;
+      $('askForm').requestSubmit();
+    }
+  } catch (err) {
+    replyEl.textContent = `😾 Voice input didn't work: ${err.message}`;
+  } finally {
+    micEl.classList.remove('working', 'recording');
+  }
+});

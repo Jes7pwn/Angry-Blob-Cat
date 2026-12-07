@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('assistant', {
   setMiniChat: (open) => ipcRenderer.invoke('mini:setChat', open),
   miniSend: (text) => ipcRenderer.invoke('mini:send', text),
   buddyTouched: () => ipcRenderer.invoke('buddy:touched'),
+  setTalking: (on) => ipcRenderer.invoke('buddy:talking', on),
   onMiniStart: (callback) => ipcRenderer.on('mini:start', () => callback()),
   onMiniToken: (callback) => ipcRenderer.on('mini:token', (_event, piece) => callback(piece)),
   onMiniDone: (callback) => ipcRenderer.on('mini:done', (_event, result) => callback(result)),
@@ -47,6 +48,19 @@ contextBridge.exposeInMainWorld('assistant', {
   chooseVault: () => ipcRenderer.invoke('obsidian:chooseVault'),
   addPcFolder: () => ipcRenderer.invoke('pc:addFolder'),
   removePcFolder: (folder) => ipcRenderer.invoke('pc:removeFolder', folder),
+
+  // Voice input model files
+  cacheMatch: (url) => ipcRenderer.invoke('cache:match', url),
+  cachePut: (url, data) => ipcRenderer.invoke('cache:put', url, data),
+  ortWasm: () => ipcRenderer.invoke('stt:ortWasm'),
+
+  // Sounds
+  getSound: (name) => ipcRenderer.invoke('sound:get', name),
+  soundInfo: () => ipcRenderer.invoke('sound:info'),
+  chooseSound: (name) => ipcRenderer.invoke('sound:choose', name),
+  resetSound: (name) => ipcRenderer.invoke('sound:reset', name),
+  onPlaySound: (callback) => ipcRenderer.on('sound:play', (_event, name) => callback(name)),
+  onSpeak: (callback) => ipcRenderer.on('voice:speak', (_event, text) => callback(text)),
 
   copyText: (text) => ipcRenderer.invoke('clipboard:write', text),
 

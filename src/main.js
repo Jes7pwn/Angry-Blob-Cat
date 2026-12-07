@@ -32,6 +32,7 @@ const updater = require('./updater');
 const obsidian = require('./local/obsidian');
 const pc = require('./local/pc');
 const code = require('./local/code');
+const alerts = require('./alerts');
 
 // The local tools read their folders from settings each time they run.
 obsidian.configure(() => settings.load().obsidian);
@@ -231,6 +232,9 @@ function roamOnce() {
   }, 16);
 }
 
+// While the voice is reading an answer aloud, both cats move their mouths.
+ipcMain.handle('buddy:talking', (_e, on) => setBuddyState(on ? 'talking' : 'idle'));
+
 ipcMain.handle('buddy:touched', () => {
   lastTouched = Date.now();
   stopRoaming();
@@ -415,6 +419,7 @@ ipcMain.handle('chat:send', async (event, history) => {
 
       if (reply.toolCalls.length === 0) {
         buddyWin?.webContents.send('mini:done', { text: reply.content });
+        alerts.replyFinished((PERSONAS[s.character] || PERSONAS.cat).name, reply.content);
         return { ok: true, text: reply.content };
       }
 
@@ -427,6 +432,7 @@ ipcMain.handle('chat:send', async (event, history) => {
         talking = false;
         setBuddyState('thinking', `${label}…`);
         const result = await tools.runTool(name, args, askUser, enabled);
+        if (tools.isAction(name) && !/^Error:|^The user said no/.test(result)) alerts.actionFinished(label, result);
         messages.push({ role: 'tool', tool_name: name, content: result });
       }
     }
@@ -438,6 +444,7 @@ ipcMain.handle('chat:send', async (event, history) => {
       return { ok: true, stopped: true };
     }
     buddyWin?.webContents.send('mini:done', { error: err.message });
+    alerts.failed();
     return { ok: false, error: err.message };
   } finally {
     busy = false;
@@ -473,6 +480,40 @@ ipcMain.handle('pc:removeFolder', (_event, folder) =>
 
 // ---------- IPC: buddy and avatar ----------
 ipcMain.handle('app:minimize', () => minimizeToBuddy());
+// ---------- IPC: sounds (Settings -> Sounds & Voice) ----------
+ipcMain.handle('sound:get', (_event, name) => alerts.soundDataUrl(name));
+ipcMain.handle('sound:info', () => alerts.soundInfo());
+ipcMain.handle('sound:choose', async (_event, name) => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: `Choose a sound for "${name}"`,
+    filters: [{ name: 'Sounds', extensions: ['mp3', 'wav'] }],
+    properties: ['openFile']
+  });
+  if (!canceled && filePaths[0]) {
+    try { alerts.setCustomSound(name, filePaths[0]); } catch (err) { return { ...alerts.soundInfo(), error: err.message }; }
+  }
+  return alerts.soundInfo();
+});
+ipcMain.handle('sound:reset', (_event, name) => { alerts.resetSound(name); return alerts.soundInfo(); });
+
+// ---------- IPC: voice input model files ----------
+// The speech model is downloaded once and kept in %APPDATA%\desktop-assistant\models.
+const modelsDir = () => path.join(app.getPath('userData'), 'models');
+const modelFile = (url) => path.join(modelsDir(), require('crypto').createHash('sha256').update(url).digest('hex'));
+
+ipcMain.handle('cache:match', (_event, url) => {
+  const f = modelFile(url);
+  return fs.existsSync(f) ? fs.readFileSync(f) : null;
+});
+ipcMain.handle('cache:put', (_event, url, data) => {
+  fs.mkdirSync(modelsDir(), { recursive: true });
+  fs.writeFileSync(modelFile(url), Buffer.from(data));
+});
+// The onnxruntime engine (WebAssembly) that runs the speech model.
+ipcMain.handle('stt:ortWasm', () =>
+  fs.readFileSync(path.join(__dirname, '..', 'node_modules', 'onnxruntime-web', 'dist', 'ort-wasm-simd-threaded.asyncify.wasm'))
+);
+
 ipcMain.handle('clipboard:write', (_event, text) => clipboard.writeText(String(text)));
 
 // Links in answers open in your normal browser, never inside the app.
@@ -584,6 +625,18 @@ ipcMain.handle('chat:stop', () => {
 
 // ---------- Start-up and shut-down ----------
 app.whenReady().then(() => {
+  // Allow the microphone (for voice input) and nothing else.
+  const { session } = require('electron');
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'media'));
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media');
+
+  alerts.configure({
+    settings,
+    getWin: () => win,
+    showWindow,
+    icon: path.join(__dirname, '..', 'assets', 'icon-256.png')
+  });
+
   createWindow();
   createBuddyWindow();
   createTray();

@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Content-Security-Policy: only allow our own files. Blocks injected scripts. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' https:; worker-src 'self' blob:" />
+  <!-- wasm-unsafe-eval: lets the voice-input model run (WebAssembly).
+       connect-src https: lets it download the model once from Hugging Face. -->
   <title>Angry Blob Cat</title>
   <link rel="stylesheet" href="buddy.css" />
   <link rel="stylesheet" href="markdown.css" />
@@ -14,6 +16,7 @@
   <header>
     <select id="model" title="Which Ollama model answers you"></select>
     <button id="newChat" title="Start a new conversation">New</button>
+    <button id="voiceToggle" title="Read answers aloud (on/off)">🔇</button>
     <button id="openSettings" title="Settings">⚙</button>
     <button id="minimize" title="Minimize to a floating buddy">–</button>
   </header>
@@ -36,6 +39,7 @@
   <!-- Where you type -->
   <footer>
     <textarea id="input" rows="2" placeholder="Ask me anything… (Enter to send, Shift+Enter for a new line)"></textarea>
+    <button id="mic" title="Talk instead of typing (click to start, click again to stop)">🎤</button>
     <button id="send">Send</button>
     <button id="stop" hidden>Stop</button>
   </footer>
@@ -48,6 +52,7 @@
         <button type="button" class="tab active" data-tab="general">General</button>
         <button type="button" class="tab" data-tab="services">Services</button>
         <button type="button" class="tab" data-tab="theme">Theme</button>
+        <button type="button" class="tab" data-tab="sound">Sounds &amp; Voice</button>
         <button type="button" class="tab" data-tab="updates">Updates</button>
       </nav>
 
@@ -169,6 +174,48 @@
         </fieldset>
       </section>
 
+      <!-- ===== Sounds & Voice ===== -->
+      <section class="panel" data-panel="sound" hidden>
+        <fieldset>
+          <legend>🔔 Notifications</legend>
+          <label class="check"><input type="checkbox" id="notifyReplies" /> When an answer finishes while I'm away</label>
+          <label class="check"><input type="checkbox" id="notifyActions" /> When an action finishes (draft, file, task, event…)</label>
+        </fieldset>
+
+        <fieldset>
+          <legend>🎵 Sounds</legend>
+          <label class="check"><input type="checkbox" id="soundOn" /> Play sounds</label>
+          <label>Volume <input type="range" id="volume" min="0" max="1" step="0.05" /></label>
+          <div id="soundRows"><!-- one row per sound, filled in by renderer.js --></div>
+          <p class="note">Use your own .mp3 or .wav (up to 5 MB). "Reset" goes back to the built-in sound.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>🗣️ Voice</legend>
+          <label class="check"><input type="checkbox" id="speakOn" /> Read answers aloud</label>
+          <label>Voice <select id="voiceName"></select></label>
+          <label>Speed <input type="range" id="voiceRate" min="0.6" max="1.8" step="0.05" /></label>
+          <label class="check"><input type="checkbox" id="charPitch" /> Use the character's own pitch</label>
+          <label>Pitch <input type="range" id="voicePitch" min="0.5" max="2" step="0.05" /></label>
+          <div class="row left"><button type="button" id="testVoice">▶ Test voice</button></div>
+          <p class="note">More voices: Windows Settings → Time &amp; language → Speech → Add voices.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>🎤 Voice input</legend>
+          <label class="check"><input type="checkbox" id="micOn" /> Show the 🎤 button</label>
+          <label class="check"><input type="checkbox" id="autoSend" /> Send automatically when I stop talking</label>
+          <label>Speech model
+            <select id="sttModel">
+              <option value="onnx-community/whisper-tiny.en">Tiny, English only (about 40 MB, fastest)</option>
+              <option value="onnx-community/whisper-base">Base (about 80 MB, good)</option>
+              <option value="onnx-community/whisper-small">Small (about 250 MB, best, slower)</option>
+            </select>
+          </label>
+          <p class="note">Runs on your PC (Whisper). The model downloads once, the first time you use the mic.</p>
+        </fieldset>
+      </section>
+
       <!-- ===== Updates ===== -->
       <section class="panel" data-panel="updates" hidden>
         <p id="updateStatus" class="note">…</p>
@@ -193,6 +240,8 @@
   <script src="markdown.js"></script>
   <script src="buddy.js"></script>
   <script src="theme.js"></script>
+  <script src="voice.js"></script>
+  <script type="module" src="stt.mjs"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

@@ -30,7 +30,7 @@ Switching animals also switches to that animal's colors, unless you've made cust
 
 **Adding your own animal:** in `src/renderer/buddy.js`, draw an SVG that uses the same class names (`blob`, `ear`, `eyes`, `eye`, `mouth-w`, `mouth-open`, `dots`…) so the animations and theme colors work. Then add it to `CHARACTERS`, and add its personality to `PERSONAS` in `src/main.js`.
 
-## Settings: General, Services, Theme, Updates
+## Settings: General, Services, Theme, Sounds & Voice, Updates
 
 Click **⚙** to open Settings. It has 4 tabs:
 
@@ -95,6 +95,28 @@ Safety:
 - **Asks Yes/No** before every write, with a preview. Problems (wrong folder, file already exists) are caught **before** it asks.
 - Before replacing or editing a file, the old version is copied to `%APPDATA%\desktop-assistant\backups`.
 - It can't delete files or run code.
+
+## Notifications, sounds & voice
+
+**Quick tip:** click 🔇 in the top bar to turn on "read answers aloud" (it becomes 🔊). Click 🎤 next to Send, talk, then click 🎤 again.
+
+```
+answer finishes ──► are you looking at the chat window?
+                      ├─ yes ─► 💬 "reply" sound
+                      └─ no  ─► Windows notification + 🔔 "notify" sound
+action finishes (draft, file, task…) ─► notification + ✅ "action" sound
+something fails ─► ⚠️ "error" sound
+```
+
+1. Open ⚙ **Settings → Sounds & Voice**.
+2. **Notifications:** turn the two pop-up kinds on or off.
+3. **Sounds:** each sound has ▶ (play), **Choose…** (your own .mp3 or .wav, up to 5 MB) and **Reset** (back to the built-in one). Your files are copied to `%APPDATA%\desktop-assistant\sounds`.
+4. **Voice:** uses the voices built into Windows. Pick one, set speed, and keep "character's own pitch" on for a squeaky cat or a deep skunk. Get more voices in Windows Settings → Time & language → Speech.
+5. **Voice input (🎤):** runs [Whisper](https://huggingface.co/onnx-community/whisper-base) on your own PC. The first time you click 🎤 it downloads the model once (Tiny about 40 MB, Base about 80 MB, Small about 250 MB) into `%APPDATA%\desktop-assistant\models`. After that it works offline.
+   - "Send automatically" sends what you said right away. Turn it off to check the text first.
+   - Backup plan: press **Win+H** in any text box to use Windows' own dictation.
+
+The floating cat's mini chat has a 🎤 too, and both cats move their mouths while talking.
 
 ## Web fetching
 

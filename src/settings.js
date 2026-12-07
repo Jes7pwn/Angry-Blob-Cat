@@ -22,7 +22,19 @@ const DEFAULTS = {
   obsidian: { vault: '', tasksNote: 'Tasks.md' }, // your vault folder, and where new to-dos go
   pcFolders: [],                        // folders the PC tools may look in (and code tools may write in)
   codeEditor: 'vscode',                 // 'vscode', 'zed' or 'system' (Windows' default app)
-  roam: true,                           // let the floating cat scoot around when idle
+  roam: true,
+  // Notifications and sounds
+  alerts: {
+    notifyReplies: true,   // Windows notification when an answer finishes while you're away
+    notifyActions: true,   // Windows notification when an action finishes (draft, file, task...)
+    sound: true,           // play sound effects at all
+    volume: 0.6,
+    events: { reply: true, notify: true, action: true, error: true }
+  },
+  // The character's voice (Windows' built-in voices)
+  voice: { speak: false, name: '', rate: 1, pitch: 0 }, // pitch 0 = the character's own pitch
+  // Voice input (speech-to-text, runs on your PC)
+  voiceInput: { enabled: true, autoSend: true, model: 'onnx-community/whisper-base' },                           // let the floating cat scoot around when idle
   theme: null,                          // colors from the theme editor (null = default preset)
   themePreset: 'Midnight Blob',
   character: 'cat',                     // which animal: 'cat' or 'skunk'              // open quietly (as the buddy) when you log in
@@ -43,7 +55,10 @@ function load() {
     const saved = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
     // saved values win over defaults; services are merged so new ones get their default
     return { ...DEFAULTS, ...saved, services: { ...DEFAULTS.services, ...(saved.services || {}) },
-      obsidian: { ...DEFAULTS.obsidian, ...(saved.obsidian || {}) } };
+      obsidian: { ...DEFAULTS.obsidian, ...(saved.obsidian || {}) },
+      alerts: { ...DEFAULTS.alerts, ...(saved.alerts || {}), events: { ...DEFAULTS.alerts.events, ...(saved.alerts?.events || {}) } },
+      voice: { ...DEFAULTS.voice, ...(saved.voice || {}) },
+      voiceInput: { ...DEFAULTS.voiceInput, ...(saved.voiceInput || {}) } };
   } catch {
     return { ...DEFAULTS };
   }

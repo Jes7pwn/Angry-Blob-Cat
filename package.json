@@ -1,11 +1,11 @@
 {
   "name": "angry-blob-cat",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Angry Blob Cat: a grumpy-but-helpful chibi desktop assistant that runs on a local Ollama model.",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "check": "node --check src/main.js && node --check src/preload.js && node --check src/ollama.js && node --check src/settings.js && node --check src/tools.js && node --check src/google/auth.js && node --check src/google/gmail.js && node --check src/google/calendar.js && node --check src/google/drive.js && node --check src/google/tasks.js && node --check src/renderer/renderer.js && node --check src/renderer/buddy.js && node --check src/renderer/mini.js && node --check src/updater.js && node --check src/web.js && node --check src/renderer/theme.js && node --check src/local/safepath.js && node --check src/local/obsidian.js && node --check src/local/pc.js && node --check src/renderer/markdown.js && node --check src/local/code.js",
+    "check": "node --check src/main.js && node --check src/preload.js && node --check src/ollama.js && node --check src/settings.js && node --check src/tools.js && node --check src/google/auth.js && node --check src/google/gmail.js && node --check src/google/calendar.js && node --check src/google/drive.js && node --check src/google/tasks.js && node --check src/renderer/renderer.js && node --check src/renderer/buddy.js && node --check src/renderer/mini.js && node --check src/updater.js && node --check src/web.js && node --check src/renderer/theme.js && node --check src/local/safepath.js && node --check src/local/obsidian.js && node --check src/local/pc.js && node --check src/renderer/markdown.js && node --check src/local/code.js && node --check src/alerts.js && node --check src/renderer/voice.js",
     "dist": "electron-builder --win --x64",
     "dist:dir": "electron-builder --win --x64 --dir"
   },
@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@highlightjs/cdn-assets": "^11.12.0",
+    "@huggingface/transformers": "^4.3.2",
     "dompurify": "^3.5.1",
     "electron-updater": "^6.8.11",
     "google-auth-library": "^11.3.4",
@@ -33,7 +34,15 @@
     "files": [
       "src/**/*",
       "assets/**/*",
-      "package.json"
+      "package.json",
+      "!node_modules/onnxruntime-node/**",
+      "!node_modules/sharp/**",
+      "!node_modules/@img/**",
+      "!node_modules/onnxruntime-web/dist/!(ort-wasm-simd-threaded.asyncify.*)",
+      "!node_modules/onnxruntime-web/lib/**",
+      "!node_modules/@huggingface/transformers/dist/!(transformers.min.js)",
+      "!node_modules/@huggingface/transformers/src/**",
+      "!node_modules/@huggingface/transformers/types/**"
     ],
     "win": {
       "target": [
