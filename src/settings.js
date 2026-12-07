@@ -1,0 +1,48 @@
+// settings.js
+// ------------------------------------------------------------
+// Saves and loads your settings (like which model to use) in a
+// small JSON file, so they are still there next time you open
+// the app.
+//
+// Where is the file?  Electron gives every app a private folder.
+// On Windows it is:  C:\Users\<you>\AppData\Roaming\desktop-assistant\settings.json
+// ------------------------------------------------------------
+
+const fs = require('fs');
+const path = require('path');
+const { app } = require('electron');
+
+// The values used the very first time, before you change anything.
+const DEFAULTS = {
+  ollamaUrl: 'http://127.0.0.1:11434', // where Ollama listens on your PC
+  model: '',                            // empty = pick the first model Ollama has
+  hotkey: 'Control+Shift+Space',        // shortcut that shows/hides the window
+  systemPrompt:
+    'You are a friendly personal assistant running on the user\'s Windows PC. ' +
+    'Give clear, step-by-step answers. Put the most useful tip first. ' +
+    'When explaining code, explain what each part does in plain words.'
+};
+
+function settingsPath() {
+  return path.join(app.getPath('userData'), 'settings.json');
+}
+
+// Read settings from disk. If the file is missing or broken, use the defaults.
+function load() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
+    return { ...DEFAULTS, ...saved }; // saved values win over defaults
+  } catch {
+    return { ...DEFAULTS };
+  }
+}
+
+// Merge new values into the current settings and write them to disk.
+function save(changes) {
+  const next = { ...load(), ...changes };
+  fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
+  fs.writeFileSync(settingsPath(), JSON.stringify(next, null, 2));
+  return next;
+}
+
+module.exports = { load, save, DEFAULTS };

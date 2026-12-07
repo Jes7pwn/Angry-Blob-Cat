@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <!-- Content-Security-Policy: only allow our own files. Blocks injected scripts. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'" />
+  <title>Assistant</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Top bar: model picker and buttons -->
+  <header>
+    <select id="model" title="Which Ollama model answers you"></select>
+    <button id="newChat" title="Start a new conversation">New</button>
+    <button id="openSettings" title="Settings">⚙</button>
+  </header>
+
+  <!-- The conversation appears here -->
+  <main id="messages" aria-live="polite"></main>
+
+  <!-- Where you type -->
+  <footer>
+    <textarea id="input" rows="2" placeholder="Ask me anything… (Enter to send, Shift+Enter for a new line)"></textarea>
+    <button id="send">Send</button>
+    <button id="stop" hidden>Stop</button>
+  </footer>
+
+  <!-- Settings panel (hidden until you click ⚙) -->
+  <dialog id="settings">
+    <form method="dialog">
+      <h2>Settings</h2>
+      <label>Show/hide shortcut
+        <input id="hotkey" placeholder="Control+Shift+Space" />
+      </label>
+      <label>Ollama address
+        <input id="ollamaUrl" placeholder="http://127.0.0.1:11434" />
+      </label>
+      <label>Personality (system prompt)
+        <textarea id="systemPrompt" rows="5"></textarea>
+      </label>
+      <p id="settingsNote" class="note"></p>
+      <div class="row">
+        <button value="cancel">Cancel</button>
+        <button id="saveSettings" value="save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

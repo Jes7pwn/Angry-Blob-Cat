@@ -1,0 +1,90 @@
+/* style.css: how the chat window looks. Colors live in :root so they're easy to change. */
+:root {
+  --bg: #15151c;
+  --panel: #1f1f29;
+  --text: #ececf1;
+  --muted: #9a9ab0;
+  --accent: #7c5cff;
+  --you: #2c2a45;
+  --code: #0f0f14;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 "Segoe UI", system-ui, sans-serif;
+}
+
+header, footer {
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  background: var(--panel);
+}
+
+header select { flex: 1; }
+
+main {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.msg {
+  max-width: 90%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+.msg.user { align-self: flex-end; background: var(--you); }
+.msg.assistant { align-self: flex-start; background: var(--panel); }
+.msg.error { align-self: stretch; background: #4a1f28; }
+
+.msg pre {
+  background: var(--code);
+  padding: 8px;
+  border-radius: 6px;
+  overflow-x: auto;
+  white-space: pre;
+  font-family: Consolas, monospace;
+}
+
+.empty { color: var(--muted); text-align: center; margin-top: 30%; }
+
+textarea, input, select, button {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid #33334a;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+footer textarea { flex: 1; resize: none; }
+
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+#send, #saveSettings { background: var(--accent); border-color: var(--accent); }
+
+dialog {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid #33334a;
+  border-radius: 12px;
+  width: 90%;
+}
+dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+dialog label { display: block; margin-bottom: 10px; }
+dialog input, dialog textarea { display: block; width: 100%; margin-top: 4px; }
+.row { display: flex; justify-content: flex-end; gap: 8px; }
+.note { color: var(--muted); min-height: 1em; }
