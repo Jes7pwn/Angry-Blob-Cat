@@ -1,27 +1,103 @@
-/* mini.css: the floating buddy window. The window itself is see-through,
-   so only the buddy shows on your desktop. */
+/* mini.css: the floating cat window. The window itself is see-through,
+   so only the cat (and the mini chat box, when open) shows on your desktop.
+
+   Window layout (the window grows taller when the chat box opens):
+
+     ┌──────────────────────┐
+     │  mini chat box       │  <- #chat (hidden until you click the cat)
+     │  [ ask… ]            │
+     └──────────────────────┘
+            (cat)              <- #buddyWrap, always at the bottom
+*/
 html, body {
   margin: 0;
   height: 100%;
   background: transparent;
   overflow: hidden;
   user-select: none;
-  font: 12px "Segoe UI", system-ui, sans-serif;
+  font: 13px "Segoe UI", system-ui, sans-serif;
+  color: var(--text, #ececf1);
 }
-#buddy {
-  width: 120px;
-  height: 120px;
-  margin: 0 auto;
-  cursor: pointer;
-}
+body { display: flex; flex-direction: column; justify-content: flex-end; }
+
+#buddyWrap { flex: none; }
+#buddy { width: 120px; height: 120px; margin: 0 auto; cursor: pointer; }
 #label {
   text-align: center;
-  color: #ececf1;
-  background: rgba(21, 21, 28, 0.85);
+  background: color-mix(in srgb, var(--bg, #15151c) 88%, transparent);
   border-radius: 8px;
   padding: 2px 6px;
   margin: 2px 8px 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ---------- mini chat box ---------- */
+#chat {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 6px 4px;
+  padding: 8px;
+  background: var(--panel, #1f1f29);
+  border: 1px solid color-mix(in srgb, var(--accent, #7c5cff) 60%, transparent);
+  border-radius: 14px;
+  position: relative;
+}
+#chat[hidden] { display: none; }
+/* little speech-bubble tail pointing at the cat */
+#chat::after {
+  content: '';
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  background: var(--panel, #1f1f29);
+  border-right: 1px solid color-mix(in srgb, var(--accent, #7c5cff) 60%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--accent, #7c5cff) 60%, transparent);
+  transform: translateX(-50%) rotate(45deg);
+}
+.chat-top { display: flex; justify-content: space-between; }
+.chat-top button {
+  font: inherit; font-size: 11px;
+  color: var(--muted, #9a9ab0);
+  background: transparent; border: none; cursor: pointer; padding: 0 4px;
+}
+.chat-top button:hover { color: var(--text, #ececf1); }
+#reply {
+  flex: 1;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  user-select: text;
+  line-height: 1.4;
+}
+#ask {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  color: var(--text, #ececf1);
+  background: var(--bg, #15151c);
+  border: 1px solid color-mix(in srgb, var(--text, #ececf1) 18%, transparent);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+#ask:focus { outline: 2px solid var(--accent, #7c5cff); }
+
+/* ---------- roaming: the cat squishes as it scoots ---------- */
+#buddy.scooting { animation: scoot 0.6s ease-in-out infinite; }
+#buddy.scooting.left { animation-name: scoot-left; }
+@keyframes scoot {
+  0%, 100% { transform: scale(1, 1); }
+  30%      { transform: scale(1.12, 0.86) translateX(-3px); }   /* squash back... */
+  60%      { transform: scale(0.94, 1.06) translateX(4px); }    /* ...stretch forward */
+}
+@keyframes scoot-left {
+  0%, 100% { transform: scale(1, 1); }
+  30%      { transform: scale(1.12, 0.86) translateX(3px); }
+  60%      { transform: scale(0.94, 1.06) translateX(-4px); }
 }

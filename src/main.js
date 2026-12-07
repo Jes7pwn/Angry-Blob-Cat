@@ -29,6 +29,12 @@ const ollama = require('./ollama');
 const tools = require('./tools');
 const google = require('./google/auth');
 const updater = require('./updater');
+const obsidian = require('./local/obsidian');
+const pc = require('./local/pc');
+
+// The local tools read their folders from settings each time they run.
+obsidian.configure(() => settings.load().obsidian);
+pc.configure(() => settings.load().pcFolders);
 
 const MAX_TOOL_ROUNDS = 6; // stop the model from looping forever
 
@@ -132,6 +138,100 @@ function createBuddyWindow() {
   });
 }
 
+// ---------- Mini chat box on the floating cat ----------
+// Opening it makes the window taller. We keep the cat's bottom-center in
+// the same spot, so the box grows up and out from the cat.
+const CHAT_SIZE = { width: 300, height: 400 };
+let miniChatOpen = false;
+
+function resizeBuddy(size) {
+  const b = buddyWin.getBounds();
+  const centerX = b.x + b.width / 2;
+  const bottom = b.y + b.height;
+  const { workArea } = screen.getDisplayMatching(b);
+  const x = Math.min(Math.max(Math.round(centerX - size.width / 2), workArea.x), workArea.x + workArea.width - size.width);
+  const y = Math.min(Math.max(bottom - size.height, workArea.y), workArea.y + workArea.height - size.height);
+  buddyWin.setBounds({ x, y, ...size });
+}
+
+ipcMain.handle('mini:setChat', (_event, open) => {
+  miniChatOpen = !!open;
+  stopRoaming();
+  resizeBuddy(open ? CHAT_SIZE : BUDDY_SIZE);
+  if (open) buddyWin.focus(); // so you can type right away
+});
+
+// The mini box hands its question to the big chat window, so both share one conversation.
+ipcMain.handle('mini:send', (_event, text) => {
+  if (busy) return { ok: false, error: 'Hold on, I\'m still answering something else.' };
+  win.webContents.send('mini:ask', text);
+  return { ok: true };
+});
+
+// ---------- Roaming: the cat scoots around when it's bored ----------
+//
+//   every 8-20 s, if: roaming is on, cat is showing, mini chat closed,
+//                     not busy, and you haven't touched it for 30 s
+//        |
+//        v
+//   pick a spot along the same height, then scoot there in little
+//   hops (move... pause... move...) like a blob inching along
+const ROAM_SPEED = 90;          // pixels per second while hopping
+let roamTimer = null;
+let roamAnim = null;
+let lastTouched = 0;
+let busy = false;
+
+function stopRoaming() {
+  if (roamAnim) { clearInterval(roamAnim); roamAnim = null; }
+  buddyWin?.webContents.send('buddy:scoot', { moving: false });
+}
+
+function scheduleRoam() {
+  clearTimeout(roamTimer);
+  roamTimer = setTimeout(roamOnce, 8000 + Math.random() * 12000);
+}
+
+function roamOnce() {
+  scheduleRoam();
+  const s = settings.load();
+  const bored = Date.now() - lastTouched > 30 * 1000;
+  if (!s.roam || !buddyWin.isVisible() || miniChatOpen || busy || !bored || roamAnim) return;
+
+  const b = buddyWin.getBounds();
+  const { workArea } = screen.getDisplayMatching(b);
+  const minX = workArea.x;
+  const maxX = workArea.x + workArea.width - b.width;
+  // Scoot 80-300 px left or right (turning around at the screen edges).
+  let distance = (80 + Math.random() * 220) * (Math.random() < 0.5 ? -1 : 1);
+  if (b.x + distance < minX || b.x + distance > maxX) distance = -distance;
+  const targetX = Math.min(Math.max(b.x + distance, minX), maxX);
+  const dir = targetX < b.x ? 'left' : 'right';
+
+  let x = b.x;
+  let t = 0;
+  buddyWin.webContents.send('buddy:scoot', { moving: true, dir });
+  roamAnim = setInterval(() => {
+    t += 16;
+    // Hop for 400 ms, rest for 250 ms, repeat.
+    const hopping = t % 650 < 400;
+    if (hopping) {
+      const step = (ROAM_SPEED * 16) / 1000;
+      x += dir === 'left' ? -step : step;
+      buddyWin.setPosition(Math.round(x), b.y);
+    }
+    if ((dir === 'left' && x <= targetX) || (dir === 'right' && x >= targetX)) {
+      stopRoaming();
+      settings.save({ buddyPosition: { x: Math.round(x), y: b.y } });
+    }
+  }, 16);
+}
+
+ipcMain.handle('buddy:touched', () => {
+  lastTouched = Date.now();
+  stopRoaming();
+});
+
 function minimizeToBuddy() {
   win.hide();
   buddyWin.showInactive(); // show without stealing focus from what you're doing
@@ -147,6 +247,10 @@ function setBuddyState(state, label = '') {
 function showWindow() {
   if (!win) return;
   if (buddyWin && buddyWin.isVisible()) buddyWin.hide();
+  if (miniChatOpen) {
+    miniChatOpen = false;
+    resizeBuddy(BUDDY_SIZE);
+  }
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
@@ -202,7 +306,9 @@ ipcMain.handle('models:list', async () => {
 
 // Ask you yes/no in a pop-up before the assistant changes anything.
 async function askUser(text) {
-  const { response } = await dialog.showMessageBox(win, {
+  // Attach the pop-up to whichever window you can see (the big chat or the floating cat).
+  const parent = win.isVisible() ? win : buddyWin;
+  const { response } = await dialog.showMessageBox(parent, {
     type: 'question',
     buttons: ['Yes, do it', 'No'],
     defaultId: 0,
@@ -226,6 +332,14 @@ function buildSystemPrompt(s, enabled) {
       'Tasks and calendar events are different: check both when asked what is coming up. ' +
       'Never claim you did something unless a tool result says it worked.';
   }
+  if (enabled.obsidian) {
+    text += '\n\nThe user keeps notes and to-dos in Obsidian. Use the obsidian_ tools for their notes, ' +
+      'ideas and checkbox to-dos. When asked about to-dos, check Obsidian and Google Tasks if both are available.';
+  }
+  if (enabled.pc) {
+    text += '\n\nYou can look at files on the user\'s PC with the pc_ tools, only inside folders they allowed. ' +
+      'Call pc_allowed_folders first to learn the full paths. You cannot delete files or run programs.';
+  }
   if (enabled.web) {
     text += '\n\nYou can open and read web pages with the web_fetch tool. Use it when the user shares a link ' +
       'or asks about a specific website. Mention which page your answer came from.';
@@ -243,12 +357,20 @@ function buildSystemPrompt(s, enabled) {
 ipcMain.handle('chat:send', async (event, history) => {
   const s = settings.load();
   // The service linker: a service's tools are offered only if it's switched on (and Google is connected).
-  const enabled = { google: s.services.google && google.status().connected, web: s.services.web };
+  const enabled = {
+    google: s.services.google && google.status().connected,
+    web: s.services.web,
+    obsidian: s.services.obsidian && !!s.obsidian.vault,
+    pc: s.services.pc && s.pcFolders.length > 0
+  };
   const anyTools = Object.values(enabled).some(Boolean);
   currentChat = new AbortController();
   const sender = event.sender;
   const messages = [{ role: 'system', content: buildSystemPrompt(s, enabled) }, ...history];
   setBuddyState('thinking', 'Thinking…');
+  busy = true;
+  stopRoaming();
+  buddyWin?.webContents.send('mini:start');
   let talking = false;
 
   try {
@@ -262,10 +384,14 @@ ipcMain.handle('chat:send', async (event, history) => {
         onToken: (piece) => {
           if (!talking) { talking = true; setBuddyState('talking', 'Answering…'); }
           sender.send('chat:token', piece);
+          buddyWin?.webContents.send('mini:token', piece); // the mini chat box shows it too
         }
       });
 
-      if (reply.toolCalls.length === 0) return { ok: true, text: reply.content };
+      if (reply.toolCalls.length === 0) {
+        buddyWin?.webContents.send('mini:done', { text: reply.content });
+        return { ok: true, text: reply.content };
+      }
 
       // Remember what the model asked for, then run each tool.
       messages.push({ role: 'assistant', content: reply.content, thinking: reply.thinking, tool_calls: reply.toolCalls });
@@ -279,15 +405,46 @@ ipcMain.handle('chat:send', async (event, history) => {
         messages.push({ role: 'tool', tool_name: name, content: result });
       }
     }
+    buddyWin?.webContents.send('mini:done', { text: '' });
     return { ok: true, text: '' };
   } catch (err) {
-    if (err.name === 'AbortError') return { ok: true, stopped: true };
+    if (err.name === 'AbortError') {
+      buddyWin?.webContents.send('mini:done', { text: '(stopped)' });
+      return { ok: true, stopped: true };
+    }
+    buddyWin?.webContents.send('mini:done', { error: err.message });
     return { ok: false, error: err.message };
   } finally {
+    busy = false;
     currentChat = null;
     setBuddyState('idle');
   }
 });
+
+// ---------- IPC: Obsidian vault and PC folders (Settings -> Services) ----------
+async function pickFolder(title) {
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, { title, properties: ['openDirectory'] });
+  return canceled ? null : filePaths[0];
+}
+
+ipcMain.handle('obsidian:chooseVault', async () => {
+  const folder = await pickFolder('Choose your Obsidian vault folder');
+  if (!folder) return settings.load().obsidian;
+  const looksLikeVault = fs.existsSync(path.join(folder, '.obsidian'));
+  const next = settings.save({ obsidian: { ...settings.load().obsidian, vault: folder } }).obsidian;
+  return { ...next, warning: looksLikeVault ? '' : 'No .obsidian folder found there. Are you sure this is a vault? (It still works with any folder of .md files.)' };
+});
+
+ipcMain.handle('pc:addFolder', async () => {
+  const folder = await pickFolder('Choose a folder Angry Blob Cat may look in');
+  const current = settings.load().pcFolders;
+  if (!folder || current.includes(folder)) return current;
+  return settings.save({ pcFolders: [...current, folder] }).pcFolders;
+});
+
+ipcMain.handle('pc:removeFolder', (_event, folder) =>
+  settings.save({ pcFolders: settings.load().pcFolders.filter((f) => f !== folder) }).pcFolders
+);
 
 // ---------- IPC: buddy and avatar ----------
 ipcMain.handle('app:minimize', () => minimizeToBuddy());
@@ -392,6 +549,7 @@ app.whenReady().then(() => {
   createWindow();
   createBuddyWindow();
   createTray();
+  scheduleRoam();
   registerHotkey(settings.load().hotkey);
   applyStartWithWindows(settings.load().startWithWindows);
 

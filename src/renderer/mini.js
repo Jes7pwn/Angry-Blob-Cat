@@ -1,37 +1,110 @@
 // mini.js
 // ------------------------------------------------------------
-// Runs inside the small floating buddy window.
-//   - click the buddy      -> open the chat window again
-//   - drag the buddy       -> move it anywhere on screen
+// Runs inside the small floating cat window.
+//   - click the cat   -> open/close the mini chat box
+//   - drag the cat    -> move it anywhere on screen
+//   - "⤢ Full chat"   -> open the big chat window
+//
+// The mini chat shares the SAME conversation as the big window:
+//
+//   mini box --(text)--> main.js --(text)--> big chat window sends it
+//   mini box <--(reply pieces)-- main.js <--(reply pieces)-- Ollama
 //
 // How we tell a click from a drag:
 //   mouse down  -> remember where the pointer started
-//   mouse move  -> if it moved more than a few pixels, it's a drag:
+//   mouse move  -> moved more than a few pixels? it's a drag:
 //                  ask main.js to move the window by that much
-//   mouse up    -> if it never became a drag, it was a click
+//   mouse up    -> never became a drag? it was a click
 // ------------------------------------------------------------
 
-const buddyEl = document.getElementById('buddy');
-const labelEl = document.getElementById('label');
+const $ = (id) => document.getElementById(id);
+const buddyEl = $('buddy');
+const labelEl = $('label');
+const chatEl = $('chat');
+const replyEl = $('reply');
+const askEl = $('ask');
 let buddy;
+let reply = '';
 
 async function start() {
   buddy = window.createBuddy(buddyEl, await window.assistant.getAvatar());
 }
 
-// Follow what the assistant is doing (idle / thinking / talking).
+// ---------- Following what the assistant does ----------
+
 window.assistant.onBuddyState(({ state, label }) => {
   buddy?.setState(state);
-  labelEl.hidden = !label;
+  // Show the label under the cat only when the chat box is closed.
+  labelEl.hidden = !label || !chatEl.hidden;
   labelEl.textContent = label || '';
+  if (state === 'thinking' && label && !chatEl.hidden) replyEl.textContent = `🔧 ${label}`;
 });
 
-// When you pick a new avatar image in Settings, redraw.
 window.assistant.onAvatarChanged(start);
-
-// Use the saved theme colors, and follow changes.
 window.assistant.getSettings().then((s) => window.applyTheme(s.theme));
 window.assistant.onThemeChanged((theme) => window.applyTheme(theme));
+
+// A new reply is starting (from either window): clear the old one.
+window.assistant.onMiniStart(() => {
+  reply = '';
+  replyEl.textContent = '…';
+});
+
+// Reply pieces arrive here as they stream in.
+window.assistant.onMiniToken((piece) => {
+  reply += piece;
+  replyEl.textContent = reply;
+  replyEl.scrollTop = replyEl.scrollHeight;
+});
+window.assistant.onMiniDone(({ text, error }) => {
+  if (error) replyEl.textContent = `😾 ${error}`;
+  else if (text) replyEl.textContent = text;
+  askEl.disabled = false;
+  askEl.focus();
+});
+
+// ---------- Roaming: squish while scooting ----------
+
+window.assistant.onScoot(({ moving, dir }) => {
+  buddyEl.classList.toggle('scooting', moving);
+  buddyEl.classList.toggle('left', dir === 'left');
+});
+
+// ---------- Mini chat box ----------
+
+function setChatOpen(open) {
+  chatEl.hidden = !open;
+  labelEl.hidden = true;
+  window.assistant.setMiniChat(open); // main.js resizes the window
+  if (open) setTimeout(() => askEl.focus(), 50);
+}
+
+$('askForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = askEl.value.trim();
+  if (!text) return;
+  askEl.value = '';
+  askEl.disabled = true;
+  reply = '';
+  replyEl.textContent = '…';
+  window.assistant.miniSend(text).then((r) => {
+    if (!r.ok) {
+      replyEl.textContent = `😾 ${r.error}`;
+      askEl.disabled = false;
+    }
+  });
+});
+
+askEl.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') setChatOpen(false);
+});
+$('closeChat').addEventListener('click', () => setChatOpen(false));
+$('openFull').addEventListener('click', () => {
+  setChatOpen(false);
+  window.assistant.expand();
+});
+
+// ---------- Click vs. drag on the cat ----------
 
 let startX = 0;
 let startY = 0;
@@ -43,7 +116,8 @@ buddyEl.addEventListener('pointerdown', (e) => {
   dragging = false;
   startX = e.screenX;
   startY = e.screenY;
-  buddyEl.setPointerCapture(e.pointerId); // keep getting moves even outside the window
+  try { buddyEl.setPointerCapture(e.pointerId); } catch { /* keep going */ } // keep getting moves even outside the window
+  window.assistant.buddyTouched(); // stops roaming for a while
 });
 
 buddyEl.addEventListener('pointermove', (e) => {
@@ -58,7 +132,7 @@ buddyEl.addEventListener('pointermove', (e) => {
 });
 
 buddyEl.addEventListener('pointerup', () => {
-  if (pressed && !dragging) window.assistant.expand();
+  if (pressed && !dragging) setChatOpen(chatEl.hidden);
   pressed = false;
 });
 

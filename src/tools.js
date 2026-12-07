@@ -24,8 +24,143 @@ const calendar = require('./google/calendar');
 const drive = require('./google/drive');
 const tasks = require('./google/tasks');
 const web = require('./web');
+const obsidian = require('./local/obsidian');
+const pc = require('./local/pc');
 
 const TOOLS = {
+  // ---------- Obsidian ----------
+  obsidian_search: {
+    service: 'obsidian',
+    description: 'Search the user\'s Obsidian notes by name and content. Returns note paths and snippets.',
+    parameters: {
+      type: 'object',
+      properties: { query: { type: 'string' }, max: { type: 'integer', description: 'Default 10.' } },
+      required: ['query']
+    },
+    run: obsidian.search
+  },
+  obsidian_list_notes: {
+    service: 'obsidian',
+    description: 'List the most recently changed Obsidian notes, optionally inside one folder of the vault.',
+    parameters: {
+      type: 'object',
+      properties: { folder: { type: 'string', description: 'Folder inside the vault, e.g. "Projects". Leave out for all.' } }
+    },
+    run: obsidian.listNotes
+  },
+  obsidian_read: {
+    service: 'obsidian',
+    description: 'Read one Obsidian note. Path is relative to the vault, e.g. "Projects/Ideas.md".',
+    parameters: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
+    run: obsidian.read
+  },
+  obsidian_create_note: {
+    service: 'obsidian',
+    description: 'Create a NEW Obsidian note (Markdown). Fails if it already exists.',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Like "Ideas/Cat cafe.md".' },
+        content: { type: 'string', description: 'Markdown text.' }
+      },
+      required: ['path', 'content']
+    },
+    run: obsidian.createNote,
+    confirm: (a) => `Create this Obsidian note?\n\n${a.path}\n\n${String(a.content || '').slice(0, 400)}`
+  },
+  obsidian_append: {
+    service: 'obsidian',
+    description: 'Add text to the end of an existing Obsidian note.',
+    parameters: {
+      type: 'object',
+      properties: { path: { type: 'string' }, text: { type: 'string' } },
+      required: ['path', 'text']
+    },
+    run: obsidian.append,
+    confirm: (a) => `Add this to "${a.path}"?\n\n${String(a.text || '').slice(0, 400)}`
+  },
+  obsidian_tasks: {
+    service: 'obsidian',
+    description: 'List checkbox to-dos ("- [ ]") from the user\'s Obsidian vault, with due dates, note path and line number.',
+    parameters: {
+      type: 'object',
+      properties: { includeDone: { type: 'boolean', description: 'Also show checked-off ones. Default false.' } }
+    },
+    run: obsidian.listTasks
+  },
+  obsidian_add_task: {
+    service: 'obsidian',
+    description: 'Add a to-do to the Obsidian vault (goes into the tasks note unless a note is given).',
+    parameters: {
+      type: 'object',
+      properties: {
+        text: { type: 'string' },
+        due: { type: 'string', description: 'Optional due date YYYY-MM-DD.' },
+        note: { type: 'string', description: 'Optional note path. Default: the tasks note from Settings.' }
+      },
+      required: ['text']
+    },
+    run: obsidian.addTask,
+    confirm: (a) => `Add this to-do in Obsidian?\n\n${a.text}${a.due ? `\nDue: ${a.due}` : ''}`
+  },
+  obsidian_complete_task: {
+    service: 'obsidian',
+    description: 'Check off an Obsidian to-do. Get path and line from obsidian_tasks first.',
+    parameters: {
+      type: 'object',
+      properties: { path: { type: 'string' }, line: { type: 'integer' } },
+      required: ['path', 'line']
+    },
+    run: obsidian.completeTask,
+    confirm: (a) => `Check off the to-do on line ${a.line} of "${a.path}"?`
+  },
+
+  // ---------- PC ----------
+  pc_allowed_folders: {
+    service: 'pc',
+    description: 'List the folders on the user\'s PC that you are allowed to look in. Call this first before other pc_ tools.',
+    parameters: { type: 'object', properties: {} },
+    run: pc.allowedFolders
+  },
+  pc_list_folder: {
+    service: 'pc',
+    description: 'List files and folders in one allowed folder (or a folder inside it). Needs a full path.',
+    parameters: { type: 'object', properties: { path: { type: 'string', description: 'Full path, e.g. C:\\Users\\me\\Documents' } }, required: ['path'] },
+    run: pc.listFolder
+  },
+  pc_search_files: {
+    service: 'pc',
+    description: 'Find files or folders by name inside the allowed folders.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Part of the file name.' },
+        path: { type: 'string', description: 'Optional: only search inside this full path.' }
+      },
+      required: ['query']
+    },
+    run: pc.searchFiles
+  },
+  pc_read_file: {
+    service: 'pc',
+    description: 'Read a text file (txt, md, csv, json, code...) inside the allowed folders. Needs a full path.',
+    parameters: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
+    run: pc.readFile
+  },
+  pc_open: {
+    service: 'pc',
+    description: 'Open a file or folder (inside allowed folders) in its normal Windows app, or open an https link in the browser.',
+    parameters: { type: 'object', properties: { target: { type: 'string', description: 'Full path or https:// link.' } }, required: ['target'] },
+    run: pc.open,
+    confirm: (a) => `Open this?\n\n${a.target}`
+  },
+  pc_system_info: {
+    service: 'pc',
+    description: 'Get info about the PC: Windows version, CPU, memory use, free disk space, battery, uptime.',
+    parameters: { type: 'object', properties: {} },
+    run: pc.systemInfo
+  },
+
   web_fetch: {
     service: 'web',
     description:
@@ -185,7 +320,21 @@ const LABELS = {
   tasks_complete: 'Completing a task',
   drive_search: 'Searching Google Drive',
   drive_read: 'Reading a Drive file',
-  web_fetch: 'Reading a web page'
+  web_fetch: 'Reading a web page',
+  obsidian_search: 'Searching your notes',
+  obsidian_list_notes: 'Looking through your notes',
+  obsidian_read: 'Reading a note',
+  obsidian_create_note: 'Writing a new note',
+  obsidian_append: 'Adding to a note',
+  obsidian_tasks: 'Checking your Obsidian to-dos',
+  obsidian_add_task: 'Adding a to-do',
+  obsidian_complete_task: 'Checking off a to-do',
+  pc_allowed_folders: 'Checking which folders I can see',
+  pc_list_folder: 'Looking in a folder',
+  pc_search_files: 'Searching your files',
+  pc_read_file: 'Reading a file',
+  pc_open: 'Opening something',
+  pc_system_info: 'Checking your PC'
 };
 
 // Which service (in Settings -> Services) each tool belongs to.

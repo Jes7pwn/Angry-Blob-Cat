@@ -146,3 +146,8 @@ dialog { max-height: 90vh; overflow-y: auto; }
 .color-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin-bottom: 10px; }
 .color-grid label.color { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; }
 .color-grid input[type="color"] { width: 34px; height: 26px; padding: 0; margin: 0; display: inline-block; border-radius: 6px; cursor: pointer; }
+
+.note.path { font-family: Consolas, monospace; font-size: 12px; word-break: break-all; }
+.folder-list { list-style: none; padding: 0; margin: 6px 0; }
+.folder-list li { display: flex; align-items: center; gap: 8px; font-family: Consolas, monospace; font-size: 12px; padding: 3px 0; word-break: break-all; }
+.folder-list li button { padding: 0 8px; flex: none; }

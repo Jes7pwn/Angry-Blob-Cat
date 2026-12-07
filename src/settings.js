@@ -18,7 +18,10 @@ const DEFAULTS = {
   model: '',                            // empty = pick the first model Ollama has
   hotkey: 'Control+Shift+Space',        // shortcut that shows/hides the window
   startWithWindows: false,
-  services: { google: true, web: true }, // the service linker: which services are on
+  services: { google: true, web: true, obsidian: true, pc: true }, // the service linker: which services are on
+  obsidian: { vault: '', tasksNote: 'Tasks.md' }, // your vault folder, and where new to-dos go
+  pcFolders: [],                        // folders the PC tools may look in
+  roam: true,                           // let the floating cat scoot around when idle
   theme: null,                          // colors from the theme editor (null = default preset)
   themePreset: 'Midnight Blob',              // open quietly (as the buddy) when you log in
   systemPrompt:
@@ -38,7 +41,8 @@ function load() {
   try {
     const saved = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
     // saved values win over defaults; services are merged so new ones get their default
-    return { ...DEFAULTS, ...saved, services: { ...DEFAULTS.services, ...(saved.services || {}) } };
+    return { ...DEFAULTS, ...saved, services: { ...DEFAULTS.services, ...(saved.services || {}) },
+      obsidian: { ...DEFAULTS.obsidian, ...(saved.obsidian || {}) } };
   } catch {
     return { ...DEFAULTS };
   }

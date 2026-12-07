@@ -56,6 +56,10 @@
           <input type="checkbox" id="startWithWindows" />
           Start with Windows (opens as the floating buddy; installed version only)
         </label>
+        <label class="check">
+          <input type="checkbox" id="roam" />
+          Let the cat roam (it scoots around when minimized and idle)
+        </label>
         <label>Show/hide shortcut
           <input id="hotkey" placeholder="Control+Shift+Space" />
         </label>
@@ -96,9 +100,29 @@
           <p class="note">Lets Angry Blob Cat open and read web pages (links you give it, or ones it finds).</p>
         </div>
 
-        <div class="service disabled">
-          <div class="service-head"><strong>📓 Obsidian</strong> <span class="badge">Coming soon</span></div>
-          <p class="note">Notes and to-dos in your vault (plan Step 3).</p>
+        <div class="service">
+          <div class="service-head">
+            <strong>📓 Obsidian</strong> <span id="obsidianBadge" class="badge">…</span>
+            <label class="switch"><input type="checkbox" id="svcObsidian" /> On</label>
+          </div>
+          <p class="note">Search, read and write notes, and manage "- [ ]" to-dos in your vault.</p>
+          <p id="vaultPath" class="note path"></p>
+          <div class="row left">
+            <button type="button" id="chooseVault">Choose vault folder</button>
+          </div>
+          <label>New to-dos go in <input id="tasksNote" placeholder="Tasks.md" /></label>
+        </div>
+
+        <div class="service">
+          <div class="service-head">
+            <strong>💻 PC</strong> <span id="pcBadge" class="badge">…</span>
+            <label class="switch"><input type="checkbox" id="svcPc" /> On</label>
+          </div>
+          <p class="note">Look in folders you allow: list, search and read files, open things (it asks first), and check memory, disk and battery. It can't delete files or run programs.</p>
+          <ul id="pcFolders" class="folder-list"></ul>
+          <div class="row left">
+            <button type="button" id="addPcFolder">Add folder</button>
+          </div>
         </div>
       </section>
 

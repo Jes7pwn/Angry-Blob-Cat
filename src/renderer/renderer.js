@@ -175,6 +175,12 @@ async function openSettings() {
   $('systemPrompt').value = s.systemPrompt;
   $('svcGoogle').checked = s.services.google;
   $('svcWeb').checked = s.services.web;
+  $('svcObsidian').checked = s.services.obsidian;
+  $('svcPc').checked = s.services.pc;
+  $('roam').checked = s.roam;
+  $('tasksNote').value = s.obsidian.tasksNote;
+  showVault(s.obsidian);
+  showPcFolders(s.pcFolders);
   $('settingsNote').textContent = '';
   showGoogleStatus(await window.assistant.googleStatus());
   checkOllama();
@@ -205,6 +211,35 @@ async function openSettings() {
 $('settings').addEventListener('close', () => {
   if ($('settings').returnValue !== 'save') window.applyTheme(savedTheme);
 });
+
+// ---------- Obsidian vault and PC folders ----------
+
+function showVault(o) {
+  $('vaultPath').textContent = o.vault ? `📁 ${o.vault}` : 'No vault chosen yet.';
+  if (o.warning) $('vaultPath').textContent += `\n⚠️ ${o.warning}`;
+  $('obsidianBadge').textContent = o.vault ? 'Linked' : 'Not linked';
+  $('obsidianBadge').className = `badge ${o.vault ? 'ok' : ''}`;
+}
+$('chooseVault').addEventListener('click', async () => showVault(await window.assistant.chooseVault()));
+
+function showPcFolders(folders) {
+  const list = $('pcFolders');
+  list.replaceChildren();
+  for (const f of folders) {
+    const li = document.createElement('li');
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = '✕';
+    remove.title = 'Remove';
+    remove.addEventListener('click', async () => showPcFolders(await window.assistant.removePcFolder(f)));
+    li.append(remove, document.createTextNode(f));
+    list.appendChild(li);
+  }
+  if (!folders.length) list.innerHTML = '<li>No folders yet. Try adding Documents or Downloads.</li>';
+  $('pcBadge').textContent = folders.length ? `${folders.length} folder${folders.length === 1 ? '' : 's'}` : 'No folders';
+  $('pcBadge').className = `badge ${folders.length ? 'ok' : ''}`;
+}
+$('addPcFolder').addEventListener('click', async () => showPcFolders(await window.assistant.addPcFolder()));
 
 // Is Ollama answering? Shown as a badge in Services.
 async function checkOllama() {
@@ -255,7 +290,14 @@ async function saveSettings(event) {
     startWithWindows: $('startWithWindows').checked,
     ollamaUrl: $('ollamaUrl').value.trim().replace(/\/$/, ''),
     systemPrompt: $('systemPrompt').value,
-    services: { google: $('svcGoogle').checked, web: $('svcWeb').checked },
+    services: {
+      google: $('svcGoogle').checked,
+      web: $('svcWeb').checked,
+      obsidian: $('svcObsidian').checked,
+      pc: $('svcPc').checked
+    },
+    roam: $('roam').checked,
+    obsidian: { ...(await window.assistant.getSettings()).obsidian, tasksNote: $('tasksNote').value.trim() || 'Tasks.md' },
     theme: editedTheme,
     themePreset: editedPreset
   });
@@ -283,6 +325,14 @@ inputEl.addEventListener('keydown', (e) => {
     e.preventDefault();
     send();
   }
+});
+
+// Questions typed into the floating cat's mini chat box arrive here,
+// so they join this same conversation.
+window.assistant.onMiniAsk((text) => {
+  if (busy) return;
+  inputEl.value = text;
+  send();
 });
 
 // ---------- Buddy avatar ----------

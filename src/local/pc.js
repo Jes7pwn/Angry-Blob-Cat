@@ -1,0 +1,140 @@
+// local/pc.js
+// ------------------------------------------------------------
+// PC tools: let the assistant look around your computer, but ONLY
+// inside folders you allowed in Settings -> Services -> PC.
+//
+//   What it can do                      What it can't do
+//   ✅ list a folder                    ❌ delete or move files
+//   ✅ search file names                ❌ run programs or commands
+//   ✅ read text files                  ❌ look outside allowed folders
+//   ✅ open a file/folder/link (asks)
+//   ✅ read system info (memory, disk, battery)
+// ------------------------------------------------------------
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { shell, powerMonitor } = require('electron');
+const { isInside } = require('./safepath');
+
+const MAX_READ_BYTES = 2 * 1024 * 1024;
+const MAX_TEXT = 8000;
+const MAX_WALK = 20000;
+const SKIP_DIRS = new Set(['node_modules', '.git', '$RECYCLE.BIN', 'System Volume Information', 'AppData']);
+
+let getFolders = () => [];
+function configure(fn) { getFolders = fn; }
+
+function allowedRoots() {
+  const roots = getFolders().filter((f) => fs.existsSync(f));
+  if (!roots.length) throw new Error('No PC folders are allowed yet. Open ⚙ Settings -> Services -> PC -> "Add folder".');
+  return roots;
+}
+
+// Check that a full path is inside one of the allowed folders (also through symlinks).
+function checkPath(p) {
+  if (!p) throw new Error('Give me a full path, like one from pc_allowed_folders.');
+  const full = path.resolve(String(p));
+  const roots = allowedRoots();
+  const ok = roots.some((r) => isInside(path.resolve(r), full));
+  if (!ok) throw new Error(`"${p}" is outside your allowed folders: ${roots.join(', ')}`);
+  if (fs.existsSync(full)) {
+    const real = fs.realpathSync(full);
+    if (!roots.some((r) => isInside(fs.realpathSync(r), real))) throw new Error('That path leads outside your allowed folders.');
+  }
+  return full;
+}
+
+const sizeText = (bytes) =>
+  bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.ceil(bytes / 1e3)} KB`;
+
+// ---------- Tools ----------
+
+async function allowedFolders() {
+  return allowedRoots();
+}
+
+async function listFolder({ path: p }) {
+  const dir = checkPath(p);
+  const entries = fs.readdirSync(dir, { withFileTypes: true }).slice(0, 200).map((e) => {
+    const full = path.join(dir, e.name);
+    let st = null;
+    try { st = fs.statSync(full); } catch { /* locked or broken link */ }
+    return {
+      name: e.name,
+      type: e.isDirectory() ? 'folder' : 'file',
+      size: st && !e.isDirectory() ? sizeText(st.size) : '',
+      modified: st ? st.mtime.toISOString().slice(0, 16) : ''
+    };
+  });
+  return { path: dir, entries };
+}
+
+async function searchFiles({ query, path: p, max = 30 }) {
+  const q = String(query || '').toLowerCase();
+  if (!q) throw new Error('Give me part of a file name to look for.');
+  const roots = p ? [checkPath(p)] : allowedRoots();
+  const found = [];
+  let seen = 0;
+  const walk = (dir, depth) => {
+    if (depth > 8 || found.length >= max || seen > MAX_WALK) return;
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      seen++;
+      const full = path.join(dir, e.name);
+      if (e.name.toLowerCase().includes(q)) found.push({ path: full, type: e.isDirectory() ? 'folder' : 'file' });
+      if (found.length >= max) return;
+      if (e.isDirectory() && !SKIP_DIRS.has(e.name) && !e.name.startsWith('.')) walk(full, depth + 1);
+    }
+  };
+  roots.forEach((r) => walk(r, 0));
+  return found.length ? found : `Nothing named like "${query}" in your allowed folders.`;
+}
+
+async function readFile({ path: p }) {
+  const file = checkPath(p);
+  const st = fs.statSync(file);
+  if (st.isDirectory()) throw new Error('That\'s a folder. Use pc_list_folder.');
+  if (st.size > MAX_READ_BYTES) throw new Error(`That file is ${sizeText(st.size)}, too big to read.`);
+  const buf = fs.readFileSync(file);
+  if (buf.includes(0)) return `"${path.basename(file)}" isn't a text file, so I can't read it. I can open it for you with pc_open.`;
+  let text = buf.toString('utf8');
+  if (text.length > MAX_TEXT) text = text.slice(0, MAX_TEXT) + '\n…(cut off)';
+  return { path: file, text };
+}
+
+// Open a file or folder in its normal app, or a web link in your browser.
+async function open({ target }) {
+  const t = String(target || '');
+  if (/^https?:\/\//i.test(t)) {
+    await shell.openExternal(t);
+    return `Opened ${t} in your browser.`;
+  }
+  const full = checkPath(t);
+  const err = await shell.openPath(full);
+  if (err) throw new Error(err);
+  return `Opened "${path.basename(full)}".`;
+}
+
+async function systemInfo() {
+  const info = {
+    computer: os.hostname(),
+    windows: `${os.version()} (${os.release()})`,
+    cpu: `${os.cpus()[0]?.model || 'unknown'} × ${os.cpus().length}`,
+    memory: `${sizeText(os.totalmem() - os.freemem())} used of ${sizeText(os.totalmem())}`,
+    upTime: `${Math.floor(os.uptime() / 3600)} h ${Math.floor((os.uptime() % 3600) / 60)} min`,
+    onBattery: powerMonitor.isOnBatteryPower(),
+    time: new Date().toLocaleString()
+  };
+  // Free space on the drive of each allowed folder.
+  try {
+    info.disks = [...new Set(allowedRoots().map((r) => path.parse(r).root))].map((drive) => {
+      const s = fs.statfsSync(drive);
+      return `${drive} ${sizeText(s.bavail * s.bsize)} free of ${sizeText(s.blocks * s.bsize)}`;
+    });
+  } catch { /* no folders allowed yet */ }
+  return info;
+}
+
+module.exports = { configure, allowedFolders, listFolder, searchFiles, readFile, open, systemInfo };

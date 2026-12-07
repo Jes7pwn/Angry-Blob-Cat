@@ -8,10 +8,24 @@
   <link rel="stylesheet" href="mini.css" />
 </head>
 <body>
-  <!-- The floating buddy shown when the assistant is minimized.
-       Click it to open the chat. Drag it to move it around your screen. -->
-  <div id="buddy" title="Click to open, drag to move"></div>
-  <div id="label" hidden></div>
+  <!-- Mini chat box: appears above the cat when you click it -->
+  <section id="chat" hidden>
+    <div class="chat-top">
+      <button id="openFull" title="Open the full chat window">⤢ Full chat</button>
+      <button id="closeChat" title="Close the mini chat">✕</button>
+    </div>
+    <div id="reply">Mrrp? Ask me something.</div>
+    <form id="askForm">
+      <input id="ask" placeholder="Ask Angry Blob Cat…" autocomplete="off" />
+    </form>
+  </section>
+
+  <!-- The floating cat. Click: mini chat. Drag: move it. -->
+  <div id="buddyWrap">
+    <div id="buddy" title="Click to chat, drag to move"></div>
+    <div id="label" hidden></div>
+  </div>
+
   <script src="buddy.js"></script>
   <script src="theme.js"></script>
   <script src="mini.js"></script>

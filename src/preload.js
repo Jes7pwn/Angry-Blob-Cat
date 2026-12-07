@@ -32,6 +32,21 @@ contextBridge.exposeInMainWorld('assistant', {
   onThemeChanged: (callback) => ipcRenderer.on('theme:changed', (_event, theme) => callback(theme)),
   onAvatarChanged: (callback) => ipcRenderer.on('avatar:changed', () => callback()),
 
+  // Mini chat box and roaming (floating cat window)
+  setMiniChat: (open) => ipcRenderer.invoke('mini:setChat', open),
+  miniSend: (text) => ipcRenderer.invoke('mini:send', text),
+  buddyTouched: () => ipcRenderer.invoke('buddy:touched'),
+  onMiniStart: (callback) => ipcRenderer.on('mini:start', () => callback()),
+  onMiniToken: (callback) => ipcRenderer.on('mini:token', (_event, piece) => callback(piece)),
+  onMiniDone: (callback) => ipcRenderer.on('mini:done', (_event, result) => callback(result)),
+  onMiniAsk: (callback) => ipcRenderer.on('mini:ask', (_event, text) => callback(text)),
+  onScoot: (callback) => ipcRenderer.on('buddy:scoot', (_event, data) => callback(data)),
+
+  // Obsidian and PC folders
+  chooseVault: () => ipcRenderer.invoke('obsidian:chooseVault'),
+  addPcFolder: () => ipcRenderer.invoke('pc:addFolder'),
+  removePcFolder: (folder) => ipcRenderer.invoke('pc:removeFolder', folder),
+
   // Updates
   updateStatus: () => ipcRenderer.invoke('update:status'),
   checkForUpdates: () => ipcRenderer.invoke('update:check'),

@@ -20,6 +20,29 @@ Click **⚙** to open Settings. It has 4 tabs:
 | **Theme** | The **theme editor**: 5 presets (Midnight Blob, Angry Red, Sakura, Mint Matcha, Shadow Cat), or pick every color yourself. A preview cat changes as you go. **Cancel** puts the old colors back. |
 | **Updates** | Your version, and **Check for updates** / **Update now** |
 
+## Obsidian (notes and to-dos)
+
+**Setup:** ⚙ Settings → Services → Obsidian → **Choose vault folder** (the folder that has a hidden `.obsidian` folder inside). Then **Save**.
+
+Try: "What to-dos do I have in Obsidian?", "Find my notes about the cat cafe", "Make a note called Ideas/Blob merch with 3 ideas", "Add a to-do: buy cat food by Friday".
+
+- To-dos are normal Obsidian checkboxes: `- [ ] Buy cat food 📅 2026-12-09`. The 📅 date also works with the "Tasks" community plugin.
+- New to-dos go into `Tasks.md` (you can change it in Settings).
+- It asks **Yes/No** before it creates a note, adds to one, or checks off a to-do. It can't delete notes.
+- It can only touch files inside your vault folder.
+
+## PC tools
+
+**Setup:** ⚙ Settings → Services → PC → **Add folder** (for example Documents and Downloads). Then **Save**.
+
+| ✅ It can | ❌ It can't |
+|-----------|-------------|
+| List folders, search file names, read text files | Delete, move or change files |
+| Open a file, folder or https link (asks first) | Run programs or commands |
+| Check memory, disk space, battery, uptime | Look outside the folders you added |
+
+Try: "What's in my Downloads?", "Find my resume", "How much disk space do I have?"
+
 ## Web fetching
 
 With **Web** switched on in Services, you can paste a link and ask about it: "Summarize https://…". The cat opens the page, reads the text, and answers.
@@ -29,14 +52,17 @@ For safety it only opens `http`/`https` links, and it **refuses addresses inside
 ## Buddy avatar and minimize mode
 
 - Angry Blob Cat sits at the top of the chat: a chibi blob with cat ears, big shiny eyes and grumpy little eyebrows. It **bobs, blinks and twitches its ears** when idle, shows **thinking dots** while it works, and **moves its mouth** while answering.
-- Click **–** (or the window's minimize button, or press the hotkey) to shrink the assistant into a **floating buddy** that stays on top of your other windows.
-  - **Click** the buddy to open the chat again.
-  - **Drag** the buddy to move it. It remembers where you put it.
+- Click **–** (or the window's minimize button, or press the hotkey) to shrink the assistant into a **floating cat** that stays on top of your other windows.
+  - **Click** the cat to open a **mini chat box** above it. Type and press Enter. It's the same conversation as the big window. **Esc** or **✕** closes it, **⤢ Full chat** opens the big window.
+  - **Drag** the cat to move it. It remembers where you put it.
+  - **Roaming:** when it's idle for a while, the cat **scoots** left and right in little squishy hops. Touching it makes it sit still for 30 seconds. Turn this off in ⚙ Settings → General → **Let the cat roam**.
 - The buddy is a placeholder. To use your own picture or animated GIF: **⚙ Settings → Theme → Choose avatar image**. **Use Angry Blob Cat** switches back.
 
 ```
- [ Chat window ]  --click "–"------>  [ floating buddy ]  (always on top)
- [ Chat window ]  <--click buddy----  [ floating buddy ]
+ [ Chat window ]  --click "–"-------->  [ floating cat ]  (always on top)
+                                          |  click
+                                          v
+ [ Chat window ]  <--"⤢ Full chat"---  [ mini chat box ]
 ```
 
 ## Install it as a Windows program
@@ -184,6 +210,9 @@ This takes about 10 minutes, one time. You're making your own private "app" in G
 | `src/main.js` | Opens the window, makes the tray icon, registers the hotkey, passes messages to Ollama |
 | `src/preload.js` | Gives the web page a short, safe list of functions (`window.assistant`) |
 | `src/ollama.js` | Talks to Ollama and reads the streamed reply |
+| `src/local/obsidian.js` | Obsidian notes and to-dos |
+| `src/local/pc.js` | PC tools (allowed folders only) |
+| `src/local/safepath.js` | Stops paths from escaping allowed folders |
 | `src/web.js` | Web fetching, with the safety checks |
 | `src/renderer/theme.js` | Theme presets and the theme editor |
 | `src/tools.js` | The list of tools the model may use, and the code that runs each one |
@@ -208,6 +237,7 @@ This takes about 10 minutes, one time. You're making your own private "app" in G
 ## Roadmap
 
 1. ✅ Desktop chat window
-2. ✅ Gmail, Google Calendar, Google Tasks and Google Drive (this version)
-3. Obsidian notes and to-dos, plus PC files
+2. ✅ Gmail, Google Calendar, Google Tasks and Google Drive
+3. ✅ Obsidian notes and to-dos, plus PC files (this version)
 4. Coding coach mode and memory
+5. Maybe later: image generation, web search
