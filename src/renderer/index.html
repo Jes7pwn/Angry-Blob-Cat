@@ -29,6 +29,15 @@
   <dialog id="settings">
     <form method="dialog">
       <h2>Settings</h2>
+      <fieldset>
+        <legend>Google (Gmail, Calendar, Drive)</legend>
+        <p id="googleStatus" class="note">Checking…</p>
+        <div class="row left">
+          <button type="button" id="googleCreds">1. Add credentials file</button>
+          <button type="button" id="googleConnect">2. Connect Google</button>
+          <button type="button" id="googleDisconnect" hidden>Disconnect</button>
+        </div>
+      </fieldset>
       <label>Show/hide shortcut
         <input id="hotkey" placeholder="Control+Shift+Space" />
       </label>

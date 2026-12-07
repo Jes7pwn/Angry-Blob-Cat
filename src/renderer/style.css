@@ -88,3 +88,7 @@ dialog label { display: block; margin-bottom: 10px; }
 dialog input, dialog textarea { display: block; width: 100%; margin-top: 4px; }
 .row { display: flex; justify-content: flex-end; gap: 8px; }
 .note { color: var(--muted); min-height: 1em; }
+
+.tool { align-self: flex-start; color: var(--muted); font-size: 12px; }
+fieldset { border: 1px solid #33334a; border-radius: 8px; margin: 0 0 12px; }
+.row.left { justify-content: flex-start; flex-wrap: wrap; }

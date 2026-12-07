@@ -90,12 +90,27 @@ async function send() {
     messagesEl.scrollTop = messagesEl.scrollHeight;
   });
 
+  // When the assistant uses a tool, show a small grey line like "🔧 Searching Gmail…".
+  // Any text it wrote before the tool call is cleared, because the real answer comes after.
+  const stopToolListening = window.assistant.onTool((label) => {
+    const line = document.createElement('div');
+    line.className = 'tool';
+    line.textContent = `🔧 ${label}…`;
+    messagesEl.insertBefore(line, bubble);
+    reply = '';
+    renderText(bubble, '…');
+  });
+
   const result = await window.assistant.send(history);
   stopListening();
+  stopToolListening();
   setBusy(false);
 
   if (result.ok) {
-    if (!reply) renderText(bubble, result.stopped ? '(stopped)' : '(no reply)');
+    // The final text from main.js is the source of truth. (The last streamed
+    // pieces can arrive a moment after the result, so we don't rely on them.)
+    if (result.text) reply = result.text;
+    renderText(bubble, reply || (result.stopped ? '(stopped)' : '(no reply)'));
     history.push({ role: 'assistant', content: reply });
   } else {
     bubble.remove();
@@ -108,6 +123,9 @@ async function send() {
 function friendlyError(message) {
   if (/fetch failed|ECONNREFUSED/i.test(message)) {
     return 'I can\'t reach Ollama. Start the Ollama app (look for the llama icon in your tray), then try again.';
+  }
+  if (/does not support tools/i.test(message)) {
+    return 'This model can\'t use tools (Gmail, Calendar, Drive). Pick a model like gpt-oss:20b at the top, or disconnect Google in ⚙ Settings.';
   }
   return `Something went wrong: ${message}`;
 }
@@ -141,8 +159,34 @@ async function openSettings() {
   $('ollamaUrl').value = s.ollamaUrl;
   $('systemPrompt').value = s.systemPrompt;
   $('settingsNote').textContent = '';
+  showGoogleStatus(await window.assistant.googleStatus());
   $('settings').showModal();
 }
+
+// ---------- Google connection ----------
+
+function showGoogleStatus(st) {
+  const el = $('googleStatus');
+  if (st.error) el.textContent = `Problem: ${st.error}`;
+  else if (st.connected) el.textContent = '✅ Connected. Try: "What\'s on my calendar this week?"';
+  else if (st.hasCredentials) el.textContent = 'Credentials added. Now click "Connect Google".';
+  else el.textContent = 'Not set up yet. See the README, "Step 2: Google setup".';
+  $('googleConnect').disabled = !st.hasCredentials;
+  $('googleConnect').hidden = st.connected;
+  $('googleCreds').hidden = st.connected;
+  $('googleDisconnect').hidden = !st.connected;
+}
+
+$('googleCreds').addEventListener('click', async () => {
+  showGoogleStatus(await window.assistant.googleImportCredentials());
+});
+$('googleConnect').addEventListener('click', async () => {
+  $('googleStatus').textContent = 'Finish signing in in your web browser…';
+  showGoogleStatus(await window.assistant.googleConnect());
+});
+$('googleDisconnect').addEventListener('click', async () => {
+  showGoogleStatus(await window.assistant.googleDisconnect());
+});
 
 async function saveSettings(event) {
   event.preventDefault();

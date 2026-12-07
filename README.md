@@ -14,9 +14,9 @@ Press **Ctrl + Shift + Space** anywhere in Windows to show or hide the assistant
 1. **Make sure Ollama is running.** Look for the llama icon in your system tray. If it isn't there, open "Ollama" from the Start menu.
 2. **Download a model** (skip this if you already have one). Open PowerShell and run:
    ```powershell
-   ollama pull llama3.2
+   ollama pull gpt-oss:20b
    ```
-   To see the models you already have, run `ollama list`.
+   Tools (Gmail, Calendar, Drive) need a model that supports tool calling, like `gpt-oss:20b`, `qwen3` or `llama3.1`. To see the models you already have, run `ollama list`.
 3. **Get the code** (in PowerShell, from the folder where you keep projects):
    ```powershell
    git clone https://github.com/Jes7pwn/desktop-assistant.git
@@ -31,6 +31,50 @@ Press **Ctrl + Shift + Space** anywhere in Windows to show or hide the assistant
    npm start
    ```
 
+## Step 2: Google setup (Gmail, Calendar, Drive)
+
+**Quick tip first:** Google shows the credentials file **only once**, when you create it. Click **Download JSON** right away and save it somewhere easy, like `Documents`.
+
+This takes about 10 minutes, one time. You're making your own private "app" in Google so the assistant can ask for permission to use your account.
+
+**A. Make a Google Cloud project**
+1. Go to [console.cloud.google.com](https://console.cloud.google.com) and sign in with your Gmail account.
+2. Click the project picker at the top left, then **New project**. Name it `Desktop Assistant` and click **Create**.
+3. Make sure the new project is selected in the project picker.
+
+**B. Turn on the three APIs**
+4. Open each link and click **Enable** (check the project name at the top first):
+   - [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com)
+   - [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com)
+   - [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com)
+
+**C. Set up the sign-in screen**
+5. Go to [Google Auth Platform](https://console.cloud.google.com/auth/overview) and click **Get started**.
+6. App name: `Desktop Assistant`. Support email: your Gmail. Click **Next**.
+7. Audience: choose **External**. Click **Next**.
+8. Contact email: your Gmail. Click **Next**, agree, then **Create**.
+9. Open **Audience** in the left menu. Under **Test users**, click **Add users**, type your Gmail address and click **Save**.
+
+**D. Make the credentials file**
+10. Open **Clients** in the left menu, then click **Create client**.
+11. Application type: **Desktop app**. Name: `Desktop Assistant`. Click **Create**.
+12. Click **Download JSON** and save the file.
+
+**E. Connect the assistant**
+13. In the assistant, click **⚙**, then **1. Add credentials file**, and pick the JSON file.
+14. Click **2. Connect Google**. Your browser opens.
+15. Choose your account. Google warns **"Google hasn't verified this app."** That's expected, because it's your own app. Click **Continue**.
+16. Tick all the permission boxes and click **Continue**. When the page says "All set," go back to the assistant.
+
+**Try it:** "What's on my calendar this week?", "Any unread emails from today?", "Find my notes about taxes in Drive."
+
+**Good to know**
+- The assistant can **create drafts** but can **never send** email. You review and send drafts in Gmail.
+- Before it creates a draft or calendar event, a pop-up asks you **Yes** or **No**.
+- Your sign-in is saved encrypted with Windows' own protection, in `%APPDATA%\desktop-assistant\`.
+- While the Google app is in "Testing" mode, Google signs you out every 7 days. If tools stop working, click **Disconnect**, then **Connect Google** again.
+- To remove access completely, visit [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
+
 ## How it works
 
 ```
@@ -43,18 +87,34 @@ Press **Ctrl + Shift + Space** anywhere in Windows to show or hide the assistant
  [ preload.js ]   the safe bridge between the page and Node.js
     |  IPC message
     v
- [ main.js ]      the boss: window, tray icon, hotkey
+ [ main.js ]      the boss: window, tray icon, hotkey, tool loop
     |  HTTP request
     v
  [ ollama.js ] ---> Ollama on your PC (127.0.0.1:11434)
-                    sends the reply back a few words at a time
+    ^               sends words back, OR asks to use a tool
+    |
+    |  tool result
+ [ tools.js ] ----> google/gmail.js, calendar.js, drive.js ---> Google
 ```
+
+**The tool loop, step by step**
+1. You ask: "Do I have anything tomorrow?"
+2. The model answers with a tool request: `calendar_list_events { days: 2 }`
+3. `tools.js` runs it and gets your real events from Google
+4. The events go back to the model
+5. The model answers in words: "You have a dentist visit at 3 PM."
+
 
 | File | What it does |
 |------|--------------|
 | `src/main.js` | Opens the window, makes the tray icon, registers the hotkey, passes messages to Ollama |
 | `src/preload.js` | Gives the web page a short, safe list of functions (`window.assistant`) |
 | `src/ollama.js` | Talks to Ollama and reads the streamed reply |
+| `src/tools.js` | The list of tools the model may use, and the code that runs each one |
+| `src/google/auth.js` | Google sign-in, and saving your sign-in encrypted |
+| `src/google/gmail.js` | Search, read, and draft emails |
+| `src/google/calendar.js` | List and add calendar events |
+| `src/google/drive.js` | Search and read Drive files |
 | `src/settings.js` | Saves your settings to `%APPDATA%\desktop-assistant\settings.json` |
 | `src/renderer/` | The chat window you see and type in |
 
@@ -66,7 +126,7 @@ Press **Ctrl + Shift + Space** anywhere in Windows to show or hide the assistant
 
 ## Roadmap
 
-1. ✅ Desktop chat window (this version)
-2. Gmail, Google Calendar and Google Drive
+1. ✅ Desktop chat window
+2. ✅ Gmail, Google Calendar and Google Drive (this version)
 3. Obsidian notes and to-dos, plus PC files
 4. Coding coach mode and memory

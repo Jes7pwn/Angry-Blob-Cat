@@ -5,10 +5,12 @@
 // We send it messages, and it sends the answer back a few words
 // at a time ("streaming"), so you see the reply appear as it types.
 //
-//   App  --(your messages)-->  Ollama  --(words, words, words)-->  App
+//   App  --(your messages + tool list)-->  Ollama
+//   App  <--(words, words... OR a tool call)--  Ollama
+// Docs: https://docs.ollama.com/capabilities/tool-calling
 // ------------------------------------------------------------
 
-// Ask Ollama which models you have downloaded (like "llama3.2").
+// Ask Ollama which models you have downloaded (like "gpt-oss:20b").
 async function listModels(baseUrl) {
   const res = await fetch(`${baseUrl}/api/tags`);
   if (!res.ok) throw new Error(`Ollama answered ${res.status}`);
@@ -16,15 +18,20 @@ async function listModels(baseUrl) {
   return data.models.map((m) => m.name);
 }
 
-// Send the whole conversation and stream back the reply.
-//   messages: [{ role: 'system' | 'user' | 'assistant', content: '...' }]
+// Send the conversation and stream back the reply.
+//   messages: [{ role: 'system' | 'user' | 'assistant' | 'tool', content: '...' }]
+//   tools:    optional list of tools the model may call
 //   onToken:  called with each new piece of text as it arrives
 //   signal:   lets us cancel the request (the Stop button)
-async function chat({ baseUrl, model, messages, onToken, signal }) {
+// Returns { content, thinking, toolCalls }.
+async function chat({ baseUrl, model, messages, tools, onToken, signal }) {
+  const body = { model, messages, stream: true };
+  if (tools && tools.length) body.tools = tools;
+
   const res = await fetch(`${baseUrl}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, messages, stream: true }),
+    body: JSON.stringify(body),
     signal
   });
   if (!res.ok) {
@@ -35,33 +42,41 @@ async function chat({ baseUrl, model, messages, onToken, signal }) {
   // Ollama sends one JSON object per line, for example:
   //   {"message":{"content":"Hel"},"done":false}
   //   {"message":{"content":"lo!"},"done":false}
+  //   {"message":{"tool_calls":[{"function":{"name":"...","arguments":{...}}}]}}
   //   {"done":true}
   // We read the stream in chunks, split it into lines, and parse each line.
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
-  let full = '';
+  let content = '';
+  let thinking = '';
+  const toolCalls = [];
+
+  const handleLine = (line) => {
+    if (!line) return;
+    const part = JSON.parse(line);
+    if (part.error) throw new Error(part.error);
+    const msg = part.message || {};
+    if (msg.thinking) thinking += msg.thinking; // some models "think" first; we keep it hidden
+    if (msg.content) {
+      content += msg.content;
+      onToken(msg.content);
+    }
+    if (msg.tool_calls) toolCalls.push(...msg.tool_calls); // collect tool calls across chunks
+  };
 
   while (true) {
     const { value, done } = await reader.read();
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
-
     let newline;
     while ((newline = buffer.indexOf('\n')) >= 0) {
-      const line = buffer.slice(0, newline).trim();
+      handleLine(buffer.slice(0, newline).trim());
       buffer = buffer.slice(newline + 1);
-      if (!line) continue;
-      const part = JSON.parse(line);
-      if (part.error) throw new Error(part.error);
-      const piece = part.message?.content ?? '';
-      if (piece) {
-        full += piece;
-        onToken(piece);
-      }
     }
   }
-  return full;
+  handleLine(buffer.trim()); // last line, if it had no newline
+  return { content, thinking, toolCalls };
 }
 
 module.exports = { listModels, chat };

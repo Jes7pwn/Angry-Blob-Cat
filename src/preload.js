@@ -15,6 +15,19 @@ contextBridge.exposeInMainWorld('assistant', {
   send: (messages) => ipcRenderer.invoke('chat:send', messages),
   stop: () => ipcRenderer.invoke('chat:stop'),
 
+  // Google connection
+  googleStatus: () => ipcRenderer.invoke('google:status'),
+  googleImportCredentials: () => ipcRenderer.invoke('google:importCredentials'),
+  googleConnect: () => ipcRenderer.invoke('google:connect'),
+  googleDisconnect: () => ipcRenderer.invoke('google:disconnect'),
+
+  // Called each time the assistant starts using a tool, like "Searching Gmail".
+  onTool: (callback) => {
+    const listener = (_event, label) => callback(label);
+    ipcRenderer.on('chat:tool', listener);
+    return () => ipcRenderer.removeListener('chat:tool', listener);
+  },
+
   // Called for every new piece of the reply. Returns a function that
   // stops listening, so we don't stack up old listeners.
   onToken: (callback) => {

@@ -11,12 +11,18 @@
 // The two sides talk through "IPC" messages:
 //
 //   [ Chat window (renderer) ]  <--IPC-->  [ main.js ]  <--HTTP-->  [ Ollama ]
+//                                              |
+//                                              +--> tools.js --> Gmail / Calendar / Drive
 // ------------------------------------------------------------
 
 const path = require('path');
-const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, nativeImage, dialog } = require('electron');
 const settings = require('./settings');
 const ollama = require('./ollama');
+const tools = require('./tools');
+const google = require('./google/auth');
+
+const MAX_TOOL_ROUNDS = 6; // stop the model from looping forever
 
 let win = null;          // the chat window
 let tray = null;         // the tray icon
@@ -111,20 +117,71 @@ ipcMain.handle('models:list', async () => {
   return ollama.listModels(ollamaUrl);
 });
 
+// Ask you yes/no in a pop-up before the assistant changes anything.
+async function askUser(text) {
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'question',
+    buttons: ['Yes, do it', 'No'],
+    defaultId: 0,
+    cancelId: 1,
+    title: 'Assistant wants to do something',
+    message: text
+  });
+  return response === 0;
+}
+
+// The system prompt: the model's standing instructions, plus today's date
+// (models don't know the date unless we tell them).
+function buildSystemPrompt(s, googleOn) {
+  const now = new Date();
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  let text = `${s.systemPrompt}\n\nRight now it is ${now.toLocaleString()} (${zone}). ` +
+    `Today's date is ${now.toLocaleDateString('en-CA')}.`;
+  if (googleOn) {
+    text += '\n\nYou can use tools to reach the user\'s Gmail, Google Calendar and Google Drive. ' +
+      'Use them whenever the question is about their email, schedule or files. ' +
+      'Never claim you did something unless a tool result says it worked.';
+  }
+  return text;
+}
+
 // The window sends the conversation; we stream the reply back piece by piece.
-ipcMain.handle('chat:send', async (event, messages) => {
+//
+// The "tool loop":
+//   ask model -> did it call tools? -- no --> done, show the answer
+//                       | yes
+//                       v
+//            run each tool, add results to the conversation, ask model again
+ipcMain.handle('chat:send', async (event, history) => {
   const s = settings.load();
+  const googleOn = google.status().connected;
   currentChat = new AbortController();
   const sender = event.sender;
+  const messages = [{ role: 'system', content: buildSystemPrompt(s, googleOn) }, ...history];
+
   try {
-    const full = await ollama.chat({
-      baseUrl: s.ollamaUrl,
-      model: s.model,
-      messages: [{ role: 'system', content: s.systemPrompt }, ...messages],
-      signal: currentChat.signal,
-      onToken: (piece) => sender.send('chat:token', piece)
-    });
-    return { ok: true, text: full };
+    for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+      const reply = await ollama.chat({
+        baseUrl: s.ollamaUrl,
+        model: s.model,
+        messages,
+        tools: googleOn && round < MAX_TOOL_ROUNDS ? tools.definitions() : undefined,
+        signal: currentChat.signal,
+        onToken: (piece) => sender.send('chat:token', piece)
+      });
+
+      if (reply.toolCalls.length === 0) return { ok: true, text: reply.content };
+
+      // Remember what the model asked for, then run each tool.
+      messages.push({ role: 'assistant', content: reply.content, thinking: reply.thinking, tool_calls: reply.toolCalls });
+      for (const call of reply.toolCalls) {
+        const { name, arguments: args } = call.function;
+        sender.send('chat:tool', tools.LABELS[name] || name);
+        const result = await tools.runTool(name, args, askUser);
+        messages.push({ role: 'tool', tool_name: name, content: result });
+      }
+    }
+    return { ok: true, text: '' };
   } catch (err) {
     if (err.name === 'AbortError') return { ok: true, stopped: true };
     return { ok: false, error: err.message };
@@ -132,6 +189,34 @@ ipcMain.handle('chat:send', async (event, messages) => {
     currentChat = null;
   }
 });
+
+// ---------- IPC: Google connection (Settings panel) ----------
+ipcMain.handle('google:status', () => google.status());
+
+ipcMain.handle('google:importCredentials', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: 'Choose the credentials JSON you downloaded from Google Cloud',
+    filters: [{ name: 'JSON', extensions: ['json'] }],
+    properties: ['openFile']
+  });
+  if (canceled || !filePaths[0]) return { ...google.status(), canceled: true };
+  try {
+    google.importCredentials(filePaths[0]);
+    return google.status();
+  } catch (err) {
+    return { ...google.status(), error: err.message };
+  }
+});
+
+ipcMain.handle('google:connect', async () => {
+  try {
+    return await google.connect();
+  } catch (err) {
+    return { ...google.status(), error: err.message };
+  }
+});
+
+ipcMain.handle('google:disconnect', () => google.disconnect());
 
 ipcMain.handle('chat:stop', () => {
   if (currentChat) currentChat.abort();
