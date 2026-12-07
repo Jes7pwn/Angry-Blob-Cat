@@ -28,7 +28,8 @@ const SCOPES = [
   'https://www.googleapis.com/auth/gmail.readonly',  // read and search email
   'https://www.googleapis.com/auth/gmail.compose',   // create drafts (we never auto-send)
   'https://www.googleapis.com/auth/calendar.events', // read and add calendar events
-  'https://www.googleapis.com/auth/drive.readonly'   // search and read Drive files
+  'https://www.googleapis.com/auth/drive.readonly',  // search and read Drive files
+  'https://www.googleapis.com/auth/tasks'            // read, add and complete Google Tasks
 ];
 
 const credentialsPath = () => path.join(app.getPath('userData'), 'google-credentials.json');
@@ -89,9 +90,15 @@ function makeClient(creds, redirectUri) {
 // ---------- Public functions ----------
 
 function status() {
+  const tokens = loadTokens();
+  // Google tells us which permissions you approved (tokens.scope).
+  // If we've added a new feature since you connected, some will be missing.
+  const granted = tokens?.scope ? tokens.scope.split(' ') : SCOPES;
+  const missing = SCOPES.filter((s) => !granted.includes(s));
   return {
     hasCredentials: !!readCredentials(),
-    connected: !!loadTokens()
+    connected: !!tokens,
+    needsReconnect: !!tokens && missing.length > 0
   };
 }
 
@@ -160,8 +167,22 @@ function disconnect() {
 async function googleRequest(url, options = {}) {
   const c = getClient();
   if (!c) throw new Error('Google is not connected. Open ⚙ Settings and click "Connect Google".');
-  const res = await c.request({ url, ...options });
-  return res.data;
+  try {
+    const res = await c.request({ url, ...options });
+    return res.data;
+  } catch (err) {
+    const code = err.response?.status;
+    if (code === 403 && /insufficient|scope/i.test(err.message)) {
+      throw new Error('Missing permission. Open ⚙ Settings, click "Disconnect", then "Connect Google" and tick every box.');
+    }
+    if (code === 403 && /has not been used|disabled/i.test(err.message)) {
+      throw new Error('This Google API is turned off in your Google Cloud project. See the README, Step 2 setup, part B.');
+    }
+    if (code === 401 || /invalid_grant/i.test(err.message)) {
+      throw new Error('Your Google sign-in expired. Open ⚙ Settings, click "Disconnect", then "Connect Google".');
+    }
+    throw err;
+  }
 }
 
 module.exports = { SCOPES, importCredentials, status, connect, disconnect, getClient, googleRequest };

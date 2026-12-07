@@ -168,6 +168,7 @@ async function openSettings() {
 function showGoogleStatus(st) {
   const el = $('googleStatus');
   if (st.error) el.textContent = `Problem: ${st.error}`;
+  else if (st.needsReconnect) el.textContent = '⚠️ New features need more permissions. Click "Disconnect", then "Connect Google".';
   else if (st.connected) el.textContent = '✅ Connected. Try: "What\'s on my calendar this week?"';
   else if (st.hasCredentials) el.textContent = 'Credentials added. Now click "Connect Google".';
   else el.textContent = 'Not set up yet. See the README, "Step 2: Google setup".';

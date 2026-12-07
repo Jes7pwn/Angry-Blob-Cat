@@ -138,8 +138,9 @@ function buildSystemPrompt(s, googleOn) {
   let text = `${s.systemPrompt}\n\nRight now it is ${now.toLocaleString()} (${zone}). ` +
     `Today's date is ${now.toLocaleDateString('en-CA')}.`;
   if (googleOn) {
-    text += '\n\nYou can use tools to reach the user\'s Gmail, Google Calendar and Google Drive. ' +
-      'Use them whenever the question is about their email, schedule or files. ' +
+    text += '\n\nYou can use tools to reach the user\'s Gmail, Google Calendar, Google Tasks and Google Drive. ' +
+      'Use them whenever the question is about their email, schedule, to-dos or files. ' +
+      'Tasks and calendar events are different: check both when asked what is coming up. ' +
       'Never claim you did something unless a tool result says it worked.';
   }
   return text;

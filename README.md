@@ -31,7 +31,7 @@ Press **Ctrl + Shift + Space** anywhere in Windows to show or hide the assistant
    npm start
    ```
 
-## Step 2: Google setup (Gmail, Calendar, Drive)
+## Step 2: Google setup (Gmail, Calendar, Tasks, Drive)
 
 **Quick tip first:** Google shows the credentials file **only once**, when you create it. Click **Download JSON** right away and save it somewhere easy, like `Documents`.
 
@@ -42,11 +42,12 @@ This takes about 10 minutes, one time. You're making your own private "app" in G
 2. Click the project picker at the top left, then **New project**. Name it `Desktop Assistant` and click **Create**.
 3. Make sure the new project is selected in the project picker.
 
-**B. Turn on the three APIs**
+**B. Turn on the four APIs**
 4. Open each link and click **Enable** (check the project name at the top first):
    - [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com)
    - [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com)
    - [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com)
+   - [Google Tasks API](https://console.cloud.google.com/apis/library/tasks.googleapis.com)
 
 **C. Set up the sign-in screen**
 5. Go to [Google Auth Platform](https://console.cloud.google.com/auth/overview) and click **Get started**.
@@ -66,11 +67,12 @@ This takes about 10 minutes, one time. You're making your own private "app" in G
 15. Choose your account. Google warns **"Google hasn't verified this app."** That's expected, because it's your own app. Click **Continue**.
 16. Tick all the permission boxes and click **Continue**. When the page says "All set," go back to the assistant.
 
-**Try it:** "What's on my calendar this week?", "Any unread emails from today?", "Find my notes about taxes in Drive."
+**Try it:** "What's on my calendar this week?", "What tasks are due soon?", "Add a task to call the bank on Friday", "Any unread emails from today?", "Find my notes about taxes in Drive."
 
 **Good to know**
 - The assistant can **create drafts** but can **never send** email. You review and send drafts in Gmail.
-- Before it creates a draft or calendar event, a pop-up asks you **Yes** or **No**.
+- If you connected before Tasks was added, Settings shows ⚠️. Turn on the Tasks API (part B), then click **Disconnect** and **Connect Google** again.
+- Before it creates a draft, calendar event or task, or marks a task done, a pop-up asks you **Yes** or **No**.
 - Your sign-in is saved encrypted with Windows' own protection, in `%APPDATA%\desktop-assistant\`.
 - While the Google app is in "Testing" mode, Google signs you out every 7 days. If tools stop working, click **Disconnect**, then **Connect Google** again.
 - To remove access completely, visit [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
@@ -114,6 +116,7 @@ This takes about 10 minutes, one time. You're making your own private "app" in G
 | `src/google/auth.js` | Google sign-in, and saving your sign-in encrypted |
 | `src/google/gmail.js` | Search, read, and draft emails |
 | `src/google/calendar.js` | List and add calendar events |
+| `src/google/tasks.js` | List, add, and complete Google Tasks |
 | `src/google/drive.js` | Search and read Drive files |
 | `src/settings.js` | Saves your settings to `%APPDATA%\desktop-assistant\settings.json` |
 | `src/renderer/` | The chat window you see and type in |
@@ -127,6 +130,6 @@ This takes about 10 minutes, one time. You're making your own private "app" in G
 ## Roadmap
 
 1. ✅ Desktop chat window
-2. ✅ Gmail, Google Calendar and Google Drive (this version)
+2. ✅ Gmail, Google Calendar, Google Tasks and Google Drive (this version)
 3. Obsidian notes and to-dos, plus PC files
 4. Coding coach mode and memory

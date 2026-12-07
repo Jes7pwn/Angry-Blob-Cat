@@ -22,6 +22,7 @@
 const gmail = require('./google/gmail');
 const calendar = require('./google/calendar');
 const drive = require('./google/drive');
+const tasks = require('./google/tasks');
 
 const TOOLS = {
   gmail_search: {
@@ -92,6 +93,49 @@ const TOOLS = {
     confirm: (a) => `Add this to your calendar?\n\n${a.title}\nStarts: ${a.start}${a.end ? `\nEnds: ${a.end}` : ''}`
   },
 
+  tasks_list: {
+    description:
+      'List the user\'s Google Tasks (to-dos). These are separate from calendar events. Use this for questions about tasks, to-dos or what they need to do.',
+    parameters: {
+      type: 'object',
+      properties: {
+        listName: { type: 'string', description: 'Only this task list, e.g. "My Tasks". Leave out for all lists.' },
+        includeCompleted: { type: 'boolean', description: 'Also show finished tasks. Default false.' }
+      }
+    },
+    run: tasks.list
+  },
+
+  tasks_create: {
+    description: 'Add a to-do to the user\'s Google Tasks. Use this for tasks/to-dos; use calendar_create_event only for timed events.',
+    parameters: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        due: { type: 'string', description: 'Due date, format YYYY-MM-DD. Optional.' },
+        notes: { type: 'string' },
+        listName: { type: 'string', description: 'Which task list. Leave out for the default list.' }
+      },
+      required: ['title']
+    },
+    run: tasks.create,
+    confirm: (a) => `Add this task?\n\n${a.title}${a.due ? `\nDue: ${a.due}` : ''}${a.listName ? `\nList: ${a.listName}` : ''}`
+  },
+
+  tasks_complete: {
+    description: 'Mark one of the user\'s Google Tasks as done. Get the id and list name from tasks_list first.',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'The task id from tasks_list.' },
+        listName: { type: 'string', description: 'The task\'s list name from tasks_list.' }
+      },
+      required: ['id']
+    },
+    run: tasks.complete,
+    confirm: () => 'Mark this task as done?'
+  },
+
   drive_search: {
     description: 'Search the user\'s Google Drive by file name and contents.',
     parameters: {
@@ -123,6 +167,9 @@ const LABELS = {
   gmail_create_draft: 'Creating a Gmail draft',
   calendar_list_events: 'Checking your calendar',
   calendar_create_event: 'Adding a calendar event',
+  tasks_list: 'Checking your tasks',
+  tasks_create: 'Adding a task',
+  tasks_complete: 'Completing a task',
   drive_search: 'Searching Google Drive',
   drive_read: 'Reading a Drive file'
 };
