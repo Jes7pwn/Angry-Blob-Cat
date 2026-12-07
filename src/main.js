@@ -31,10 +31,12 @@ const google = require('./google/auth');
 const updater = require('./updater');
 const obsidian = require('./local/obsidian');
 const pc = require('./local/pc');
+const code = require('./local/code');
 
 // The local tools read their folders from settings each time they run.
 obsidian.configure(() => settings.load().obsidian);
 pc.configure(() => settings.load().pcFolders);
+code.configure(() => settings.load().codeEditor);
 
 const MAX_TOOL_ROUNDS = 6; // stop the model from looping forever
 
@@ -354,6 +356,12 @@ function buildSystemPrompt(s, enabled) {
     text += '\n\nYou can look at files on the user\'s PC with the pc_ tools, only inside folders they allowed. ' +
       'Call pc_allowed_folders first to learn the full paths. You cannot delete files or run programs.';
   }
+  if (enabled.code) {
+    text += '\n\nYou CAN create and edit files in the allowed folders with code_write_file and code_edit_file. ' +
+      'When the user asks you to make or save a file (a web page, script, note...), actually call code_write_file with the ' +
+      'full file content instead of only showing it in a code block. Then offer to open it with code_open_in_editor ' +
+      '(or pc_open for an .html file in the browser). The user is asked to approve each write.';
+  }
   if (enabled.web) {
     text += '\n\nYou can open and read web pages with the web_fetch tool. Use it when the user shares a link ' +
       'or asks about a specific website. Mention which page your answer came from.';
@@ -375,8 +383,11 @@ ipcMain.handle('chat:send', async (event, history) => {
     google: s.services.google && google.status().connected,
     web: s.services.web,
     obsidian: s.services.obsidian && !!s.obsidian.vault,
-    pc: s.services.pc && s.pcFolders.length > 0
+    pc: s.services.pc && s.pcFolders.length > 0,
+    code: s.services.code && s.pcFolders.length > 0
   };
+  // The code tools use pc_allowed_folders / pc_read_file too, so turn PC on with them.
+  if (enabled.code) enabled.pc = true;
   const anyTools = Object.values(enabled).some(Boolean);
   currentChat = new AbortController();
   const sender = event.sender;

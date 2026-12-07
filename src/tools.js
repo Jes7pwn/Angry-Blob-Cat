@@ -17,6 +17,7 @@
 //   - parameters    (a "JSON Schema": what inputs it takes)
 //   - run           (the actual code)
 //   - confirm       (optional: ask YOU before it does something)
+//   - precheck      (optional: checks that run before asking you)
 // ------------------------------------------------------------
 
 const gmail = require('./google/gmail');
@@ -26,6 +27,13 @@ const tasks = require('./google/tasks');
 const web = require('./web');
 const obsidian = require('./local/obsidian');
 const pc = require('./local/pc');
+const code = require('./local/code');
+
+// First lines of some text, for the Yes/No pop-up preview.
+const preview = (text, lines = 12) => {
+  const all = String(text || '').split('\n');
+  return all.slice(0, lines).join('\n') + (all.length > lines ? `\n… (${all.length - lines} more lines)` : '');
+};
 
 const TOOLS = {
   // ---------- Obsidian ----------
@@ -113,6 +121,59 @@ const TOOLS = {
     },
     run: obsidian.completeTask,
     confirm: (a) => `Check off the to-do on line ${a.line} of "${a.path}"?`
+  },
+
+  // ---------- Code ----------
+  code_write_file: {
+    service: 'code',
+    description:
+      'Create (or replace) a file inside the user\'s allowed folders, e.g. an .html, .css, .js, .py or .md file. ' +
+      'Use this whenever the user asks you to make, save or write a file. Needs a full path (get folders from pc_allowed_folders). ' +
+      'Put the COMPLETE file content in "content".',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Full path including the file name, e.g. C:\\Users\\me\\Documents\\site\\index.html' },
+        content: { type: 'string', description: 'The whole file content.' },
+        overwrite: { type: 'boolean', description: 'true to replace an existing file. Default false.' }
+      },
+      required: ['path', 'content']
+    },
+    run: code.writeFile,
+    precheck: code.checkWrite,
+    confirm: (a) => `${a.overwrite ? 'REPLACE' : 'Create'} this file?\n\n${a.path}\n\n${preview(a.content)}`
+  },
+  code_edit_file: {
+    service: 'code',
+    description:
+      'Change part of an existing file: replaces one exact piece of text with new text. Read the file first with pc_read_file, ' +
+      'then copy the exact text to change into "find".',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: { type: 'string' },
+        find: { type: 'string', description: 'Exact existing text (must appear once).' },
+        replace: { type: 'string', description: 'The new text.' }
+      },
+      required: ['path', 'find', 'replace']
+    },
+    run: code.editFile,
+    precheck: code.checkEdit,
+    confirm: (a) => `Edit this file?\n\n${a.path}\n\nChange:\n${preview(a.find, 6)}\n\nTo:\n${preview(a.replace, 6)}`
+  },
+  code_make_folder: {
+    service: 'code',
+    description: 'Create a new folder inside the allowed folders. Needs a full path.',
+    parameters: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
+    run: code.makeFolder,
+    precheck: ({ path: p }) => pc.checkPath(p),
+    confirm: (a) => `Create this folder?\n\n${a.path}`
+  },
+  code_open_in_editor: {
+    service: 'code',
+    description: 'Open a file or folder in the user\'s code editor (VS Code or Zed, chosen in Settings). Use after creating files when they want to see or edit them.',
+    parameters: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
+    run: code.openInEditor
   },
 
   // ---------- PC ----------
@@ -329,6 +390,10 @@ const LABELS = {
   obsidian_tasks: 'Checking your Obsidian to-dos',
   obsidian_add_task: 'Adding a to-do',
   obsidian_complete_task: 'Checking off a to-do',
+  code_write_file: 'Writing a file',
+  code_edit_file: 'Editing a file',
+  code_make_folder: 'Making a folder',
+  code_open_in_editor: 'Opening your code editor',
   pc_allowed_folders: 'Checking which folders I can see',
   pc_list_folder: 'Looking in a folder',
   pc_search_files: 'Searching your files',
@@ -364,6 +429,10 @@ async function runTool(name, args, askUser, enabled) {
   }
   args = args || {};
 
+  // precheck: catch problems (wrong folder, file exists...) before asking you.
+  if (tool.precheck) {
+    try { await tool.precheck(args); } catch (err) { return `Error: ${err.message}`; }
+  }
   if (tool.confirm && !(await askUser(tool.confirm(args)))) {
     return 'The user said no, so this was not done. Ask them what they would like to change.';
   }

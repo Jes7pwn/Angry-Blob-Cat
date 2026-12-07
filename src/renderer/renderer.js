@@ -238,6 +238,8 @@ async function openSettings() {
   $('svcWeb').checked = s.services.web;
   $('svcObsidian').checked = s.services.obsidian;
   $('svcPc').checked = s.services.pc;
+  $('svcCode').checked = s.services.code;
+  $('codeEditor').value = s.codeEditor;
   $('roam').checked = s.roam;
   $('tasksNote').value = s.obsidian.tasksNote;
   showVault(s.obsidian);
@@ -312,6 +314,8 @@ function showPcFolders(folders) {
   if (!folders.length) list.innerHTML = '<li>No folders yet. Try adding Documents or Downloads.</li>';
   $('pcBadge').textContent = folders.length ? `${folders.length} folder${folders.length === 1 ? '' : 's'}` : 'No folders';
   $('pcBadge').className = `badge ${folders.length ? 'ok' : ''}`;
+  $('codeBadge').textContent = folders.length ? 'Ready' : 'Add a PC folder first';
+  $('codeBadge').className = `badge ${folders.length ? 'ok' : 'warn'}`;
 }
 $('addPcFolder').addEventListener('click', async () => showPcFolders(await window.assistant.addPcFolder()));
 
@@ -368,8 +372,10 @@ async function saveSettings(event) {
       google: $('svcGoogle').checked,
       web: $('svcWeb').checked,
       obsidian: $('svcObsidian').checked,
-      pc: $('svcPc').checked
+      pc: $('svcPc').checked,
+      code: $('svcCode').checked
     },
+    codeEditor: $('codeEditor').value,
     roam: $('roam').checked,
     obsidian: { ...(await window.assistant.getSettings()).obsidian, tasksNote: $('tasksNote').value.trim() || 'Tasks.md' },
     theme: editedTheme,

@@ -18,9 +18,10 @@ const DEFAULTS = {
   model: '',                            // empty = pick the first model Ollama has
   hotkey: 'Control+Shift+Space',        // shortcut that shows/hides the window
   startWithWindows: false,
-  services: { google: true, web: true, obsidian: true, pc: true }, // the service linker: which services are on
+  services: { google: true, web: true, obsidian: true, pc: true, code: true }, // the service linker: which services are on
   obsidian: { vault: '', tasksNote: 'Tasks.md' }, // your vault folder, and where new to-dos go
-  pcFolders: [],                        // folders the PC tools may look in
+  pcFolders: [],                        // folders the PC tools may look in (and code tools may write in)
+  codeEditor: 'vscode',                 // 'vscode', 'zed' or 'system' (Windows' default app)
   roam: true,                           // let the floating cat scoot around when idle
   theme: null,                          // colors from the theme editor (null = default preset)
   themePreset: 'Midnight Blob',

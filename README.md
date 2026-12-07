@@ -64,6 +64,38 @@ Try: "What to-dos do I have in Obsidian?", "Find my notes about the cat cafe", "
 
 Try: "What's in my Downloads?", "Find my resume", "How much disk space do I have?"
 
+## Code tools
+
+**Setup:** ⚙ Settings → Services → add at least one **PC** folder, turn **Code** on, and pick your **Code editor** (VS Code, Zed, or Windows default). Then **Save**.
+
+Try: "Make a simple HTML page about my cat in Documents\\site and open it in VS Code."
+
+| Tool | What it does |
+|------|--------------|
+| `code_write_file` | Creates a file (or replaces one, if you agree) |
+| `code_edit_file` | Changes one exact piece of text in a file |
+| `code_make_folder` | Creates a folder |
+| `code_open_in_editor` | Opens a file or folder in VS Code / Zed |
+
+```
+ you: "make index.html in Documents\site"
+        |
+        v
+ model writes the code -> code_write_file
+        |
+        v
+ pop-up: "Create this file?" + preview   [Yes] [No]
+        |
+        v
+ saved -> "Want me to open it?" -> VS Code / Zed opens it
+```
+
+Safety:
+- Only inside your **PC folders**. Paths that try to climb out are refused.
+- **Asks Yes/No** before every write, with a preview. Problems (wrong folder, file already exists) are caught **before** it asks.
+- Before replacing or editing a file, the old version is copied to `%APPDATA%\desktop-assistant\backups`.
+- It can't delete files or run code.
+
 ## Web fetching
 
 With **Web** switched on in Services, you can paste a link and ask about it: "Summarize https://…". The cat opens the page, reads the text, and answers.
@@ -232,6 +264,7 @@ This takes about 10 minutes, one time. You're making your own private "app" in G
 | `src/preload.js` | Gives the web page a short, safe list of functions (`window.assistant`) |
 | `src/ollama.js` | Talks to Ollama and reads the streamed reply |
 | `src/local/obsidian.js` | Obsidian notes and to-dos |
+| `src/local/code.js` | Code tools: write/edit files, open in VS Code or Zed |
 | `src/local/pc.js` | PC tools (allowed folders only) |
 | `src/local/safepath.js` | Stops paths from escaping allowed folders |
 | `src/web.js` | Web fetching, with the safety checks |

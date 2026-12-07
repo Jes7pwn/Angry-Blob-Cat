@@ -137,4 +137,4 @@ async function systemInfo() {
   return info;
 }
 
-module.exports = { configure, allowedFolders, listFolder, searchFiles, readFile, open, systemInfo };
+module.exports = { configure, checkPath, allowedFolders, listFolder, searchFiles, readFile, open, systemInfo };

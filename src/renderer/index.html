@@ -125,6 +125,21 @@
             <button type="button" id="addPcFolder">Add folder</button>
           </div>
         </div>
+
+        <div class="service">
+          <div class="service-head">
+            <strong>🧑‍💻 Code</strong> <span id="codeBadge" class="badge">…</span>
+            <label class="switch"><input type="checkbox" id="svcCode" /> On</label>
+          </div>
+          <p class="note">Create and edit files (HTML, CSS, JS, Python, notes…) in the PC folders above, and open them in your editor. It asks before every change and keeps a backup. It can't delete files or run code.</p>
+          <label>Code editor
+            <select id="codeEditor">
+              <option value="vscode">VS Code</option>
+              <option value="zed">Zed</option>
+              <option value="system">Windows default app</option>
+            </select>
+          </label>
+        </div>
       </section>
 
       <!-- ===== Theme editor ===== -->
