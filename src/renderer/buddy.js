@@ -1,34 +1,77 @@
 // buddy.js
 // ------------------------------------------------------------
-// The buddy avatar. Used in TWO places:
+// Angry Blob Cat: the buddy avatar. Used in TWO places:
 //   1. the top of the chat window
 //   2. the small floating buddy when you minimize
 //
-// The buddy has "states" that change how it moves:
-//   idle     -> gently bobs and blinks
+// Chibi style = big head, big shiny eyes, tiny features.
+//
+//        /\        /\        <- cat ears (twitch now and then)
+//       /  \______/  \
+//      |   \\    //   |      <- grumpy little eyebrows
+//      |   (O)  (O)   |      <- big shiny eyes (blink)
+//      |  ~~   w   ~~ |      <- blush, cat mouth, whiskers
+//       \____________/
+//
+// States (set by what the assistant is doing):
+//   idle     -> bobs, blinks, ears twitch
 //   thinking -> eyes look up, dots float above
 //   talking  -> mouth opens and closes
 //
-// It's a placeholder drawn with SVG (shapes written as code).
-// To use your own picture or GIF instead: ⚙ Settings -> "Choose avatar image".
+// Colors come from the theme (⚙ Settings -> Theme), through CSS variables
+// like --buddy-body. To use your own picture or GIF: Settings -> Theme ->
+// "Choose avatar image".
 // ------------------------------------------------------------
 
-// The default buddy: a round purple blob. Each part has a class so CSS can animate it.
 const BUDDY_SVG = `
-<svg viewBox="0 -10 120 130" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<svg viewBox="0 -6 140 136" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <g class="dots">
-    <circle cx="78" cy="14" r="4"/><circle cx="90" cy="8" r="4"/><circle cx="102" cy="4" r="4"/>
+    <circle cx="104" cy="8" r="4"/><circle cx="116" cy="2" r="4"/><circle cx="128" cy="-2" r="4"/>
   </g>
   <g class="body">
-    <ellipse class="shadow" cx="60" cy="112" rx="30" ry="5"/>
-    <path class="blob" d="M60 20 C92 20 104 46 104 72 C104 98 86 106 60 106 C34 106 16 98 16 72 C16 46 28 20 60 20 Z"/>
-    <ellipse class="cheek" cx="36" cy="78" rx="7" ry="4"/>
-    <ellipse class="cheek" cx="84" cy="78" rx="7" ry="4"/>
-    <g class="eyes">
-      <ellipse class="eye" cx="45" cy="62" rx="6" ry="8"/>
-      <ellipse class="eye" cx="75" cy="62" rx="6" ry="8"/>
+    <ellipse class="shadow" cx="70" cy="124" rx="40" ry="5"/>
+
+    <!-- ears: outer triangle + pink inside -->
+    <g class="ear ear-left">
+      <path class="ear-outer" d="M22 52 L26 10 L58 34 Z"/>
+      <path class="ear-inner" d="M29 44 L31 20 L50 35 Z"/>
     </g>
-    <ellipse class="mouth" cx="60" cy="84" rx="8" ry="3"/>
+    <g class="ear ear-right">
+      <path class="ear-outer" d="M118 52 L114 10 L82 34 Z"/>
+      <path class="ear-inner" d="M111 44 L109 20 L90 35 Z"/>
+    </g>
+
+    <!-- the squishy blob body (wide and short = chibi) -->
+    <path class="blob" d="M70 28 C112 28 128 56 128 82 C128 110 106 120 70 120 C34 120 12 110 12 82 C12 56 28 28 70 28 Z"/>
+
+    <!-- grumpy brows -->
+    <g class="brows">
+      <path class="brow" d="M38 56 L58 63"/>
+      <path class="brow" d="M102 56 L82 63"/>
+    </g>
+
+    <!-- big chibi eyes with shine -->
+    <g class="eyes">
+      <ellipse class="eye" cx="49" cy="76" rx="10" ry="12"/>
+      <ellipse class="eye" cx="91" cy="76" rx="10" ry="12"/>
+      <circle class="shine" cx="53" cy="71" r="3.5"/>
+      <circle class="shine" cx="95" cy="71" r="3.5"/>
+      <circle class="shine" cx="46" cy="81" r="1.6"/>
+      <circle class="shine" cx="88" cy="81" r="1.6"/>
+    </g>
+
+    <ellipse class="cheek" cx="30" cy="94" rx="9" ry="5"/>
+    <ellipse class="cheek" cx="110" cy="94" rx="9" ry="5"/>
+
+    <!-- whiskers -->
+    <g class="whiskers">
+      <path d="M22 88 L4 84"/><path d="M22 94 L4 96"/>
+      <path d="M118 88 L136 84"/><path d="M118 94 L136 96"/>
+    </g>
+
+    <!-- cat mouth ("w" shape) and an open mouth used while talking -->
+    <path class="mouth-w" d="M62 94 Q66 100 70 94 Q74 100 78 94"/>
+    <ellipse class="mouth-open" cx="70" cy="98" rx="6" ry="5"/>
   </g>
 </svg>`;
 
@@ -39,7 +82,7 @@ function createBuddy(container, image) {
   if (image) {
     const img = document.createElement('img');
     img.src = image;
-    img.alt = 'Assistant buddy';
+    img.alt = 'Angry Blob Cat';
     img.className = 'buddy-img';
     container.replaceChildren(img);
   } else {

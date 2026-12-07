@@ -55,7 +55,7 @@ function addBubble(role, text = '') {
 }
 
 function showEmpty() {
-  messagesEl.innerHTML = '<p class="empty">Hi! Press Ctrl+Shift+Space anytime to open me.</p>';
+  messagesEl.innerHTML = '<p class="empty">Mrrp. I\'m Angry Blob Cat.<br>Press Ctrl+Shift+Space anytime to summon me.</p>';
 }
 
 function setBusy(on) {
@@ -153,15 +153,70 @@ async function loadModels() {
 
 // ---------- Settings panel ----------
 
+// Tabs: show the panel whose data-panel matches the clicked tab.
+function showTab(name) {
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
+  document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.dataset.panel !== name; });
+}
+document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab)));
+
+// While Settings is open we keep the edited theme here, and the saved one
+// in savedTheme, so "Cancel" can put the old colors back.
+let editedTheme = null;
+let editedPreset = null;
+let savedTheme = null;
+let previewBuddy = null;
+
 async function openSettings() {
   const s = await window.assistant.getSettings();
   $('hotkey').value = s.hotkey;
   $('startWithWindows').checked = !!s.startWithWindows;
   $('ollamaUrl').value = s.ollamaUrl;
   $('systemPrompt').value = s.systemPrompt;
+  $('svcGoogle').checked = s.services.google;
+  $('svcWeb').checked = s.services.web;
   $('settingsNote').textContent = '';
   showGoogleStatus(await window.assistant.googleStatus());
+  checkOllama();
+
+  // Theme editor with a live preview cat.
+  savedTheme = s.theme;
+  editedTheme = s.theme;
+  editedPreset = s.themePreset;
+  previewBuddy = window.createBuddy($('themePreview'), null);
+  window.buildThemeEditor({
+    grid: $('themeColors'),
+    presetSelect: $('themePreset'),
+    resetButton: $('themeReset'),
+    theme: s.theme,
+    presetName: s.themePreset,
+    onChange: (theme, preset) => {
+      editedTheme = theme;
+      editedPreset = preset;
+      window.applyTheme(theme); // live preview in this window
+    }
+  });
+
+  showTab('general');
   $('settings').showModal();
+}
+
+// Cancel (or Esc): put the saved colors back.
+$('settings').addEventListener('close', () => {
+  if ($('settings').returnValue !== 'save') window.applyTheme(savedTheme);
+});
+
+// Is Ollama answering? Shown as a badge in Services.
+async function checkOllama() {
+  const badge = $('ollamaBadge');
+  try {
+    const models = await window.assistant.listModels();
+    badge.textContent = `Running · ${models.length} model${models.length === 1 ? '' : 's'}`;
+    badge.className = 'badge ok';
+  } catch {
+    badge.textContent = 'Not running';
+    badge.className = 'badge bad';
+  }
 }
 
 // ---------- Google connection ----------
@@ -177,6 +232,9 @@ function showGoogleStatus(st) {
   $('googleConnect').hidden = st.connected;
   $('googleCreds').hidden = st.connected;
   $('googleDisconnect').hidden = !st.connected;
+  const badge = $('googleBadge');
+  badge.textContent = st.connected ? (st.needsReconnect ? 'Reconnect' : 'Linked') : 'Not linked';
+  badge.className = `badge ${st.connected && !st.needsReconnect ? 'ok' : st.connected ? 'warn' : ''}`;
 }
 
 $('googleCreds').addEventListener('click', async () => {
@@ -196,8 +254,13 @@ async function saveSettings(event) {
     hotkey: $('hotkey').value.trim(),
     startWithWindows: $('startWithWindows').checked,
     ollamaUrl: $('ollamaUrl').value.trim().replace(/\/$/, ''),
-    systemPrompt: $('systemPrompt').value
+    systemPrompt: $('systemPrompt').value,
+    services: { google: $('svcGoogle').checked, web: $('svcWeb').checked },
+    theme: editedTheme,
+    themePreset: editedPreset
   });
+  savedTheme = editedTheme;
+  $('settings').returnValue = 'save';
   if (!hotkeyOk) {
     $('settingsNote').textContent = 'Saved, but that shortcut didn\'t work. Try another, like Control+Alt+A.';
     return;
@@ -230,8 +293,11 @@ async function loadBuddy() {
 }
 window.assistant.onBuddyState(({ state, label }) => {
   buddy?.setState(state);
-  $('buddyStatus').textContent = label || 'Ready when you are!';
+  $('buddyStatus').textContent = label || 'Hmph. What do you need?';
 });
+
+// When the theme is saved (from any window), recolor.
+window.assistant.onThemeChanged((theme) => window.applyTheme(theme));
 window.assistant.onAvatarChanged(loadBuddy);
 $('chooseAvatar').addEventListener('click', () => window.assistant.chooseAvatar());
 $('resetAvatar').addEventListener('click', () => window.assistant.resetAvatar());
@@ -261,7 +327,7 @@ function showUpdate(st) {
 }
 
 const installUpdate = () => {
-  $('updateBannerText').textContent = 'Installing… the assistant will reopen in a moment.';
+  $('updateBannerText').textContent = 'Installing… Angry Blob Cat will be right back.';
   window.assistant.installUpdate();
 };
 
@@ -272,6 +338,7 @@ $('updateBannerButton').addEventListener('click', installUpdate);
 window.assistant.updateStatus().then(showUpdate);
 
 showEmpty();
+window.assistant.getSettings().then((s) => window.applyTheme(s.theme));
 loadModels();
 loadBuddy();
 inputEl.focus();

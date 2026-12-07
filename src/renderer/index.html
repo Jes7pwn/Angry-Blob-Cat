@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <!-- Content-Security-Policy: only allow our own files. Blocks injected scripts. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:" />
-  <title>Assistant</title>
+  <title>Angry Blob Cat</title>
   <link rel="stylesheet" href="buddy.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -20,7 +20,7 @@
   <!-- Buddy avatar spot (a placeholder you can swap in Settings) -->
   <section id="buddyBar">
     <div id="buddy"></div>
-    <div id="buddyStatus">Ready when you are!</div>
+    <div id="buddyStatus">Hmph. What do you need?</div>
   </section>
 
   <!-- Shows up when a new version has downloaded -->
@@ -39,57 +39,110 @@
     <button id="stop" hidden>Stop</button>
   </footer>
 
-  <!-- Settings panel (hidden until you click ⚙) -->
+  <!-- Settings panel (hidden until you click ⚙). Four tabs. -->
   <dialog id="settings">
     <form method="dialog">
       <h2>Settings</h2>
-      <fieldset>
-        <legend>Google (Gmail, Calendar, Tasks, Drive)</legend>
-        <p id="googleStatus" class="note">Checking…</p>
-        <div class="row left">
-          <button type="button" id="googleCreds">1. Add credentials file</button>
-          <button type="button" id="googleConnect">2. Connect Google</button>
-          <button type="button" id="googleDisconnect" hidden>Disconnect</button>
+      <nav class="tabs" role="tablist">
+        <button type="button" class="tab active" data-tab="general">General</button>
+        <button type="button" class="tab" data-tab="services">Services</button>
+        <button type="button" class="tab" data-tab="theme">Theme</button>
+        <button type="button" class="tab" data-tab="updates">Updates</button>
+      </nav>
+
+      <!-- ===== General ===== -->
+      <section class="panel" data-panel="general">
+        <label class="check">
+          <input type="checkbox" id="startWithWindows" />
+          Start with Windows (opens as the floating buddy; installed version only)
+        </label>
+        <label>Show/hide shortcut
+          <input id="hotkey" placeholder="Control+Shift+Space" />
+        </label>
+        <label>Personality (system prompt)
+          <textarea id="systemPrompt" rows="6"></textarea>
+        </label>
+      </section>
+
+      <!-- ===== Services: the "service linker" ===== -->
+      <section class="panel" data-panel="services" hidden>
+        <p class="note">Link the services Angry Blob Cat can use. Turn one off and it can't touch it.</p>
+
+        <div class="service">
+          <div class="service-head"><strong>🧠 Ollama</strong> <span id="ollamaBadge" class="badge">…</span></div>
+          <p class="note">The AI brain, running on your PC.</p>
+          <label>Address <input id="ollamaUrl" placeholder="http://127.0.0.1:11434" /></label>
         </div>
-      </fieldset>
-      <fieldset>
-        <legend>Updates</legend>
+
+        <div class="service">
+          <div class="service-head">
+            <strong>📧 Google</strong> <span id="googleBadge" class="badge">…</span>
+            <label class="switch"><input type="checkbox" id="svcGoogle" /> On</label>
+          </div>
+          <p class="note">Gmail, Calendar, Tasks and Drive.</p>
+          <p id="googleStatus" class="note">Checking…</p>
+          <div class="row left">
+            <button type="button" id="googleCreds">1. Add credentials file</button>
+            <button type="button" id="googleConnect">2. Connect Google</button>
+            <button type="button" id="googleDisconnect" hidden>Disconnect</button>
+          </div>
+        </div>
+
+        <div class="service">
+          <div class="service-head">
+            <strong>🌐 Web</strong> <span class="badge ok">Ready</span>
+            <label class="switch"><input type="checkbox" id="svcWeb" /> On</label>
+          </div>
+          <p class="note">Lets Angry Blob Cat open and read web pages (links you give it, or ones it finds).</p>
+        </div>
+
+        <div class="service disabled">
+          <div class="service-head"><strong>📓 Obsidian</strong> <span class="badge">Coming soon</span></div>
+          <p class="note">Notes and to-dos in your vault (plan Step 3).</p>
+        </div>
+      </section>
+
+      <!-- ===== Theme editor ===== -->
+      <section class="panel" data-panel="theme" hidden>
+        <div class="theme-top">
+          <div id="themePreview"></div>
+          <label>Preset
+            <select id="themePreset"></select>
+          </label>
+        </div>
+        <div id="themeColors" class="color-grid"><!-- filled in by theme.js --></div>
+        <div class="row left">
+          <button type="button" id="themeReset">Reset to preset</button>
+        </div>
+        <fieldset>
+          <legend>Avatar picture</legend>
+          <div class="row left">
+            <button type="button" id="chooseAvatar">Choose avatar image</button>
+            <button type="button" id="resetAvatar">Use Angry Blob Cat</button>
+          </div>
+          <p class="note">PNG, GIF, JPG, WEBP or SVG. Animated GIFs work too. Buddy colors only apply to the built-in cat.</p>
+        </fieldset>
+      </section>
+
+      <!-- ===== Updates ===== -->
+      <section class="panel" data-panel="updates" hidden>
         <p id="updateStatus" class="note">…</p>
         <div class="row left">
           <button type="button" id="checkUpdates">Check for updates</button>
           <button type="button" id="installUpdate" hidden>Update now</button>
         </div>
-      </fieldset>
-      <fieldset>
-        <legend>Buddy avatar</legend>
-        <div class="row left">
-          <button type="button" id="chooseAvatar">Choose avatar image</button>
-          <button type="button" id="resetAvatar">Use default buddy</button>
-        </div>
-        <p class="note">PNG, GIF, JPG, WEBP or SVG. Animated GIFs work too.</p>
-      </fieldset>
-      <label class="check">
-        <input type="checkbox" id="startWithWindows" />
-        Start with Windows (opens as the floating buddy; installed version only)
-      </label>
-      <label>Show/hide shortcut
-        <input id="hotkey" placeholder="Control+Shift+Space" />
-      </label>
-      <label>Ollama address
-        <input id="ollamaUrl" placeholder="http://127.0.0.1:11434" />
-      </label>
-      <label>Personality (system prompt)
-        <textarea id="systemPrompt" rows="5"></textarea>
-      </label>
+      </section>
+
       <p id="settingsNote" class="note"></p>
       <div class="row">
-        <button value="cancel">Cancel</button>
+        <button value="cancel" id="cancelSettings">Cancel</button>
         <button id="saveSettings" value="save">Save</button>
       </div>
     </form>
   </dialog>
 
   <script src="buddy.js"></script>
+  <script src="theme.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

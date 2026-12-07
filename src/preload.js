@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('assistant', {
   chooseAvatar: () => ipcRenderer.invoke('avatar:choose'),
   resetAvatar: () => ipcRenderer.invoke('avatar:reset'),
   onBuddyState: (callback) => ipcRenderer.on('buddy:state', (_event, data) => callback(data)),
+  onThemeChanged: (callback) => ipcRenderer.on('theme:changed', (_event, theme) => callback(theme)),
   onAvatarChanged: (callback) => ipcRenderer.on('avatar:changed', () => callback()),
 
   // Updates

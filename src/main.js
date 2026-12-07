@@ -62,7 +62,7 @@ function createWindow() {
     height: 680,
     minWidth: 360,
     minHeight: 420,
-    title: 'Assistant',
+    title: 'Angry Blob Cat',
     icon: path.join(__dirname, '..', 'assets', 'icon-256.png'),
     show: false, // shown once it's ready (or kept hidden when starting with Windows)
     backgroundColor: '#15151c',
@@ -161,10 +161,10 @@ function toggleWindow() {
 function createTray() {
   const icon = nativeImage.createFromPath(path.join(__dirname, '..', 'assets', 'icon.png'));
   tray = new Tray(icon);
-  tray.setToolTip('Assistant');
+  tray.setToolTip('Angry Blob Cat');
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'Show assistant', click: showWindow },
+      { label: 'Show Angry Blob Cat', click: showWindow },
       { type: 'separator' },
       { label: 'Quit', click: () => { quitting = true; app.quit(); } }
     ])
@@ -188,6 +188,9 @@ ipcMain.handle('settings:get', () => settings.load());
 ipcMain.handle('settings:save', (_event, changes) => {
   const next = settings.save(changes);
   if ('startWithWindows' in changes) applyStartWithWindows(next.startWithWindows);
+  if ('theme' in changes) {
+    for (const w of [win, buddyWin]) w?.webContents.send('theme:changed', next.theme);
+  }
   const ok = registerHotkey(next.hotkey);
   return { settings: next, hotkeyOk: ok };
 });
@@ -204,7 +207,7 @@ async function askUser(text) {
     buttons: ['Yes, do it', 'No'],
     defaultId: 0,
     cancelId: 1,
-    title: 'Assistant wants to do something',
+    title: 'Angry Blob Cat wants to do something',
     message: text
   });
   return response === 0;
@@ -212,16 +215,20 @@ async function askUser(text) {
 
 // The system prompt: the model's standing instructions, plus today's date
 // (models don't know the date unless we tell them).
-function buildSystemPrompt(s, googleOn) {
+function buildSystemPrompt(s, enabled) {
   const now = new Date();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   let text = `${s.systemPrompt}\n\nRight now it is ${now.toLocaleString()} (${zone}). ` +
     `Today's date is ${now.toLocaleDateString('en-CA')}.`;
-  if (googleOn) {
+  if (enabled.google) {
     text += '\n\nYou can use tools to reach the user\'s Gmail, Google Calendar, Google Tasks and Google Drive. ' +
       'Use them whenever the question is about their email, schedule, to-dos or files. ' +
       'Tasks and calendar events are different: check both when asked what is coming up. ' +
       'Never claim you did something unless a tool result says it worked.';
+  }
+  if (enabled.web) {
+    text += '\n\nYou can open and read web pages with the web_fetch tool. Use it when the user shares a link ' +
+      'or asks about a specific website. Mention which page your answer came from.';
   }
   return text;
 }
@@ -235,10 +242,12 @@ function buildSystemPrompt(s, googleOn) {
 //            run each tool, add results to the conversation, ask model again
 ipcMain.handle('chat:send', async (event, history) => {
   const s = settings.load();
-  const googleOn = google.status().connected;
+  // The service linker: a service's tools are offered only if it's switched on (and Google is connected).
+  const enabled = { google: s.services.google && google.status().connected, web: s.services.web };
+  const anyTools = Object.values(enabled).some(Boolean);
   currentChat = new AbortController();
   const sender = event.sender;
-  const messages = [{ role: 'system', content: buildSystemPrompt(s, googleOn) }, ...history];
+  const messages = [{ role: 'system', content: buildSystemPrompt(s, enabled) }, ...history];
   setBuddyState('thinking', 'Thinking…');
   let talking = false;
 
@@ -248,7 +257,7 @@ ipcMain.handle('chat:send', async (event, history) => {
         baseUrl: s.ollamaUrl,
         model: s.model,
         messages,
-        tools: googleOn && round < MAX_TOOL_ROUNDS ? tools.definitions() : undefined,
+        tools: anyTools && round < MAX_TOOL_ROUNDS ? tools.definitions(enabled) : undefined,
         signal: currentChat.signal,
         onToken: (piece) => {
           if (!talking) { talking = true; setBuddyState('talking', 'Answering…'); }
@@ -266,7 +275,7 @@ ipcMain.handle('chat:send', async (event, history) => {
         sender.send('chat:tool', label);
         talking = false;
         setBuddyState('thinking', `${label}…`);
-        const result = await tools.runTool(name, args, askUser);
+        const result = await tools.runTool(name, args, askUser, enabled);
         messages.push({ role: 'tool', tool_name: name, content: result });
       }
     }

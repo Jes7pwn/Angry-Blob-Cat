@@ -1,4 +1,4 @@
-# Builds the Windows installer (Desktop-Assistant-Setup-x.y.z.exe) on a
+# Builds the Windows installer (Angry-Blob-Cat-Setup-x.y.z.exe) on a
 # Windows computer that GitHub lends us.
 #
 # When does it run?
@@ -53,7 +53,7 @@ jobs:
       - name: Save installer on the run page
         uses: actions/upload-artifact@v4
         with:
-          name: Desktop-Assistant-Setup
+          name: Angry-Blob-Cat-Setup
           path: dist/*.exe
 
       # The app's update checker reads latest.yml to learn the newest version,

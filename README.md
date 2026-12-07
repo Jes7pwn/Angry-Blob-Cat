@@ -1,6 +1,6 @@
-# Desktop Assistant
+# Angry Blob Cat 😾
 
-A personal assistant that lives on your Windows desktop and runs on a **free local AI model** through [Ollama](https://ollama.com). Nothing you type leaves your PC.
+A grumpy-but-helpful chibi cat blob that lives on your Windows desktop. It's a personal assistant that runs and runs on a **free local AI model** through [Ollama](https://ollama.com). Nothing you type leaves your PC.
 
 <img width="480" height="680" alt="image" src="https://github.com/user-attachments/assets/e634b339-90d2-4025-99b7-0b7234ffde59" />
 
@@ -9,13 +9,30 @@ A personal assistant that lives on your Windows desktop and runs on a **free loc
 
 Press **Ctrl + Shift + Space** anywhere in Windows to open the assistant, or shrink it back to the floating buddy. Closing the window hides it to the tray. To quit, right-click the purple tray icon and choose **Quit**.
 
+## Settings: General, Services, Theme, Updates
+
+Click **⚙** to open Settings. It has 4 tabs:
+
+| Tab | What's there |
+|-----|--------------|
+| **General** | Start with Windows, the show/hide shortcut, and the cat's personality |
+| **Services** | The **service linker**: Ollama status, Google (connect, and an On switch), Web (On switch), Obsidian (coming soon). A service that's switched off can't be used at all. |
+| **Theme** | The **theme editor**: 5 presets (Midnight Blob, Angry Red, Sakura, Mint Matcha, Shadow Cat), or pick every color yourself. A preview cat changes as you go. **Cancel** puts the old colors back. |
+| **Updates** | Your version, and **Check for updates** / **Update now** |
+
+## Web fetching
+
+With **Web** switched on in Services, you can paste a link and ask about it: "Summarize https://…". The cat opens the page, reads the text, and answers.
+
+For safety it only opens `http`/`https` links, and it **refuses addresses inside your PC or home network** (like `localhost`, `192.168.x.x`, or your router). That stops a web page from tricking it into poking at your own machine. Pages are limited to 3 MB and 15 seconds.
+
 ## Buddy avatar and minimize mode
 
-- A buddy sits at the top of the chat. It **bobs and blinks** when idle, shows **thinking dots** while it works, and **moves its mouth** while answering.
+- Angry Blob Cat sits at the top of the chat: a chibi blob with cat ears, big shiny eyes and grumpy little eyebrows. It **bobs, blinks and twitches its ears** when idle, shows **thinking dots** while it works, and **moves its mouth** while answering.
 - Click **–** (or the window's minimize button, or press the hotkey) to shrink the assistant into a **floating buddy** that stays on top of your other windows.
   - **Click** the buddy to open the chat again.
   - **Drag** the buddy to move it. It remembers where you put it.
-- The buddy is a placeholder. To use your own picture or animated GIF: **⚙ Settings → Choose avatar image**. **Use default buddy** switches back.
+- The buddy is a placeholder. To use your own picture or animated GIF: **⚙ Settings → Theme → Choose avatar image**. **Use Angry Blob Cat** switches back.
 
 ```
  [ Chat window ]  --click "–"------>  [ floating buddy ]  (always on top)
@@ -24,17 +41,17 @@ Press **Ctrl + Shift + Space** anywhere in Windows to open the assistant, or shr
 
 ## Install it as a Windows program
 
-**Quick tip first:** the easy way is to download **Desktop-Assistant-Setup-x.y.z.exe** from the [Releases page](https://github.com/Jes7pwn/desktop-assistant/releases) and run it. You still need Ollama running.
+**Quick tip first:** the easy way is to download **Angry-Blob-Cat-Setup-x.y.z.exe** from the [Releases page](https://github.com/Jes7pwn/Angry-Blob-Cat/releases) and run it. You still need Ollama running.
 
 1. Download the newest **Setup .exe** from **Releases**.
 2. Run it. Windows may show **"Windows protected your PC"** because the app isn't signed with a paid certificate. Click **More info**, then **Run anyway**.
 3. Choose where to install it and click **Install**.
-4. Open **Desktop Assistant** from the Start menu or the desktop shortcut.
+4. Open **Angry Blob Cat** from the Start menu or the desktop shortcut.
 5. Optional: in **⚙ Settings**, tick **Start with Windows**. It will then open quietly as the floating buddy when you log in.
 
 Your settings, Google sign-in and avatar carry over from the `npm start` version, because both use `%APPDATA%\desktop-assistant`.
 
-**To uninstall:** Windows Settings → Apps → Installed apps → Desktop Assistant → Uninstall.
+**To uninstall:** Windows Settings → Apps → Installed apps → Angry Blob Cat → Uninstall.
 
 ### How the installer gets built
 
@@ -46,7 +63,7 @@ Your settings, Google sign-in and avatar carry over from the `npm start` version
    npm ci  ->  npm run check  ->  electron-builder
         |
         v
- Desktop-Assistant-Setup-x.y.z.exe
+ Angry-Blob-Cat-Setup-x.y.z.exe
    - every push: on the Actions run page, under "Artifacts"
    - tags like v0.4.0: on the Releases page
 ```
@@ -74,8 +91,8 @@ To build the installer on your own PC instead: `npm install`, then `npm run dist
    Tools (Gmail, Calendar, Drive) need a model that supports tool calling, like `gpt-oss:20b`, `qwen3` or `llama3.1`. To see the models you already have, run `ollama list`.
 3. **Get the code** (in PowerShell, from the folder where you keep projects):
    ```powershell
-   git clone https://github.com/Jes7pwn/desktop-assistant.git
-   cd desktop-assistant
+   git clone https://github.com/Jes7pwn/Angry-Blob-Cat.git
+   cd Angry-Blob-Cat
    ```
 4. **Install the parts it needs:**
    ```powershell
@@ -167,6 +184,8 @@ This takes about 10 minutes, one time. You're making your own private "app" in G
 | `src/main.js` | Opens the window, makes the tray icon, registers the hotkey, passes messages to Ollama |
 | `src/preload.js` | Gives the web page a short, safe list of functions (`window.assistant`) |
 | `src/ollama.js` | Talks to Ollama and reads the streamed reply |
+| `src/web.js` | Web fetching, with the safety checks |
+| `src/renderer/theme.js` | Theme presets and the theme editor |
 | `src/tools.js` | The list of tools the model may use, and the code that runs each one |
 | `src/google/auth.js` | Google sign-in, and saving your sign-in encrypted |
 | `src/google/gmail.js` | Search, read, and draft emails |

@@ -23,8 +23,21 @@ const gmail = require('./google/gmail');
 const calendar = require('./google/calendar');
 const drive = require('./google/drive');
 const tasks = require('./google/tasks');
+const web = require('./web');
 
 const TOOLS = {
+  web_fetch: {
+    service: 'web',
+    description:
+      'Open a web page and read its text. Use it when the user gives a link, or asks about something on a specific website. Only http/https links.',
+    parameters: {
+      type: 'object',
+      properties: { url: { type: 'string', description: 'The full web address, starting with https://' } },
+      required: ['url']
+    },
+    run: web.fetchPage
+  },
+
   gmail_search: {
     description:
       'Search the user\'s Gmail. Uses Gmail search syntax, e.g. "is:unread", "from:bob newer_than:3d", "subject:invoice". Returns ids, senders, subjects and snippets.',
@@ -171,12 +184,20 @@ const LABELS = {
   tasks_create: 'Adding a task',
   tasks_complete: 'Completing a task',
   drive_search: 'Searching Google Drive',
-  drive_read: 'Reading a Drive file'
+  drive_read: 'Reading a Drive file',
+  web_fetch: 'Reading a web page'
 };
 
+// Which service (in Settings -> Services) each tool belongs to.
+// Tools without a "service" field are Google tools.
+const serviceOf = (name) => TOOLS[name]?.service || 'google';
+
 // Turn our list into the format Ollama expects.
-function definitions() {
-  return Object.entries(TOOLS).map(([name, t]) => ({
+// `enabled` is like { google: true, web: false }: only those services' tools are offered.
+function definitions(enabled) {
+  return Object.entries(TOOLS)
+    .filter(([name]) => enabled[serviceOf(name)])
+    .map(([name, t]) => ({
     type: 'function',
     function: { name, description: t.description, parameters: t.parameters }
   }));
@@ -184,9 +205,10 @@ function definitions() {
 
 // Run one tool call from the model. `askUser(text)` returns true/false.
 // Always returns a string, because that's what goes back to the model.
-async function runTool(name, args, askUser) {
+async function runTool(name, args, askUser, enabled) {
   const tool = TOOLS[name];
   if (!tool) return `Error: there is no tool called "${name}".`;
+  if (!enabled[serviceOf(name)]) return `Error: the ${serviceOf(name)} service is turned off in Settings -> Services.`;
   // Some models send arguments as a JSON string instead of an object.
   if (typeof args === 'string') {
     try { args = JSON.parse(args); } catch { args = {}; }

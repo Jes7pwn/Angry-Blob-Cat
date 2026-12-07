@@ -29,6 +29,10 @@ window.assistant.onBuddyState(({ state, label }) => {
 // When you pick a new avatar image in Settings, redraw.
 window.assistant.onAvatarChanged(start);
 
+// Use the saved theme colors, and follow changes.
+window.assistant.getSettings().then((s) => window.applyTheme(s.theme));
+window.assistant.onThemeChanged((theme) => window.applyTheme(theme));
+
 let startX = 0;
 let startY = 0;
 let dragging = false;

@@ -17,9 +17,14 @@ const DEFAULTS = {
   ollamaUrl: 'http://127.0.0.1:11434', // where Ollama listens on your PC
   model: '',                            // empty = pick the first model Ollama has
   hotkey: 'Control+Shift+Space',        // shortcut that shows/hides the window
-  startWithWindows: false,              // open quietly (as the buddy) when you log in
+  startWithWindows: false,
+  services: { google: true, web: true }, // the service linker: which services are on
+  theme: null,                          // colors from the theme editor (null = default preset)
+  themePreset: 'Midnight Blob',              // open quietly (as the buddy) when you log in
   systemPrompt:
-    'You are a friendly personal assistant running on the user\'s Windows PC. ' +
+    'You are Angry Blob Cat, a grumpy-but-lovable chibi cat blob who is secretly a very helpful ' +
+    'personal assistant on the user\'s Windows PC. Add a tiny bit of cat attitude (a "hmph" or "mrrp" now and then), ' +
+    'but always be kind and genuinely helpful. ' +
     'Give clear, step-by-step answers. Put the most useful tip first. ' +
     'When explaining code, explain what each part does in plain words.'
 };
@@ -32,7 +37,8 @@ function settingsPath() {
 function load() {
   try {
     const saved = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
-    return { ...DEFAULTS, ...saved }; // saved values win over defaults
+    // saved values win over defaults; services are merged so new ones get their default
+    return { ...DEFAULTS, ...saved, services: { ...DEFAULTS.services, ...(saved.services || {}) } };
   } catch {
     return { ...DEFAULTS };
   }
