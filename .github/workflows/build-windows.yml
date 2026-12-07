@@ -3,7 +3,8 @@
 #
 # When does it run?
 #   - Every push to main          -> the installer is saved under "Artifacts" on the run page
-#   - When you push a tag like v0.4.0 -> also published as a GitHub Release you can download
+#   - When you push a tag like v0.4.0, or publish a Release on GitHub
+#                                 -> the installer is attached to that Release
 #   - Any time from the Actions tab   -> "Run workflow" button
 name: Build Windows installer
 
@@ -11,6 +12,8 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+  release:
+    types: [published] # creating a Release on GitHub also builds and attaches the installer
   workflow_dispatch:
 
 permissions:

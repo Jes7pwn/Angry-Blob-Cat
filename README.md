@@ -51,11 +51,7 @@ Your settings, Google sign-in and avatar carry over from the `npm start` version
    - tags like v0.4.0: on the Releases page
 ```
 
-To make a new release: change `"version"` in `package.json`, then in PowerShell:
-```powershell
-git tag v0.4.0
-git push origin v0.4.0
-```
+To make a new release: change `"version"` in `package.json` and push. Then on GitHub, open **Releases → Draft a new release**, type a tag like `v0.5.0`, and click **Publish release**. About 5 minutes later, the installer is attached to it. (Pushing a tag like `v0.5.0` from PowerShell works too.)
 
 To build the installer on your own PC instead: `npm install`, then `npm run dist`. The installer appears in the `dist` folder.
 
