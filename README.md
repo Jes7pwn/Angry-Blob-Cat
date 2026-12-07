@@ -7,7 +7,20 @@ A personal assistant that lives on your Windows desktop and runs on a **free loc
 
 ## Quick tip first
 
-Press **Ctrl + Shift + Space** anywhere in Windows to show or hide the assistant. Closing the window hides it to the tray. To quit, right-click the purple tray icon and choose **Quit**.
+Press **Ctrl + Shift + Space** anywhere in Windows to open the assistant, or shrink it back to the floating buddy. Closing the window hides it to the tray. To quit, right-click the purple tray icon and choose **Quit**.
+
+## Buddy avatar and minimize mode
+
+- A buddy sits at the top of the chat. It **bobs and blinks** when idle, shows **thinking dots** while it works, and **moves its mouth** while answering.
+- Click **–** (or the window's minimize button, or press the hotkey) to shrink the assistant into a **floating buddy** that stays on top of your other windows.
+  - **Click** the buddy to open the chat again.
+  - **Drag** the buddy to move it. It remembers where you put it.
+- The buddy is a placeholder. To use your own picture or animated GIF: **⚙ Settings → Choose avatar image**. **Use default buddy** switches back.
+
+```
+ [ Chat window ]  --click "–"------>  [ floating buddy ]  (always on top)
+ [ Chat window ]  <--click buddy----  [ floating buddy ]
+```
 
 ## Setup (one time)
 
@@ -120,6 +133,8 @@ This takes about 10 minutes, one time. You're making your own private "app" in G
 | `src/google/drive.js` | Search and read Drive files |
 | `src/settings.js` | Saves your settings to `%APPDATA%\desktop-assistant\settings.json` |
 | `src/renderer/` | The chat window you see and type in |
+| `src/renderer/buddy.js`, `buddy.css` | The buddy avatar and its animations (idle, thinking, talking) |
+| `src/renderer/mini.*` | The small floating buddy window |
 
 ## Settings (the ⚙ button)
 

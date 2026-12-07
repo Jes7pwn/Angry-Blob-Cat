@@ -15,8 +15,9 @@
 //                                              +--> tools.js --> Gmail / Calendar / Drive
 // ------------------------------------------------------------
 
+const fs = require('fs');
 const path = require('path');
-const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, nativeImage, dialog } = require('electron');
+const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, nativeImage, dialog, screen } = require('electron');
 const settings = require('./settings');
 const ollama = require('./ollama');
 const tools = require('./tools');
@@ -25,6 +26,7 @@ const google = require('./google/auth');
 const MAX_TOOL_ROUNDS = 6; // stop the model from looping forever
 
 let win = null;          // the chat window
+let buddyWin = null;     // the small floating buddy (shown when minimized)
 let tray = null;         // the tray icon
 let quitting = false;    // true when the user really wants to quit
 let currentChat = null;  // lets the Stop button cancel a reply
@@ -57,6 +59,12 @@ function createWindow() {
 
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 
+  // The minimize button turns the window into the floating buddy.
+  win.on('minimize', (event) => {
+    event.preventDefault();
+    minimizeToBuddy();
+  });
+
   // Clicking X hides the window to the tray instead of quitting.
   win.on('close', (event) => {
     if (!quitting) {
@@ -66,15 +74,64 @@ function createWindow() {
   });
 }
 
+// ---------- Floating buddy (minimize mode) ----------
+//
+//   [ Chat window ]  --click "–" or minimize-->  [ floating buddy ]
+//   [ Chat window ]  <--------click buddy-------  [ floating buddy ]
+//
+// The buddy is a second window with no frame and a see-through background,
+// so only the buddy shows. It stays on top of other windows.
+const BUDDY_SIZE = { width: 140, height: 150 };
+
+function createBuddyWindow() {
+  const { workArea } = screen.getPrimaryDisplay();
+  const saved = settings.load().buddyPosition;
+  buddyWin = new BrowserWindow({
+    ...BUDDY_SIZE,
+    // Start where you last left it, or bottom-right of the screen.
+    x: saved?.x ?? workArea.x + workArea.width - BUDDY_SIZE.width - 20,
+    y: saved?.y ?? workArea.y + workArea.height - BUDDY_SIZE.height - 20,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    show: false,
+    hasShadow: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  buddyWin.loadFile(path.join(__dirname, 'renderer', 'mini.html'));
+  buddyWin.on('close', (event) => {
+    if (!quitting) { event.preventDefault(); buddyWin.hide(); }
+  });
+}
+
+function minimizeToBuddy() {
+  win.hide();
+  buddyWin.showInactive(); // show without stealing focus from what you're doing
+}
+
+// Tell both windows what the buddy should look like right now.
+function setBuddyState(state, label = '') {
+  for (const w of [win, buddyWin]) {
+    if (w && !w.isDestroyed()) w.webContents.send('buddy:state', { state, label });
+  }
+}
+
 function showWindow() {
   if (!win) return;
+  if (buddyWin && buddyWin.isVisible()) buddyWin.hide();
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
 }
 
 function toggleWindow() {
-  if (win && win.isVisible() && win.isFocused()) win.hide();
+  if (win && win.isVisible() && win.isFocused()) minimizeToBuddy();
   else showWindow();
 }
 
@@ -159,6 +216,8 @@ ipcMain.handle('chat:send', async (event, history) => {
   currentChat = new AbortController();
   const sender = event.sender;
   const messages = [{ role: 'system', content: buildSystemPrompt(s, googleOn) }, ...history];
+  setBuddyState('thinking', 'Thinking…');
+  let talking = false;
 
   try {
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
@@ -168,7 +227,10 @@ ipcMain.handle('chat:send', async (event, history) => {
         messages,
         tools: googleOn && round < MAX_TOOL_ROUNDS ? tools.definitions() : undefined,
         signal: currentChat.signal,
-        onToken: (piece) => sender.send('chat:token', piece)
+        onToken: (piece) => {
+          if (!talking) { talking = true; setBuddyState('talking', 'Answering…'); }
+          sender.send('chat:token', piece);
+        }
       });
 
       if (reply.toolCalls.length === 0) return { ok: true, text: reply.content };
@@ -177,7 +239,10 @@ ipcMain.handle('chat:send', async (event, history) => {
       messages.push({ role: 'assistant', content: reply.content, thinking: reply.thinking, tool_calls: reply.toolCalls });
       for (const call of reply.toolCalls) {
         const { name, arguments: args } = call.function;
-        sender.send('chat:tool', tools.LABELS[name] || name);
+        const label = tools.LABELS[name] || name;
+        sender.send('chat:tool', label);
+        talking = false;
+        setBuddyState('thinking', `${label}…`);
         const result = await tools.runTool(name, args, askUser);
         messages.push({ role: 'tool', tool_name: name, content: result });
       }
@@ -188,7 +253,66 @@ ipcMain.handle('chat:send', async (event, history) => {
     return { ok: false, error: err.message };
   } finally {
     currentChat = null;
+    setBuddyState('idle');
   }
+});
+
+// ---------- IPC: buddy and avatar ----------
+ipcMain.handle('app:minimize', () => minimizeToBuddy());
+ipcMain.handle('buddy:expand', () => showWindow());
+
+// Move the floating buddy by (dx, dy) pixels while you drag it.
+ipcMain.handle('buddy:move', (_event, dx, dy) => {
+  const [x, y] = buddyWin.getPosition();
+  buddyWin.setPosition(Math.round(x + dx), Math.round(y + dy));
+  // Remember the spot, but only save once you stop dragging for half a second.
+  clearTimeout(savePositionTimer);
+  savePositionTimer = setTimeout(() => {
+    const [nx, ny] = buddyWin.getPosition();
+    settings.save({ buddyPosition: { x: nx, y: ny } });
+  }, 500);
+});
+let savePositionTimer = null;
+
+// Your own avatar picture is copied into the app's folder as avatar.<ext>.
+const AVATAR_TYPES = { png: 'image/png', gif: 'image/gif', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml' };
+
+function avatarFile() {
+  const dir = app.getPath('userData');
+  const name = fs.existsSync(dir) && fs.readdirSync(dir).find((f) => /^avatar\.[a-z]+$/.test(f));
+  return name ? path.join(dir, name) : null;
+}
+
+// Send the picture to the page as a "data URL" (the image packed into text).
+ipcMain.handle('avatar:get', () => {
+  const file = avatarFile();
+  if (!file) return null;
+  const type = AVATAR_TYPES[path.extname(file).slice(1)];
+  return `data:${type};base64,${fs.readFileSync(file).toString('base64')}`;
+});
+
+function avatarChanged() {
+  for (const w of [win, buddyWin]) w?.webContents.send('avatar:changed');
+}
+
+ipcMain.handle('avatar:choose', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: 'Choose a picture or GIF for your buddy',
+    filters: [{ name: 'Images', extensions: Object.keys(AVATAR_TYPES) }],
+    properties: ['openFile']
+  });
+  if (canceled || !filePaths[0]) return;
+  const ext = path.extname(filePaths[0]).slice(1).toLowerCase();
+  const old = avatarFile();
+  if (old) fs.unlinkSync(old);
+  fs.copyFileSync(filePaths[0], path.join(app.getPath('userData'), `avatar.${ext}`));
+  avatarChanged();
+});
+
+ipcMain.handle('avatar:reset', () => {
+  const old = avatarFile();
+  if (old) fs.unlinkSync(old);
+  avatarChanged();
 });
 
 // ---------- IPC: Google connection (Settings panel) ----------
@@ -226,6 +350,7 @@ ipcMain.handle('chat:stop', () => {
 // ---------- Start-up and shut-down ----------
 app.whenReady().then(() => {
   createWindow();
+  createBuddyWindow();
   createTray();
   registerHotkey(settings.load().hotkey);
 });

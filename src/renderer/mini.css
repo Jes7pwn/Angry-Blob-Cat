@@ -1,0 +1,27 @@
+/* mini.css: the floating buddy window. The window itself is see-through,
+   so only the buddy shows on your desktop. */
+html, body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  font: 12px "Segoe UI", system-ui, sans-serif;
+}
+#buddy {
+  width: 120px;
+  height: 120px;
+  margin: 0 auto;
+  cursor: pointer;
+}
+#label {
+  text-align: center;
+  color: #ececf1;
+  background: rgba(21, 21, 28, 0.85);
+  border-radius: 8px;
+  padding: 2px 6px;
+  margin: 2px 8px 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -21,6 +21,16 @@ contextBridge.exposeInMainWorld('assistant', {
   googleConnect: () => ipcRenderer.invoke('google:connect'),
   googleDisconnect: () => ipcRenderer.invoke('google:disconnect'),
 
+  // Buddy avatar and minimize mode
+  minimize: () => ipcRenderer.invoke('app:minimize'),
+  expand: () => ipcRenderer.invoke('buddy:expand'),
+  moveBuddy: (dx, dy) => ipcRenderer.invoke('buddy:move', dx, dy),
+  getAvatar: () => ipcRenderer.invoke('avatar:get'),
+  chooseAvatar: () => ipcRenderer.invoke('avatar:choose'),
+  resetAvatar: () => ipcRenderer.invoke('avatar:reset'),
+  onBuddyState: (callback) => ipcRenderer.on('buddy:state', (_event, data) => callback(data)),
+  onAvatarChanged: (callback) => ipcRenderer.on('avatar:changed', () => callback()),
+
   // Called each time the assistant starts using a tool, like "Searching Gmail".
   onTool: (callback) => {
     const listener = (_event, label) => callback(label);

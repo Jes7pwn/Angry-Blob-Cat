@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Content-Security-Policy: only allow our own files. Blocks injected scripts. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:" />
   <title>Assistant</title>
+  <link rel="stylesheet" href="buddy.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -13,7 +14,14 @@
     <select id="model" title="Which Ollama model answers you"></select>
     <button id="newChat" title="Start a new conversation">New</button>
     <button id="openSettings" title="Settings">⚙</button>
+    <button id="minimize" title="Minimize to a floating buddy">–</button>
   </header>
+
+  <!-- Buddy avatar spot (a placeholder you can swap in Settings) -->
+  <section id="buddyBar">
+    <div id="buddy"></div>
+    <div id="buddyStatus">Ready when you are!</div>
+  </section>
 
   <!-- The conversation appears here -->
   <main id="messages" aria-live="polite"></main>
@@ -38,6 +46,14 @@
           <button type="button" id="googleDisconnect" hidden>Disconnect</button>
         </div>
       </fieldset>
+      <fieldset>
+        <legend>Buddy avatar</legend>
+        <div class="row left">
+          <button type="button" id="chooseAvatar">Choose avatar image</button>
+          <button type="button" id="resetAvatar">Use default buddy</button>
+        </div>
+        <p class="note">PNG, GIF, JPG, WEBP or SVG. Animated GIFs work too.</p>
+      </fieldset>
       <label>Show/hide shortcut
         <input id="hotkey" placeholder="Control+Shift+Space" />
       </label>
@@ -55,6 +71,7 @@
     </form>
   </dialog>
 
+  <script src="buddy.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

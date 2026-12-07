@@ -1,0 +1,59 @@
+/* buddy.css: how the buddy looks and moves. Shared by the chat window and the mini buddy. */
+
+.buddy svg, .buddy .buddy-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+.buddy .blob   { fill: #7c5cff; }
+.buddy .shadow { fill: rgba(0, 0, 0, 0.25); }
+.buddy .cheek  { fill: #ff8fb8; opacity: 0.6; }
+.buddy .eye    { fill: #15151c; }
+.buddy .mouth  { fill: #15151c; }
+.buddy .dots circle { fill: #c9bcff; }
+.buddy .dots { opacity: 0; }
+
+/* Every part rotates/scales around its own center. */
+.buddy .body, .buddy .eyes, .buddy .mouth, .buddy .dots circle {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* ---------- idle: bob up and down, blink every few seconds ---------- */
+.buddy .body { animation: bob 3s ease-in-out infinite; }
+.buddy .eyes { animation: blink 4s infinite; }
+
+@keyframes bob {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-4px); }
+}
+@keyframes blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95%           { transform: scaleY(0.1); }
+}
+
+/* ---------- thinking: eyes look up, dots float ---------- */
+.buddy.thinking .eyes { animation: none; transform: translate(3px, -5px); }
+.buddy.thinking .dots { opacity: 1; }
+.buddy.thinking .dots circle { animation: float 1.2s ease-in-out infinite; }
+.buddy.thinking .dots circle:nth-child(2) { animation-delay: 0.2s; }
+.buddy.thinking .dots circle:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); opacity: 0.4; }
+  50%      { transform: translateY(-4px); opacity: 1; }
+}
+
+/* ---------- talking: mouth opens and closes ---------- */
+.buddy.talking .mouth { animation: talk 0.25s ease-in-out infinite alternate; }
+
+@keyframes talk {
+  from { transform: scaleY(1); }
+  to   { transform: scaleY(3); }
+}
+
+/* Your own picture: a gentle bounce while talking, fade while thinking. */
+.buddy.talking .buddy-img  { animation: bob 0.5s ease-in-out infinite; }
+.buddy.thinking .buddy-img { opacity: 0.7; }

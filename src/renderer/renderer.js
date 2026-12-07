@@ -220,6 +220,22 @@ inputEl.addEventListener('keydown', (e) => {
   }
 });
 
+// ---------- Buddy avatar ----------
+
+let buddy;
+async function loadBuddy() {
+  buddy = window.createBuddy($('buddy'), await window.assistant.getAvatar());
+}
+window.assistant.onBuddyState(({ state, label }) => {
+  buddy?.setState(state);
+  $('buddyStatus').textContent = label || 'Ready when you are!';
+});
+window.assistant.onAvatarChanged(loadBuddy);
+$('chooseAvatar').addEventListener('click', () => window.assistant.chooseAvatar());
+$('resetAvatar').addEventListener('click', () => window.assistant.resetAvatar());
+$('minimize').addEventListener('click', () => window.assistant.minimize());
+
 showEmpty();
 loadModels();
+loadBuddy();
 inputEl.focus();

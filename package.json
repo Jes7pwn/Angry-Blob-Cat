@@ -1,11 +1,11 @@
 {
   "name": "desktop-assistant",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "A personal desktop assistant that runs on a local Ollama model.",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "check": "node --check src/main.js && node --check src/preload.js && node --check src/ollama.js && node --check src/settings.js && node --check src/tools.js && node --check src/google/auth.js && node --check src/google/gmail.js && node --check src/google/calendar.js && node --check src/google/drive.js && node --check src/google/tasks.js && node --check src/renderer/renderer.js"
+    "check": "node --check src/main.js && node --check src/preload.js && node --check src/ollama.js && node --check src/settings.js && node --check src/tools.js && node --check src/google/auth.js && node --check src/google/gmail.js && node --check src/google/calendar.js && node --check src/google/drive.js && node --check src/google/tasks.js && node --check src/renderer/renderer.js && node --check src/renderer/buddy.js && node --check src/renderer/mini.js"
   },
   "license": "MIT",
   "devDependencies": {

@@ -92,3 +92,14 @@ dialog input, dialog textarea { display: block; width: 100%; margin-top: 4px; }
 .tool { align-self: flex-start; color: var(--muted); font-size: 12px; }
 fieldset { border: 1px solid #33334a; border-radius: 8px; margin: 0 0 12px; }
 .row.left { justify-content: flex-start; flex-wrap: wrap; }
+
+/* Buddy avatar spot at the top of the chat */
+#buddyBar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid #26263a;
+}
+#buddyBar #buddy { width: 64px; height: 64px; flex: none; }
+#buddyStatus { color: var(--muted); }
