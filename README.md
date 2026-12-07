@@ -9,6 +9,19 @@ A grumpy-but-helpful chibi cat blob that lives on your Windows desktop. It's a p
 
 Press **Ctrl + Shift + Space** anywhere in Windows to open the assistant, or shrink it back to the floating buddy. Closing the window hides it to the tray. To quit, right-click the purple tray icon and choose **Quit**.
 
+## Characters
+
+Pick your buddy in **⚙ Settings → Theme → Character**:
+
+| Character | Look | Personality | Starting colors |
+|-----------|------|-------------|-----------------|
+| **Angry Blob Cat** | Cat ears that twitch, grumpy brows, whiskers | Grumpy but lovable ("hmph", "mrrp") | Midnight Blob |
+| **Stinky Blob Skunk** | Round ears, white head stripe, huge fluffy tail that sways (faster while talking) | Smug and laid-back, light "stinky" jokes | Stinky Night |
+
+Switching animals also switches to that animal's colors, unless you've made custom colors. Every preset works with every animal.
+
+**Adding your own animal:** in `src/renderer/buddy.js`, draw an SVG that uses the same class names (`blob`, `ear`, `eyes`, `eye`, `mouth-w`, `mouth-open`, `dots`…) so the animations and theme colors work. Then add it to `CHARACTERS`, and add its personality to `PERSONAS` in `src/main.js`.
+
 ## Settings: General, Services, Theme, Updates
 
 Click **⚙** to open Settings. It has 4 tabs:
@@ -17,7 +30,7 @@ Click **⚙** to open Settings. It has 4 tabs:
 |-----|--------------|
 | **General** | Start with Windows, the show/hide shortcut, and the cat's personality |
 | **Services** | The **service linker**: Ollama status, Google (connect, and an On switch), Web (On switch), Obsidian (coming soon). A service that's switched off can't be used at all. |
-| **Theme** | The **theme editor**: 5 presets (Midnight Blob, Angry Red, Sakura, Mint Matcha, Shadow Cat), or pick every color yourself. A preview cat changes as you go. **Cancel** puts the old colors back. |
+| **Theme** | Pick your **character**, then the **theme editor**: 7 presets (Midnight Blob, Angry Red, Sakura, Mint Matcha, Stinky Night, Lavender Skunk, Shadow Cat), or pick every color yourself. A preview cat changes as you go. **Cancel** puts the old colors back. |
 | **Updates** | Your version, and **Check for updates** / **Update now** |
 
 ## Obsidian (notes and to-dos)

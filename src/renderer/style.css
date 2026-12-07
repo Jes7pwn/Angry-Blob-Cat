@@ -141,7 +141,8 @@ dialog { max-height: 90vh; overflow-y: auto; }
 
 /* ---------- Theme editor ---------- */
 .theme-top { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
-.theme-top label { flex: 1; }
+.theme-pickers { flex: 1; }
+.theme-pickers label { display: block; margin-bottom: 6px; }
 #themePreview { width: 90px; height: 90px; flex: none; }
 .color-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin-bottom: 10px; }
 .color-grid label.color { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; }

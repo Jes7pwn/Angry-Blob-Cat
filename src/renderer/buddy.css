@@ -19,6 +19,17 @@
 
 .buddy .blob, .buddy .ear-outer { fill: var(--buddy-body); }
 .buddy .ear-inner { fill: var(--buddy-inner); }
+
+/* skunk parts (a soft outline so a dark skunk still shows on a dark background) */
+.buddy.skunk .blob, .buddy.skunk .tail-outer, .buddy.skunk .ear-outer {
+  stroke: var(--buddy-inner);
+  stroke-opacity: 0.35;
+  stroke-width: 1.5;
+}
+.buddy .tail-outer { fill: var(--buddy-body); }
+.buddy .tail-stripe, .buddy .stripe { fill: var(--buddy-inner); }
+.buddy .eye-ring { fill: #fff; }
+.buddy .nose { fill: var(--buddy-cheek); }
 .buddy .shadow { fill: rgba(0, 0, 0, 0.25); }
 .buddy .cheek  { fill: var(--buddy-cheek); opacity: 0.55; }
 .buddy .eye    { fill: var(--buddy-eye); }
@@ -60,6 +71,14 @@
   91%           { transform: rotate(-10deg); }
   94%           { transform: rotate(6deg); }
 }
+
+/* skunk: the tail sways from its base (bottom-left of the tail) */
+.buddy .tail { transform-box: fill-box; transform-origin: 0% 100%; animation: sway 3.5s ease-in-out infinite; }
+@keyframes sway {
+  0%, 100% { transform: rotate(0); }
+  50%      { transform: rotate(5deg); }
+}
+.buddy.skunk.talking .tail { animation-duration: 0.8s; } /* happy fluffing while talking */
 
 /* ---------- thinking: eyes look up, brows rise, dots float ---------- */
 .buddy.thinking .eyes  { animation: none; transform: translate(3px, -4px); }

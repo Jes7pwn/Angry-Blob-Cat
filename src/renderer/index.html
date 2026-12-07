@@ -130,9 +130,14 @@
       <section class="panel" data-panel="theme" hidden>
         <div class="theme-top">
           <div id="themePreview"></div>
-          <label>Preset
-            <select id="themePreset"></select>
-          </label>
+          <div class="theme-pickers">
+            <label>Character
+              <select id="character"></select>
+            </label>
+            <label>Color preset
+              <select id="themePreset"></select>
+            </label>
+          </div>
         </div>
         <div id="themeColors" class="color-grid"><!-- filled in by theme.js --></div>
         <div class="row left">
@@ -142,9 +147,9 @@
           <legend>Avatar picture</legend>
           <div class="row left">
             <button type="button" id="chooseAvatar">Choose avatar image</button>
-            <button type="button" id="resetAvatar">Use Angry Blob Cat</button>
+            <button type="button" id="resetAvatar">Use the drawn character</button>
           </div>
-          <p class="note">PNG, GIF, JPG, WEBP or SVG. Animated GIFs work too. Buddy colors only apply to the built-in cat.</p>
+          <p class="note">PNG, GIF, JPG, WEBP or SVG. Animated GIFs work too. A picture replaces the drawn character, and the buddy colors only apply to drawn characters.</p>
         </fieldset>
       </section>
 

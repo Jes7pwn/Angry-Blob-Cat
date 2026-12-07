@@ -55,7 +55,8 @@ function addBubble(role, text = '') {
 }
 
 function showEmpty() {
-  messagesEl.innerHTML = '<p class="empty">Mrrp. I\'m Angry Blob Cat.<br>Press Ctrl+Shift+Space anytime to summon me.</p>';
+  const name = (window.CHARACTERS[currentCharacter] || window.CHARACTERS.cat).name;
+  messagesEl.innerHTML = `<p class="empty">Hi, I'm ${name}.<br>Press Ctrl+Shift+Space anytime to summon me.</p>`;
 }
 
 function setBusy(on) {
@@ -166,6 +167,7 @@ let editedTheme = null;
 let editedPreset = null;
 let savedTheme = null;
 let previewBuddy = null;
+let editedCharacter = 'cat';
 
 async function openSettings() {
   const s = await window.assistant.getSettings();
@@ -189,8 +191,9 @@ async function openSettings() {
   savedTheme = s.theme;
   editedTheme = s.theme;
   editedPreset = s.themePreset;
-  previewBuddy = window.createBuddy($('themePreview'), null);
-  window.buildThemeEditor({
+  editedCharacter = s.character;
+  previewBuddy = window.createBuddy($('themePreview'), null, s.character);
+  const editor = window.buildThemeEditor({
     grid: $('themeColors'),
     presetSelect: $('themePreset'),
     resetButton: $('themeReset'),
@@ -202,6 +205,18 @@ async function openSettings() {
       window.applyTheme(theme); // live preview in this window
     }
   });
+
+  // Character picker. Switching animals also switches to that animal's
+  // colors, unless you've made your own custom colors.
+  $('character').replaceChildren(
+    ...Object.entries(window.CHARACTERS).map(([key, ch]) => new Option(ch.name, key))
+  );
+  $('character').value = s.character;
+  $('character').onchange = () => {
+    editedCharacter = $('character').value;
+    previewBuddy = window.createBuddy($('themePreview'), null, editedCharacter);
+    if (!editor.isCustom()) editor.usePreset(window.CHARACTER_PRESETS[editedCharacter]);
+  };
 
   showTab('general');
   $('settings').showModal();
@@ -299,7 +314,8 @@ async function saveSettings(event) {
     roam: $('roam').checked,
     obsidian: { ...(await window.assistant.getSettings()).obsidian, tasksNote: $('tasksNote').value.trim() || 'Tasks.md' },
     theme: editedTheme,
-    themePreset: editedPreset
+    themePreset: editedPreset,
+    character: editedCharacter
   });
   savedTheme = editedTheme;
   $('settings').returnValue = 'save';
@@ -338,16 +354,23 @@ window.assistant.onMiniAsk((text) => {
 // ---------- Buddy avatar ----------
 
 let buddy;
+let currentCharacter = 'cat';
+const greeting = () => (window.CHARACTERS[currentCharacter] || window.CHARACTERS.cat).greeting;
+
 async function loadBuddy() {
-  buddy = window.createBuddy($('buddy'), await window.assistant.getAvatar());
+  const s = await window.assistant.getSettings();
+  currentCharacter = s.character;
+  buddy = window.createBuddy($('buddy'), await window.assistant.getAvatar(), s.character);
+  $('buddyStatus').textContent = greeting();
 }
 window.assistant.onBuddyState(({ state, label }) => {
   buddy?.setState(state);
-  $('buddyStatus').textContent = label || 'Hmph. What do you need?';
+  $('buddyStatus').textContent = label || greeting();
 });
 
 // When the theme is saved (from any window), recolor.
 window.assistant.onThemeChanged((theme) => window.applyTheme(theme));
+window.assistant.onCharacterChanged(loadBuddy);
 window.assistant.onAvatarChanged(loadBuddy);
 $('chooseAvatar').addEventListener('click', () => window.assistant.chooseAvatar());
 $('resetAvatar').addEventListener('click', () => window.assistant.resetAvatar());
@@ -387,8 +410,7 @@ $('installUpdate').addEventListener('click', installUpdate);
 $('updateBannerButton').addEventListener('click', installUpdate);
 window.assistant.updateStatus().then(showUpdate);
 
-showEmpty();
 window.assistant.getSettings().then((s) => window.applyTheme(s.theme));
 loadModels();
-loadBuddy();
+loadBuddy().then(() => { if (!history.length) showEmpty(); });
 inputEl.focus();

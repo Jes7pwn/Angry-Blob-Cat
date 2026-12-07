@@ -292,6 +292,9 @@ ipcMain.handle('settings:get', () => settings.load());
 ipcMain.handle('settings:save', (_event, changes) => {
   const next = settings.save(changes);
   if ('startWithWindows' in changes) applyStartWithWindows(next.startWithWindows);
+  if ('character' in changes) {
+    for (const w of [win, buddyWin]) w?.webContents.send('character:changed');
+  }
   if ('theme' in changes) {
     for (const w of [win, buddyWin]) w?.webContents.send('theme:changed', next.theme);
   }
@@ -319,12 +322,21 @@ async function askUser(text) {
   return response === 0;
 }
 
+// Each character's name and personality, added to the system prompt.
+// (The drawings live in src/renderer/buddy.js.)
+const PERSONAS = {
+  cat: { name: 'Angry Blob Cat', persona: 'a grumpy-but-lovable chibi cat blob. Add a little cat attitude ("hmph", "mrrp") now and then.' },
+  skunk: { name: 'Stinky Blob Skunk', persona: 'a smug, laid-back chibi skunk blob who jokes about being "a little stinky" and fluffs its tail when proud. Keep the jokes light.' }
+};
+
 // The system prompt: the model's standing instructions, plus today's date
 // (models don't know the date unless we tell them).
 function buildSystemPrompt(s, enabled) {
   const now = new Date();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  let text = `${s.systemPrompt}\n\nRight now it is ${now.toLocaleString()} (${zone}). ` +
+  const who = PERSONAS[s.character] || PERSONAS.cat;
+  let text = `${s.systemPrompt}\n\nRight now you appear as ${who.name}, ${who.persona}`;
+  text += `\n\nRight now it is ${now.toLocaleString()} (${zone}). ` +
     `Today's date is ${now.toLocaleDateString('en-CA')}.`;
   if (enabled.google) {
     text += '\n\nYou can use tools to reach the user\'s Gmail, Google Calendar, Google Tasks and Google Drive. ' +

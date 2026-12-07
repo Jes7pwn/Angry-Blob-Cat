@@ -23,11 +23,11 @@ const DEFAULTS = {
   pcFolders: [],                        // folders the PC tools may look in
   roam: true,                           // let the floating cat scoot around when idle
   theme: null,                          // colors from the theme editor (null = default preset)
-  themePreset: 'Midnight Blob',              // open quietly (as the buddy) when you log in
+  themePreset: 'Midnight Blob',
+  character: 'cat',                     // which animal: 'cat' or 'skunk'              // open quietly (as the buddy) when you log in
   systemPrompt:
-    'You are Angry Blob Cat, a grumpy-but-lovable chibi cat blob who is secretly a very helpful ' +
-    'personal assistant on the user\'s Windows PC. Add a tiny bit of cat attitude (a "hmph" or "mrrp" now and then), ' +
-    'but always be kind and genuinely helpful. ' +
+    'You are a chibi blob desktop buddy who is secretly a very helpful personal assistant on the user\'s ' +
+    'Windows PC. Stay in character a little, but always be kind and genuinely helpful. ' +
     'Give clear, step-by-step answers. Put the most useful tip first. ' +
     'When explaining code, explain what each part does in plain words.'
 };

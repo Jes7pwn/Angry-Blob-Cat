@@ -27,7 +27,8 @@ let buddy;
 let reply = '';
 
 async function start() {
-  buddy = window.createBuddy(buddyEl, await window.assistant.getAvatar());
+  const s = await window.assistant.getSettings();
+  buddy = window.createBuddy(buddyEl, await window.assistant.getAvatar(), s.character);
 }
 
 // ---------- Following what the assistant does ----------
@@ -41,6 +42,7 @@ window.assistant.onBuddyState(({ state, label }) => {
 });
 
 window.assistant.onAvatarChanged(start);
+window.assistant.onCharacterChanged(start);
 window.assistant.getSettings().then((s) => window.applyTheme(s.theme));
 window.assistant.onThemeChanged((theme) => window.applyTheme(theme));
 

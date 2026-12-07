@@ -20,8 +20,8 @@ const THEME_KEYS = [
   ['muted', '--muted', 'Soft text'],
   ['accent', '--accent', 'Accent (buttons)'],
   ['you', '--you', 'Your messages'],
-  ['buddyBody', '--buddy-body', 'Cat body'],
-  ['buddyInner', '--buddy-inner', 'Inner ears'],
+  ['buddyBody', '--buddy-body', 'Body'],
+  ['buddyInner', '--buddy-inner', 'Inner ears / stripe'],
   ['buddyCheek', '--buddy-cheek', 'Cheeks'],
   ['buddyEye', '--buddy-eye', 'Eyes and mouth']
 ];
@@ -43,6 +43,14 @@ const THEME_PRESETS = {
     bg: '#101a17', panel: '#17251f', text: '#e6f5ef', muted: '#8fb3a5', accent: '#3ddc97', you: '#1f3a2f',
     buddyBody: '#5be3a6', buddyInner: '#ffd166', buddyCheek: '#ff9f9f', buddyEye: '#101a17'
   },
+  'Stinky Night': {
+    bg: '#1b1a22', panel: '#25242e', text: '#f2f2f7', muted: '#a3a1b5', accent: '#b8f27c', you: '#33323f',
+    buddyBody: '#34343f', buddyInner: '#f2f2f7', buddyCheek: '#ff9fb8', buddyEye: '#15151c'
+  },
+  'Lavender Skunk': {
+    bg: '#f6f3ff', panel: '#ebe5ff', text: '#2e2a3d', muted: '#7a7393', accent: '#8b6cf0', you: '#ddd3ff',
+    buddyBody: '#6b5a8e', buddyInner: '#fff8e7', buddyCheek: '#ffadc6', buddyEye: '#1e1a2a'
+  },
   'Shadow Cat': {
     bg: '#0d0d10', panel: '#18181d', text: '#e8e8ee', muted: '#8a8a99', accent: '#f5c542', you: '#2a2a33',
     buddyBody: '#2b2b33', buddyInner: '#f5c542', buddyCheek: '#ff7a90', buddyEye: '#f5c542'
@@ -50,6 +58,9 @@ const THEME_PRESETS = {
 };
 
 const DEFAULT_PRESET = 'Midnight Blob';
+
+// The preset each character starts with when you switch to it.
+const CHARACTER_PRESETS = { cat: 'Midnight Blob', skunk: 'Stinky Night' };
 
 // Fill any missing colors from the default preset, so old saved themes still work.
 function completeTheme(theme) {
@@ -104,7 +115,13 @@ function buildThemeEditor({ grid, presetSelect, resetButton, theme, presetName, 
 
   presetSelect.onchange = () => usePreset(presetSelect.value);
   resetButton.onclick = () => usePreset(THEME_PRESETS[preset] ? preset : DEFAULT_PRESET);
+  return {
+    usePreset: (name) => { presetSelect.value = name; usePreset(name); },
+    isCustom: () => presetSelect.value === 'Custom'
+  };
 }
 
 window.applyTheme = applyTheme;
+window.CHARACTER_PRESETS = CHARACTER_PRESETS;
+window.THEME_PRESETS = THEME_PRESETS;
 window.buildThemeEditor = buildThemeEditor;
