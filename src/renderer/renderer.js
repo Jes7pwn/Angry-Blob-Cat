@@ -93,7 +93,7 @@ function addActions(row, text) {
   listen.textContent = '🔊 Listen';
   listen.title = 'Read this answer aloud (click again to stop)';
   listen.addEventListener('click', () => {
-    if (window.speechSynthesis?.speaking) window.voice.stopSpeaking();
+    if (window.voice.isSpeaking()) window.voice.stopSpeaking();
     else window.voice.speak(text, { force: true });
   });
   bar.append(copy, listen);
@@ -625,6 +625,9 @@ async function fillSoundTab(s) {
   await showSoundRows(s);
 
   $('speakOn').checked = s.voice.speak;
+  $('voiceStyle').value = s.voice.style === 'words' ? 'words' : 'babble';
+  $('shorten').checked = !!s.voice.shorten;
+  showVoiceStyle();
   fillVoiceList(s.voice.name);
   // Windows loads its voice list a moment later, so fill it again when ready.
   if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => fillVoiceList($('voiceName').value || s.voice.name);
@@ -637,6 +640,14 @@ async function fillSoundTab(s) {
   $('autoSend').checked = s.voiceInput.autoSend;
   $('sttModel').value = s.voiceInput.model;
 }
+// Babble has no Windows voice to pick; "words" has no shorten option.
+function showVoiceStyle() {
+  const babble = $('voiceStyle').value === 'babble';
+  $('voiceNameRow').hidden = babble;
+  $('shortenRow').hidden = !babble;
+  $('voiceMore').hidden = babble;
+}
+$('voiceStyle').addEventListener('change', showVoiceStyle);
 $('charPitch').addEventListener('change', () => { $('voicePitch').disabled = $('charPitch').checked; });
 
 function readSoundTab() {
@@ -652,6 +663,8 @@ function readSoundTab() {
     },
     voice: {
       speak: $('speakOn').checked,
+      style: $('voiceStyle').value,
+      shorten: $('shorten').checked,
       name: $('voiceName').value,
       rate: Number($('voiceRate').value),
       pitch: $('charPitch').checked ? 0 : Number($('voicePitch').value)

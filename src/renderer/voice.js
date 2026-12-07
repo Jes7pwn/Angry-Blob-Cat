@@ -6,7 +6,9 @@
 //   2. Talking         window.voice.speak(text)   (Windows' own voices)
 //   3. Microphone      window.voice.startListening() / stopListening()
 //
-// Talking uses the "Web Speech" voices that come with Windows
+// Talking has two styles:
+//   babble -> cute animal gibberish (babble.js), the default
+//   words  -> real words with the "Web Speech" voices that come with Windows
 // (Settings -> Time & language -> Speech has more to download).
 // Each character has its own pitch: the cat is higher, the skunk lower.
 // ------------------------------------------------------------
@@ -61,24 +63,46 @@ let onTalk = () => {}; // lets the buddy move its mouth while speaking
 // override / character: used by Settings' "Test voice" to try values before saving.
 async function speak(text, { force = false, override = null, character = null } = {}) {
   const s = await cfg();
-  const v0 = override || s.voice;
+  const v0 = { ...s.voice, ...(override || {}) };
   const who = character || s.character;
-  if (!window.speechSynthesis || (!force && !s.voice.speak)) return;
+  const pitch = v0.pitch || CHARACTER_PITCH[who] || 1;
+  if (!force && !s.voice.speak) return;
   stopSpeaking();
   const words = speakable(text);
   if (!words) return;
+
+  // Animal babble (babble.js): made right here, follows the letters.
+  if (v0.style !== 'words' && window.babble) {
+    window.babble.speak(words, {
+      pitch,
+      speed: v0.rate || 1,
+      shorten: !!v0.shorten,
+      volume: Math.min(1, Math.max(0, s.alerts.volume + 0.2)),
+      onStart: () => onTalk(true),
+      onEnd: () => onTalk(false)
+    });
+    return;
+  }
+
+  // Real words: a Windows voice.
+  if (!window.speechSynthesis) return;
   const u = new SpeechSynthesisUtterance(words);
   const v = voices().find((x) => x.name === v0.name);
   if (v) u.voice = v;
   u.rate = v0.rate || 1;
-  u.pitch = v0.pitch || CHARACTER_PITCH[who] || 1;
+  u.pitch = pitch;
   u.onstart = () => onTalk(true);
   u.onend = () => onTalk(false);
   u.onerror = () => onTalk(false);
   speechSynthesis.speak(u);
 }
 
+function isSpeaking() {
+  return !!(window.speechSynthesis?.speaking || window.babble?.isSpeaking());
+}
+
 function stopSpeaking() {
+  window.babble?.stop();
   if (window.speechSynthesis) speechSynthesis.cancel();
   onTalk(false);
 }
@@ -130,6 +154,7 @@ window.voice = {
   playSound,
   speak,
   stopSpeaking,
+  isSpeaking,
   voices,
   setTalkHandler: (fn) => { onTalk = fn; },
   startListening,

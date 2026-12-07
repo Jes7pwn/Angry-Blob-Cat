@@ -243,3 +243,4 @@ input[type="range"] { width: 100%; accent-color: var(--accent); padding: 0; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, #e5484d 30%, transparent); } }
 #voiceToggle.on { border-color: var(--accent); }
 #mic[hidden], #voiceToggle[hidden] { display: none; }
+#settings label[hidden], #settings p[hidden] { display: none !important; }

@@ -111,7 +111,9 @@ something fails ─► ⚠️ "error" sound
 1. Open ⚙ **Settings → Sounds & Voice**.
 2. **Notifications:** turn the two pop-up kinds on or off.
 3. **Sounds:** each sound has ▶ (play), **Choose…** (your own .mp3 or .wav, up to 5 MB) and **Reset** (back to the built-in one). Your files are copied to `%APPDATA%\desktop-assistant\sounds`.
-4. **Voice:** uses the voices built into Windows. Pick one, set speed, and keep "character's own pitch" on for a squeaky cat or a deep skunk. Get more voices in Windows Settings → Time & language → Speech.
+4. **Voice:** pick a **Style**:
+   - 🐾 **Animal babble** (default): cute gibberish, one tiny sound per letter, like animal-voice games. It's made by math in `src/renderer/babble.js` (no recordings, no download). "Shorter babble" only says the first and last letter of each word.
+   - 🗣️ **Real words**: uses the voices built into Windows. For both styles, set speed and keep "character's own pitch" on for a squeaky cat or a deep skunk. Get more voices in Windows Settings → Time & language → Speech.
 5. **Voice input (🎤):** runs [Whisper](https://huggingface.co/onnx-community/whisper-base) on your own PC. The first time you click 🎤 it downloads the model once (Tiny about 40 MB, Base about 80 MB, Small about 250 MB) into `%APPDATA%\desktop-assistant\models`. After that it works offline.
    - "Send automatically" sends what you said right away. Turn it off to check the text first.
    - Backup plan: press **Win+H** in any text box to use Windows' own dictation.

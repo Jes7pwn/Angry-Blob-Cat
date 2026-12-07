@@ -17,12 +17,12 @@ const DEFAULTS = {
   ollamaUrl: 'http://127.0.0.1:11434', // where Ollama listens on your PC
   model: '',                            // empty = pick the first model Ollama has
   hotkey: 'Control+Shift+Space',        // shortcut that shows/hides the window
-  startWithWindows: false,
+  startWithWindows: false,             // open quietly (as the buddy) when you log in
   services: { google: true, web: true, obsidian: true, pc: true, code: true }, // the service linker: which services are on
   obsidian: { vault: '', tasksNote: 'Tasks.md' }, // your vault folder, and where new to-dos go
   pcFolders: [],                        // folders the PC tools may look in (and code tools may write in)
   codeEditor: 'vscode',                 // 'vscode', 'zed' or 'system' (Windows' default app)
-  roam: true,
+  roam: true,                           // let the floating cat scoot around when idle
   // Notifications and sounds
   alerts: {
     notifyReplies: true,   // Windows notification when an answer finishes while you're away
@@ -31,13 +31,16 @@ const DEFAULTS = {
     volume: 0.6,
     events: { reply: true, notify: true, action: true, error: true }
   },
-  // The character's voice (Windows' built-in voices)
-  voice: { speak: false, name: '', rate: 1, pitch: 0 }, // pitch 0 = the character's own pitch
+  // The character's voice.
+  //   style 'babble' = cute animal gibberish made from tiny letter sounds (built in, no download)
+  //   style 'words'  = real words, read by a Windows voice
+  // pitch 0 = the character's own pitch. shorten = babble only the first and last letter of each word.
+  voice: { speak: false, style: 'babble', name: '', rate: 1, pitch: 0, shorten: false },
   // Voice input (speech-to-text, runs on your PC)
-  voiceInput: { enabled: true, autoSend: true, model: 'onnx-community/whisper-base' },                           // let the floating cat scoot around when idle
+  voiceInput: { enabled: true, autoSend: true, model: 'onnx-community/whisper-base' },
   theme: null,                          // colors from the theme editor (null = default preset)
   themePreset: 'Midnight Blob',
-  character: 'cat',                     // which animal: 'cat' or 'skunk'              // open quietly (as the buddy) when you log in
+  character: 'cat',                     // which animal: 'cat' or 'skunk'
   systemPrompt:
     'You are a chibi blob desktop buddy who is secretly a very helpful personal assistant on the user\'s ' +
     'Windows PC. Stay in character a little, but always be kind and genuinely helpful. ' +

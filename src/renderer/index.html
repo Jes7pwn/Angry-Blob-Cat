@@ -193,12 +193,19 @@
         <fieldset>
           <legend>🗣️ Voice</legend>
           <label class="check"><input type="checkbox" id="speakOn" /> Read answers aloud</label>
-          <label>Voice <select id="voiceName"></select></label>
+          <label>Style
+            <select id="voiceStyle">
+              <option value="babble">🐾 Animal babble (cute gibberish)</option>
+              <option value="words">🗣️ Real words (Windows voice)</option>
+            </select>
+          </label>
+          <label id="voiceNameRow">Voice <select id="voiceName"></select></label>
+          <label class="check" id="shortenRow"><input type="checkbox" id="shorten" /> Shorter babble (first and last letter of each word)</label>
           <label>Speed <input type="range" id="voiceRate" min="0.6" max="1.8" step="0.05" /></label>
           <label class="check"><input type="checkbox" id="charPitch" /> Use the character's own pitch</label>
           <label>Pitch <input type="range" id="voicePitch" min="0.5" max="2" step="0.05" /></label>
           <div class="row left"><button type="button" id="testVoice">▶ Test voice</button></div>
-          <p class="note">More voices: Windows Settings → Time &amp; language → Speech → Add voices.</p>
+          <p class="note" id="voiceMore">More voices: Windows Settings → Time &amp; language → Speech → Add voices.</p>
         </fieldset>
 
         <fieldset>
@@ -240,6 +247,7 @@
   <script src="markdown.js"></script>
   <script src="buddy.js"></script>
   <script src="theme.js"></script>
+  <script src="babble.js"></script>
   <script src="voice.js"></script>
   <script type="module" src="stt.mjs"></script>
   <script src="renderer.js"></script>
