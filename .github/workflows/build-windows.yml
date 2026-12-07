@@ -36,6 +36,17 @@ jobs:
       - name: Check the code
         run: npm run check
 
+      - name: Check the tag matches package.json
+        if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "$TAG" != "$VERSION" ]; then
+            echo "::error::Release tag v$TAG doesn't match package.json version $VERSION. Use tag v$VERSION."
+            exit 1
+          fi
+
       - name: Build installer
         run: npx electron-builder --win --x64 --publish never
 
@@ -45,8 +56,15 @@ jobs:
           name: Desktop-Assistant-Setup
           path: dist/*.exe
 
+      # The app's update checker reads latest.yml to learn the newest version,
+      # and uses the .blockmap to download only the parts that changed.
+      # IMPORTANT: the Release tag must match "version" in package.json (v0.5.0 = 0.5.0).
+
       - name: Publish a Release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.exe
+          files: |
+            dist/*.exe
+            dist/*.exe.blockmap
+            dist/latest.yml

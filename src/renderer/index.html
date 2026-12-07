@@ -23,6 +23,12 @@
     <div id="buddyStatus">Ready when you are!</div>
   </section>
 
+  <!-- Shows up when a new version has downloaded -->
+  <div id="updateBanner" hidden>
+    <span id="updateBannerText"></span>
+    <button id="updateBannerButton">Update now</button>
+  </div>
+
   <!-- The conversation appears here -->
   <main id="messages" aria-live="polite"></main>
 
@@ -44,6 +50,14 @@
           <button type="button" id="googleCreds">1. Add credentials file</button>
           <button type="button" id="googleConnect">2. Connect Google</button>
           <button type="button" id="googleDisconnect" hidden>Disconnect</button>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Updates</legend>
+        <p id="updateStatus" class="note">…</p>
+        <div class="row left">
+          <button type="button" id="checkUpdates">Check for updates</button>
+          <button type="button" id="installUpdate" hidden>Update now</button>
         </div>
       </fieldset>
       <fieldset>

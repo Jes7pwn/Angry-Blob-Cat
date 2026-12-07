@@ -237,6 +237,40 @@ $('chooseAvatar').addEventListener('click', () => window.assistant.chooseAvatar(
 $('resetAvatar').addEventListener('click', () => window.assistant.resetAvatar());
 $('minimize').addEventListener('click', () => window.assistant.minimize());
 
+// ---------- Updates ----------
+//   checking -> downloading (with %) -> ready -> you click "Update now"
+
+function describeUpdate(st) {
+  const mine = `You have version ${st.appVersion}.`;
+  switch (st.state) {
+    case 'checking': return `${mine} Checking for updates…`;
+    case 'none': return `${mine} You're up to date. ✅`;
+    case 'downloading': return `${mine} Downloading version ${st.version}… ${st.percent ?? 0}%`;
+    case 'ready': return `Version ${st.version} is ready to install.`;
+    case 'error': return `${mine} Update check failed: ${st.message}`;
+    case 'dev': return `${mine} ${st.message}`;
+    default: return `${mine} Click "Check for updates" to look for a new version.`;
+  }
+}
+
+function showUpdate(st) {
+  $('updateStatus').textContent = describeUpdate(st);
+  $('installUpdate').hidden = st.state !== 'ready';
+  $('updateBanner').hidden = st.state !== 'ready';
+  $('updateBannerText').textContent = `✨ Version ${st.version} is ready.`;
+}
+
+const installUpdate = () => {
+  $('updateBannerText').textContent = 'Installing… the assistant will reopen in a moment.';
+  window.assistant.installUpdate();
+};
+
+window.assistant.onUpdateStatus(showUpdate);
+$('checkUpdates').addEventListener('click', async () => showUpdate(await window.assistant.checkForUpdates().then(() => window.assistant.updateStatus())));
+$('installUpdate').addEventListener('click', installUpdate);
+$('updateBannerButton').addEventListener('click', installUpdate);
+window.assistant.updateStatus().then(showUpdate);
+
 showEmpty();
 loadModels();
 loadBuddy();

@@ -28,6 +28,7 @@ const settings = require('./settings');
 const ollama = require('./ollama');
 const tools = require('./tools');
 const google = require('./google/auth');
+const updater = require('./updater');
 
 const MAX_TOOL_ROUNDS = 6; // stop the model from looping forever
 
@@ -281,6 +282,14 @@ ipcMain.handle('chat:send', async (event, history) => {
 
 // ---------- IPC: buddy and avatar ----------
 ipcMain.handle('app:minimize', () => minimizeToBuddy());
+
+// ---------- IPC: updates ----------
+ipcMain.handle('update:status', () => updater.status());
+ipcMain.handle('update:check', () => updater.check());
+ipcMain.handle('update:install', () => {
+  quitting = true; // let the windows really close so the installer can run
+  updater.installNow();
+});
 ipcMain.handle('buddy:expand', () => showWindow());
 
 // Move the floating buddy by (dx, dy) pixels while you drag it.
@@ -376,6 +385,11 @@ app.whenReady().then(() => {
   createTray();
   registerHotkey(settings.load().hotkey);
   applyStartWithWindows(settings.load().startWithWindows);
+
+  // Tell the chat window whenever the update status changes.
+  updater.init((status) => {
+    if (win && !win.isDestroyed()) win.webContents.send('update:status', { ...status, appVersion: app.getVersion() });
+  });
 });
 
 app.on('before-quit', () => { quitting = true; });

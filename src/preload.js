@@ -31,6 +31,12 @@ contextBridge.exposeInMainWorld('assistant', {
   onBuddyState: (callback) => ipcRenderer.on('buddy:state', (_event, data) => callback(data)),
   onAvatarChanged: (callback) => ipcRenderer.on('avatar:changed', () => callback()),
 
+  // Updates
+  updateStatus: () => ipcRenderer.invoke('update:status'),
+  checkForUpdates: () => ipcRenderer.invoke('update:check'),
+  installUpdate: () => ipcRenderer.invoke('update:install'),
+  onUpdateStatus: (callback) => ipcRenderer.on('update:status', (_event, st) => callback(st)),
+
   // Called each time the assistant starts using a tool, like "Searching Gmail".
   onTool: (callback) => {
     const listener = (_event, label) => callback(label);

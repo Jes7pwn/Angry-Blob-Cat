@@ -106,3 +106,16 @@ fieldset { border: 1px solid #33334a; border-radius: 8px; margin: 0 0 12px; }
 
 dialog label.check { display: flex; align-items: center; gap: 8px; }
 dialog label.check input { width: auto; display: inline; margin: 0; }
+
+/* "Update ready" banner under the buddy */
+#updateBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  background: #2c2a45;
+  border-bottom: 1px solid var(--accent);
+}
+#updateBanner[hidden] { display: none; }
+#updateBanner button { background: var(--accent); border-color: var(--accent); }

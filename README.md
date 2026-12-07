@@ -51,7 +51,16 @@ Your settings, Google sign-in and avatar carry over from the `npm start` version
    - tags like v0.4.0: on the Releases page
 ```
 
-To make a new release: change `"version"` in `package.json` and push. Then on GitHub, open **Releases → Draft a new release**, type a tag like `v0.5.0`, and click **Publish release**. About 5 minutes later, the installer is attached to it. (Pushing a tag like `v0.5.0` from PowerShell works too.)
+### Updates
+
+The installed app checks for a new version **10 seconds after it starts, then every 4 hours**. When it finds one, it downloads it in the background and shows a **✨ Version x.y.z is ready · Update now** bar. Click **Update now**: the app closes, installs the update, and reopens. You can also check anytime in **⚙ Settings → Updates → Check for updates**.
+
+### Making a new release (so the updater sees it)
+
+1. Change `"version"` in `package.json`, for example from `0.5.0` to `0.5.1`, and push.
+2. On GitHub, open **Releases → Draft a new release**.
+3. Type the tag **`v` + that version**, for example `v0.5.1`. It **must match** `package.json`, or the build stops with an error.
+4. Click **Publish release**. About 5 minutes later, GitHub attaches 3 files: the Setup `.exe`, its `.blockmap`, and `latest.yml`. The updater reads `latest.yml`.
 
 To build the installer on your own PC instead: `npm install`, then `npm run dist`. The installer appears in the `dist` folder.
 
