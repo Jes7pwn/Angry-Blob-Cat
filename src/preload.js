@@ -63,12 +63,6 @@ contextBridge.exposeInMainWorld('assistant', {
   onPlaySound: (callback) => ipcRenderer.on('sound:play', (_event, name) => callback(name)),
   onSpeak: (callback) => ipcRenderer.on('voice:speak', (_event, text) => callback(text)),
 
-  // Signal
-  signalStatus: () => ipcRenderer.invoke('signal:status'),
-  signalRestart: () => ipcRenderer.invoke('signal:restart'),
-  signalChoosePath: () => ipcRenderer.invoke('signal:choosePath'),
-  onSignalStatus: (callback) => ipcRenderer.on('signal:status', (_event, st) => callback(st)),
-
   // YouTube Music player
   musicShow: () => ipcRenderer.invoke('music:show'),
   musicState: () => ipcRenderer.invoke('music:state'),

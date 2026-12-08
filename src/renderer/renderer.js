@@ -251,12 +251,6 @@ async function openSettings() {
   $('svcPc').checked = s.services.pc;
   $('svcCode').checked = s.services.code;
   $('svcMusic').checked = s.services.music;
-  signalPath = s.signal.cliPath;
-  $('svcSignal').checked = s.signal.enabled;
-  $('signalAccount').value = s.signal.account;
-  $('signalAllowed').value = s.signal.allowed;
-  $('signalPath').textContent = signalPath ? `📁 ${signalPath}` : 'signal-cli not chosen yet.';
-  showSignalStatus(await window.assistant.signalStatus());
   $('codeEditor').value = s.codeEditor;
   $('roam').checked = s.roam;
   $('tasksNote').value = s.obsidian.tasksNote;
@@ -397,12 +391,6 @@ async function saveSettings(event) {
       music: $('svcMusic').checked
     },
     codeEditor: $('codeEditor').value,
-    signal: {
-      enabled: $('svcSignal').checked,
-      cliPath: signalPath,
-      account: $('signalAccount').value.trim(),
-      allowed: $('signalAllowed').value.trim()
-    },
     roam: $('roam').checked,
     obsidian: { ...(await window.assistant.getSettings()).obsidian, tasksNote: $('tasksNote').value.trim() || 'Tasks.md' },
     theme: editedTheme,
@@ -722,25 +710,3 @@ $('testVoice').addEventListener('click', () => {
 window.createPlayer($('player'));
 $('musicOpen').addEventListener('click', () => window.assistant.musicShow());
 $('musicSignIn').addEventListener('click', () => window.assistant.musicShow());
-
-
-// ---------- Signal (Settings -> Services) ----------
-let signalPath = '';
-const SIGNAL_BADGE = { off: ['Off', ''], starting: ['Starting…', 'warn'], running: ['Running', 'ok'], error: ['Problem', 'warn'] };
-function showSignalStatus(st) {
-  const [text, cls] = SIGNAL_BADGE[st.state] || SIGNAL_BADGE.off;
-  $('signalBadge').textContent = text;
-  $('signalBadge').className = `badge ${cls}`;
-  $('signalDetail').textContent = st.detail ? (st.state === 'error' ? `⚠️ ${st.detail}` : st.detail) : '';
-}
-window.assistant.onSignalStatus(showSignalStatus);
-$('chooseSignalPath').addEventListener('click', async () => {
-  const p = await window.assistant.signalChoosePath();
-  if (p) { signalPath = p; $('signalPath').textContent = `📁 ${p}`; }
-});
-// Restart uses what's typed right now (saves the Signal part first).
-$('signalRestart').addEventListener('click', async () => {
-  await window.assistant.saveSettings({ signal: { enabled: $('svcSignal').checked, cliPath: signalPath,
-    account: $('signalAccount').value.trim(), allowed: $('signalAllowed').value.trim() } });
-  showSignalStatus(await window.assistant.signalRestart());
-});

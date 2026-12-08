@@ -35,7 +35,6 @@ const code = require('./local/code');
 const alerts = require('./alerts');
 const music = require('./music');
 const dictation = require('./dictation');
-const signal = require('./signal');
 
 // The local tools read their folders from settings each time they run.
 obsidian.configure(() => settings.load().obsidian);
@@ -301,13 +300,11 @@ function registerHotkey(hotkey) {
 ipcMain.handle('settings:get', () => settings.load());
 
 ipcMain.handle('settings:save', (_event, changes) => {
-  const signalBefore = JSON.stringify(settings.load().signal);
   const next = settings.save(changes);
   if ('startWithWindows' in changes) applyStartWithWindows(next.startWithWindows);
   if ('character' in changes) {
     for (const w of [win, buddyWin]) w?.webContents.send('character:changed');
   }
-  if ('signal' in changes && JSON.stringify(next.signal) !== signalBefore) startSignal(); // only restart if it changed
   if ('theme' in changes) {
     for (const w of [win, buddyWin]) w?.webContents.send('theme:changed', next.theme);
   }
@@ -389,8 +386,9 @@ function buildSystemPrompt(s, enabled) {
 //                       | yes
 //                       v
 //            run each tool, add results to the conversation, ask model again
-// The service linker: a service's tools are offered only if it's switched on (and Google is connected).
-function enabledServices(s) {
+ipcMain.handle('chat:send', async (event, history) => {
+  const s = settings.load();
+  // The service linker: a service's tools are offered only if it's switched on (and Google is connected).
   const enabled = {
     google: s.services.google && google.status().connected,
     web: s.services.web,
@@ -401,12 +399,6 @@ function enabledServices(s) {
   };
   // The code tools use pc_allowed_folders / pc_read_file too, so turn PC on with them.
   if (enabled.code) enabled.pc = true;
-  return enabled;
-}
-
-ipcMain.handle('chat:send', async (event, history) => {
-  const s = settings.load();
-  const enabled = enabledServices(s);
   const anyTools = Object.values(enabled).some(Boolean);
   currentChat = new AbortController();
   const sender = event.sender;
@@ -466,116 +458,6 @@ ipcMain.handle('chat:send', async (event, history) => {
     currentChat = null;
     setBuddyState('idle');
   }
-});
-
-// ---------- Signal: chat from your phone ----------
-//
-//   your message ─► only from numbers you allowed? ─► no: ignore
-//                                                  └► yes: ask the AI (same tools)
-//                                                        └► reply on Signal
-//
-// Each phone number gets its own conversation (kept in memory, last 40 messages).
-// Actions that normally show a Yes/No pop-up ask on Signal instead: reply YES or NO.
-const signalChats = new Map();     // number -> history
-const signalWaiting = new Map();   // number -> resolve(true/false) for a pending YES/NO
-let signalQueue = Promise.resolve(); // answer one message at a time
-
-const normalizeNumber = (n) => String(n || '').replace(/[^\d+]/g, '');
-
-function signalAllowed(from) {
-  const allowed = String(settings.load().signal.allowed || '').split(/[,;\n]+/).map(normalizeNumber).filter(Boolean);
-  return allowed.includes(normalizeNumber(from));
-}
-
-function onSignalMessage(m) {
-  if (!signalAllowed(m.from)) return; // strangers get no answer at all
-  signal.markRead(m.from, m.timestamp);
-
-  // Is the cat waiting for a YES/NO from this person?
-  const waiting = signalWaiting.get(m.from);
-  if (waiting) {
-    signalWaiting.delete(m.from);
-    waiting(/^(y|yes|yeah|yep|ok|okay|sure|do it)\b/i.test(m.text));
-    return;
-  }
-  signalQueue = signalQueue.then(() => answerOnSignal(m)).catch((err) => console.error('signal:', err));
-}
-
-async function answerOnSignal({ from, text, hasAttachments }) {
-  if (!text) {
-    if (hasAttachments) await signal.send(from, 'Hmph. I can only read text messages for now.');
-    return;
-  }
-  if (/^\/?(new|reset)$/i.test(text)) {
-    signalChats.delete(from);
-    await signal.send(from, 'Fresh start. What do you need?');
-    return;
-  }
-
-  const s = settings.load();
-  const enabled = enabledServices(s);
-  const history = signalChats.get(from) || [];
-  history.push({ role: 'user', content: text });
-
-  // Yes/No questions go to your phone instead of a pop-up on the PC.
-  const askOnSignal = async (question) => {
-    await signal.send(from, `${question}\n\nReply YES to allow or NO to cancel.`);
-    return new Promise((resolve) => {
-      signalWaiting.set(from, resolve);
-      // No answer in 10 minutes counts as "no".
-      setTimeout(() => { if (signalWaiting.get(from) === resolve) { signalWaiting.delete(from); resolve(false); } }, 600000);
-    });
-  };
-
-  const system = buildSystemPrompt(s, enabled) +
-    '\n\nThis conversation is happening over Signal on the user\'s phone. Keep answers short and in plain text ' +
-    '(no tables or headings). The user is away from the PC, so they can\'t see the chat window.';
-  const messages = [{ role: 'system', content: system }, ...history.slice(-40)];
-  const anyTools = Object.values(enabled).some(Boolean);
-  signal.typing(from, true);
-
-  let answer = '';
-  try {
-    for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-      const reply = await ollama.chat({
-        baseUrl: s.ollamaUrl,
-        model: s.model,
-        messages,
-        tools: anyTools && round < MAX_TOOL_ROUNDS ? tools.definitions(enabled) : undefined,
-        onToken: () => {}
-      });
-      if (reply.toolCalls.length === 0) { answer = reply.content; break; }
-      messages.push({ role: 'assistant', content: reply.content, thinking: reply.thinking, tool_calls: reply.toolCalls });
-      for (const call of reply.toolCalls) {
-        const result = await tools.runTool(call.function.name, call.function.arguments, askOnSignal, enabled);
-        messages.push({ role: 'tool', tool_name: call.function.name, content: result });
-      }
-    }
-  } catch (err) {
-    answer = `😾 Something went wrong on my end: ${err.message}`;
-  }
-  signal.typing(from, false);
-  answer = answer || 'Hmph. I got lost there. Try asking again?';
-  history.push({ role: 'assistant', content: answer });
-  signalChats.set(from, history.slice(-40));
-  await signal.send(from, answer);
-}
-
-function startSignal() {
-  const sig = settings.load().signal;
-  if (sig.enabled) signal.start({ cliPath: sig.cliPath, account: normalizeNumber(sig.account) });
-  else signal.stop();
-}
-
-ipcMain.handle('signal:status', () => signal.getStatus());
-ipcMain.handle('signal:restart', () => { startSignal(); return signal.getStatus(); });
-ipcMain.handle('signal:choosePath', async () => {
-  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
-    title: 'Choose signal-cli (in its "bin" folder: signal-cli.bat)',
-    filters: process.platform === 'win32' ? [{ name: 'signal-cli', extensions: ['bat', 'cmd', 'exe'] }] : [],
-    properties: ['openFile']
-  });
-  return canceled ? null : filePaths[0];
 });
 
 // ---------- IPC: Obsidian vault and PC folders (Settings -> Services) ----------
@@ -770,13 +652,6 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'media'));
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media');
 
-  // Signal: messages from your phone, and status for Settings.
-  signal.configure({
-    onMessage: onSignalMessage,
-    onStatus: (st) => win?.webContents.send('signal:status', st)
-  });
-  startSignal();
-
   // The music window tells both chat windows what's playing.
   music.configure({
     icon: path.join(__dirname, '..', 'assets', 'icon-256.png'),
@@ -803,7 +678,7 @@ app.whenReady().then(() => {
   });
 });
 
-app.on('before-quit', () => { quitting = true; music.setQuitting(); signal.stop(); });
+app.on('before-quit', () => { quitting = true; music.setQuitting(); });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 
 // Keep running in the tray even when the window is hidden.
