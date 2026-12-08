@@ -29,6 +29,7 @@ const obsidian = require('./local/obsidian');
 const pc = require('./local/pc');
 const code = require('./local/code');
 const music = require('./music');
+const images = require('./images');
 
 // First lines of some text, for the Yes/No pop-up preview.
 const preview = (text, lines = 12) => {
@@ -37,6 +38,30 @@ const preview = (text, lines = 12) => {
 };
 
 const TOOLS = {
+  // ---------- Images (ComfyUI) ----------
+  draw_image: {
+    service: 'images',
+    description: 'Draw a picture with the local image model (ComfyUI). Use it whenever the user asks you to draw, paint, ' +
+      'generate, make or create an image, picture, wallpaper, icon or art. Write the prompt in English as one rich ' +
+      'description: subject, setting, style, lighting, colors, camera/composition. Put any text that must appear in the ' +
+      'picture in "double quotes" inside the prompt.',
+    parameters: {
+      type: 'object',
+      properties: {
+        prompt: { type: 'string', description: 'Detailed English description of the picture.' },
+        size: { type: 'string', enum: ['square', 'portrait', 'landscape', 'wide'], description: 'Default "square". "wide" = 16:9 wallpaper.' },
+        count: { type: 'integer', description: 'How many pictures, 1 to 4. Default 1.' }
+      },
+      required: ['prompt']
+    },
+    run: async (a) => {
+      const r = await images.generate(a);
+      return `Done: made ${r.files.length} picture${r.files.length === 1 ? '' : 's'} in ${r.seconds} s, saved as ${r.files.join(', ')}. ` +
+        'The picture is already shown to the user in the chat with Open / Folder / Copy buttons. ' +
+        'Reply with ONE short in-character line about it; do not repeat the prompt or the file path.';
+    }
+  },
+
   // ---------- YouTube Music ----------
   music_play: {
     service: 'music',
@@ -415,6 +440,7 @@ const TOOLS = {
 
 // Friendly labels shown in the chat while a tool runs.
 const LABELS = {
+  draw_image: '🎨 Drawing your picture',
   music_play: '🎵 Finding your music',
   music_control: '🎵 Using the music player',
   music_now_playing: '🎵 Checking what\'s playing',

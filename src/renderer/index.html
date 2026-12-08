@@ -121,6 +121,28 @@
 
         <div class="service">
           <div class="service-head">
+            <strong>🎨 Images</strong> <span id="imagesBadge" class="badge">…</span>
+            <label class="switch"><input type="checkbox" id="svcImages" /> On</label>
+          </div>
+          <p class="note">Ask "draw a grumpy cat in a wizard hat". ComfyUI on this PC draws it, and the picture shows up in the chat. Setup: README, "Images".</p>
+          <label>ComfyUI address <input id="comfyUrl" placeholder="http://127.0.0.1:8000" /></label>
+          <div class="row left"><button type="button" id="imagesTest">Test connection</button></div>
+          <pre id="imagesStatus" class="note path"></pre>
+          <p id="imagesFolder" class="note path"></p>
+          <div class="row left"><button type="button" id="imagesChooseFolder">Choose save folder</button></div>
+          <p id="imagesWorkflow" class="note path"></p>
+          <div class="row left">
+            <button type="button" id="imagesChooseWorkflow">Use my own workflow…</button>
+            <button type="button" id="imagesClearWorkflow">Back to Z-Image Turbo</button>
+          </div>
+          <label class="check">
+            <input type="checkbox" id="imagesFreeVram" />
+            Unload the chat model while drawing (keep on: frees graphics memory)
+          </label>
+        </div>
+
+        <div class="service">
+          <div class="service-head">
             <strong>📓 Obsidian</strong> <span id="obsidianBadge" class="badge">…</span>
             <label class="switch"><input type="checkbox" id="svcObsidian" /> On</label>
           </div>

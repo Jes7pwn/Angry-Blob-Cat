@@ -255,3 +255,20 @@ input[type="range"] { width: 100%; accent-color: var(--accent); padding: 0; }
 .player .artist { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .player button { padding: 2px 7px; font-size: 14px; line-height: 1.2; }
 .player.playing .art { box-shadow: 0 0 0 2px var(--accent); }
+
+/* 🎨 Pictures from draw_image: a small gallery above the answer */
+.pics { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 6px; }
+.pic { display: flex; flex-direction: column; gap: 4px; max-width: 100%; }
+.pic img {
+  max-width: min(100%, 320px);
+  max-height: 320px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  cursor: zoom-in;
+  object-fit: contain;
+  background: var(--code, #000);
+}
+.pics.many .pic img { max-width: 150px; max-height: 150px; }
+.pic .pic-buttons { display: flex; gap: 6px; }
+.pic .pic-buttons button { font-size: 11px; padding: 1px 8px; border-radius: 6px; }
+#imagesStatus { white-space: pre-wrap; margin: 4px 0; font-family: inherit; }

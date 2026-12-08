@@ -125,3 +125,6 @@ body { display: flex; flex-direction: column; justify-content: flex-end; }
 .player .artist { color: var(--muted, #9a9aa8); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .player button { cursor: pointer; color: var(--text, #ececf1); background: transparent; border: 0; padding: 2px 4px; font-size: 14px; line-height: 1.2; }
 .player.playing .art { box-shadow: 0 0 0 2px var(--accent); }
+
+/* 🎨 A finished picture, under the reply */
+#miniPic { max-width: 100%; max-height: 140px; object-fit: contain; border-radius: 8px; cursor: pointer; align-self: center; }

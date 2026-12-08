@@ -100,6 +100,45 @@ function addActions(row, text) {
   row.querySelector('.content').append(bar);
 }
 
+// 🎨 Pictures from draw_image, shown above the answer with 3 buttons:
+//
+//   ┌──────────────┐
+//   │   picture    │   click = open full size
+//   └──────────────┘
+//   [Open] [Folder] [Copy]
+function addPictures(row, { prompt, pics }) {
+  const box = document.createElement('div');
+  box.className = `pics${pics.length > 1 ? ' many' : ''}`;
+  for (const { file, dataUrl } of pics) {
+    const pic = document.createElement('div');
+    pic.className = 'pic';
+    const img = document.createElement('img');
+    img.src = dataUrl;
+    img.alt = prompt;
+    img.title = `${prompt}\n\nClick to open full size`;
+    img.addEventListener('click', () => window.assistant.imageAction('open', file));
+    img.addEventListener('load', scrollToBottom);
+    const buttons = document.createElement('div');
+    buttons.className = 'pic-buttons';
+    for (const [label, action, tip] of [['Open', 'open', 'Open in your photo viewer'], ['Folder', 'folder', 'Show the file in its folder'], ['Copy', 'copy', 'Copy the picture (paste it anywhere)']]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.title = tip;
+      b.addEventListener('click', async () => {
+        await window.assistant.imageAction(action, file);
+        if (action === 'copy') { b.textContent = 'Copied ✓'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); }
+      });
+      buttons.append(b);
+    }
+    pic.append(img, buttons);
+    box.append(pic);
+  }
+  const content = row.querySelector('.content');
+  content.insertBefore(box, content.querySelector('.msg'));
+  scrollToBottom();
+}
+
 // Errors use the same row style as you, but in red.
 function addBubble(role, text) {
   return addRow(role, text).bubble;
@@ -168,9 +207,13 @@ async function send() {
     scrollToBottom();
   });
 
+  // 🎨 A picture finished drawing: show it in this answer.
+  const stopImageListening = window.assistant.onImage((data) => addPictures(row, data));
+
   const result = await window.assistant.send(history);
   stopListening();
   stopToolListening();
+  stopImageListening();
   setBusy(false);
   tools.querySelectorAll('.chip.running').forEach((c) => c.classList.replace('running', 'done'));
 
@@ -251,6 +294,11 @@ async function openSettings() {
   $('svcPc').checked = s.services.pc;
   $('svcCode').checked = s.services.code;
   $('svcMusic').checked = s.services.music;
+  $('svcImages').checked = s.services.images;
+  $('comfyUrl').value = s.images.comfyUrl;
+  $('imagesFreeVram').checked = s.images.freeVram;
+  $('imagesStatus').textContent = '';
+  showImagesInfo(await window.assistant.imagesInfo());
   $('codeEditor').value = s.codeEditor;
   $('roam').checked = s.roam;
   $('tasksNote').value = s.obsidian.tasksNote;
@@ -346,6 +394,35 @@ async function checkOllama() {
   }
 }
 
+// ---------- 🎨 Images (ComfyUI) ----------
+
+function showImagesInfo(info) {
+  $('imagesFolder').textContent = `📁 Saves to: ${info.folder}`;
+  $('imagesWorkflow').textContent = info.workflow
+    ? `📄 Workflow: ${info.workflow}`
+    : '🖼️ Model: Z-Image Turbo (built in)';
+  $('imagesClearWorkflow').hidden = !info.workflow;
+  if (!$('imagesBadge').dataset.tested) {
+    $('imagesBadge').textContent = 'Not tested';
+    $('imagesBadge').className = 'badge';
+  }
+}
+async function testImages() {
+  const badge = $('imagesBadge');
+  badge.textContent = 'Testing…';
+  $('imagesStatus').textContent = '';
+  const r = await window.assistant.imagesTest($('comfyUrl').value.trim());
+  badge.dataset.tested = '1';
+  badge.textContent = r.ok ? 'Ready' : r.lines.length > 1 ? 'Models missing' : 'Not running';
+  badge.className = `badge ${r.ok ? 'ok' : r.lines.length > 1 ? 'warn' : 'bad'}`;
+  $('comfyUrl').value = r.url;
+  $('imagesStatus').textContent = [...r.lines, '', r.text].join('\n');
+}
+$('imagesTest').addEventListener('click', testImages);
+$('imagesChooseFolder').addEventListener('click', async () => showImagesInfo(await window.assistant.imagesChooseFolder()));
+$('imagesChooseWorkflow').addEventListener('click', async () => showImagesInfo(await window.assistant.imagesChooseWorkflow()));
+$('imagesClearWorkflow').addEventListener('click', async () => showImagesInfo(await window.assistant.imagesClearWorkflow()));
+
 // ---------- Google connection ----------
 
 function showGoogleStatus(st) {
@@ -388,8 +465,10 @@ async function saveSettings(event) {
       obsidian: $('svcObsidian').checked,
       pc: $('svcPc').checked,
       code: $('svcCode').checked,
-      music: $('svcMusic').checked
+      music: $('svcMusic').checked,
+      images: $('svcImages').checked
     },
+    images: { ...(({ folder, ...kept }) => kept)(await window.assistant.imagesInfo()), comfyUrl: $('comfyUrl').value.trim() || 'http://127.0.0.1:8000', freeVram: $('imagesFreeVram').checked },
     codeEditor: $('codeEditor').value,
     roam: $('roam').checked,
     obsidian: { ...(await window.assistant.getSettings()).obsidian, tasksNote: $('tasksNote').value.trim() || 'Tasks.md' },
