@@ -57,6 +57,7 @@
         <button type="button" class="tab" data-tab="services">Services</button>
         <button type="button" class="tab" data-tab="theme">Theme</button>
         <button type="button" class="tab" data-tab="sound">Sounds &amp; Voice</button>
+        <button type="button" class="tab" data-tab="memory">Memory &amp; Speed</button>
         <button type="button" class="tab" data-tab="updates">Updates</button>
       </nav>
 
@@ -265,6 +266,45 @@
       </section>
 
       <!-- ===== Updates ===== -->
+      <section class="panel" data-panel="memory" hidden>
+        <fieldset>
+          <legend>🧠 Memory</legend>
+          <label class="check"><input type="checkbox" id="memOn" /> Remember things about me between chats</label>
+          <label class="check"><input type="checkbox" id="memRecall" /> Before each answer, look up matching memories and notes</label>
+          <label class="check"><input type="checkbox" id="memVault" /> Search my whole Obsidian vault too (not just memories)</label>
+          <label>Embedding model (Ollama) <input id="memModel" placeholder="embeddinggemma" /></label>
+          <p class="note">Install it once in a terminal: <code>ollama pull embeddinggemma</code></p>
+          <p id="memStatus" class="note"></p>
+          <div class="row left">
+            <button type="button" id="memReindex">Rebuild index</button>
+            <button type="button" id="memOpen">Open memory folder</button>
+          </div>
+          <p class="note">Memories.md and a Personality file per character live in the "Angry Blob Cat" folder of your vault. Edit them in Obsidian anytime.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>⚡ Speed</legend>
+          <label>Keep the model loaded
+            <select id="keepAlive">
+              <option value="5m">5 minutes (Ollama's default)</option>
+              <option value="30m">30 minutes</option>
+              <option value="2h">2 hours</option>
+              <option value="-1">Always (uses graphics memory)</option>
+            </select>
+          </label>
+          <label>Thinking (gpt-oss)
+            <select id="thinking">
+              <option value="low">Low: fastest answers</option>
+              <option value="medium">Medium</option>
+              <option value="high">High: slowest, most careful</option>
+              <option value="default">Model's default</option>
+            </select>
+          </label>
+          <label>Send only the newest <input id="historyLimit" type="number" min="6" max="200" step="2" /> messages of a long chat</label>
+          <label class="check"><input type="checkbox" id="warmUp" /> Load the model when the app starts</label>
+        </fieldset>
+      </section>
+
       <section class="panel" data-panel="updates" hidden>
         <p id="updateStatus" class="note">…</p>
         <div class="row left">

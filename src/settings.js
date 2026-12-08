@@ -26,6 +26,15 @@ const DEFAULTS = {
   //   workflow   '' = built-in Z-Image Turbo, or your own "Export (API)" .json
   //   freeVram   unload the chat model while drawing (needed on 24 GB with gpt-oss:20b)
   images: { comfyUrl: 'http://127.0.0.1:8000', saveFolder: '', workflow: '', freeVram: true },
+  // 🧠 Memory: Personality.md + Memories.md in your vault ("Angry Blob Cat" folder),
+  // and meaning-search (RAG) over your notes with a small Ollama embedding model.
+  memory: { enabled: true, folder: 'Angry Blob Cat', autoRecall: true, indexVault: true, embedModel: 'embeddinggemma', minScore: 0.4 },
+  // ⚡ Speed
+  //   keepAlive    keep the chat model loaded this long after answering (no reload wait)
+  //   thinking     gpt-oss reasoning effort: 'low' is fastest
+  //   historyLimit only send the newest N messages of a long chat
+  //   warmUp       load the model when the app starts
+  speed: { keepAlive: '30m', thinking: 'low', historyLimit: 30, warmUp: true },
   pcFolders: [],                        // folders the PC tools may look in (and code tools may write in)
   codeEditor: 'vscode',                 // 'vscode', 'zed' or 'system' (Windows' default app)
   roam: true,                           // let the floating cat scoot around when idle
@@ -69,6 +78,8 @@ function load() {
       alerts: { ...DEFAULTS.alerts, ...(saved.alerts || {}), events: { ...DEFAULTS.alerts.events, ...(saved.alerts?.events || {}) } },
       images: { ...DEFAULTS.images, ...(saved.images || {}) },
       voice: { ...DEFAULTS.voice, ...(saved.voice || {}) },
+      memory: { ...DEFAULTS.memory, ...(saved.memory || {}) },
+      speed: { ...DEFAULTS.speed, ...(saved.speed || {}) },
       voiceInput: { ...DEFAULTS.voiceInput, ...(saved.voiceInput || {}) } };
   } catch {
     return { ...DEFAULTS };

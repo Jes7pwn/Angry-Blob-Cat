@@ -29,6 +29,7 @@ const obsidian = require('./local/obsidian');
 const pc = require('./local/pc');
 const code = require('./local/code');
 const music = require('./music');
+const memory = require('./memory');
 const images = require('./images');
 
 // First lines of some text, for the Yes/No pop-up preview.
@@ -60,6 +61,32 @@ const TOOLS = {
         'The picture is already shown to the user in the chat with Open / Folder / Copy buttons. ' +
         'Reply with ONE short in-character line about it; do not repeat the prompt or the file path.';
     }
+  },
+
+  // ---------- Memory ----------
+  memory_save: {
+    service: 'memory',
+    description: 'Remember one lasting fact about the user for future chats (likes, people, projects, routines, preferences). One short sentence.',
+    parameters: { type: 'object', properties: { fact: { type: 'string', description: 'e.g. "David\'s dog is named Biscuit."' } }, required: ['fact'] },
+    run: memory.save
+  },
+  memory_search: {
+    service: 'memory',
+    description: 'Search your memories and the user\'s Obsidian notes by meaning. Use it when the user refers to something from before.',
+    parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+    run: memory.searchTool
+  },
+  memory_forget: {
+    service: 'memory',
+    description: 'Forget memories that contain this text (when the user says something is wrong or asks you to forget).',
+    parameters: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+    run: memory.forget
+  },
+  personality_learn: {
+    service: 'memory',
+    description: 'Add a lasting trait to your own personality, when the user shapes who you are (a nickname, a running joke, a style).',
+    parameters: { type: 'object', properties: { trait: { type: 'string', description: 'e.g. "I call the user \'boss\'."' } }, required: ['trait'] },
+    run: memory.learnTrait
   },
 
   // ---------- YouTube Music ----------
@@ -440,6 +467,10 @@ const TOOLS = {
 
 // Friendly labels shown in the chat while a tool runs.
 const LABELS = {
+  memory_save: '🧠 Remembering that',
+  memory_search: '🧠 Searching my memory',
+  memory_forget: '🧠 Forgetting that',
+  personality_learn: '🧠 Updating my personality',
   draw_image: '🎨 Drawing your picture',
   music_play: '🎵 Finding your music',
   music_control: '🎵 Using the music player',

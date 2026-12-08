@@ -37,6 +37,7 @@ const alerts = require('./alerts');
 const music = require('./music');
 const dictation = require('./dictation');
 const images = require('./images');
+const memory = require('./memory');
 
 // The local tools read their folders from settings each time they run.
 obsidian.configure(() => settings.load().obsidian);
@@ -376,8 +377,9 @@ function buildSystemPrompt(s, enabled) {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const who = PERSONAS[s.character] || PERSONAS.cat;
   let text = `${s.systemPrompt}\n\nRight now you appear as ${who.name}, ${who.persona}`;
-  text += `\n\nRight now it is ${now.toLocaleString()} (${zone}). ` +
-    `Today's date is ${now.toLocaleDateString('en-CA')}.`;
+  // Only the DATE here (the exact time is added to the newest message instead). Keeping this text
+  // the same message after message lets Ollama reuse its work on it, which makes answers start faster.
+  text += `\n\nToday's date is ${now.toLocaleDateString('en-CA')} (time zone ${zone}).`;
   if (enabled.google) {
     text += '\n\nYou can use tools to reach the user\'s Gmail, Google Calendar, Google Tasks and Google Drive. ' +
       'Use them whenever the question is about their email, schedule, to-dos or files. ' +
@@ -411,6 +413,7 @@ function buildSystemPrompt(s, enabled) {
     text += '\n\nYou can open and read web pages with the web_fetch tool. Use it when the user shares a link ' +
       'or asks about a specific website. Mention which page your answer came from.';
   }
+  if (enabled.memory) text += memory.stablePrompt(who.name, who.persona);
   return text;
 }
 
@@ -431,14 +434,24 @@ ipcMain.handle('chat:send', async (event, history) => {
     pc: s.services.pc && s.pcFolders.length > 0,
     code: s.services.code && s.pcFolders.length > 0,
     music: s.services.music,
-    images: s.services.images
+    images: s.services.images,
+    memory: s.memory.enabled
   };
   // The code tools use pc_allowed_folders / pc_read_file too, so turn PC on with them.
   if (enabled.code) enabled.pc = true;
   const anyTools = Object.values(enabled).some(Boolean);
   currentChat = new AbortController();
   const sender = event.sender;
-  const messages = [{ role: 'system', content: buildSystemPrompt(s, enabled) }, ...history];
+  // ⚡ Only the newest messages of a long chat (old ones slow every answer down).
+  const recent = history.slice(-(s.speed.historyLimit || 30));
+  // 🧠 Add the time and any matching memories/notes to the NEWEST message only.
+  const last = recent[recent.length - 1];
+  if (last?.role === 'user') {
+    const extra = `\n\n[Time now: ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}]` +
+      (await memory.recall(last.content).catch(() => ''));
+    recent[recent.length - 1] = { ...last, content: last.content + extra };
+  }
+  const messages = [{ role: 'system', content: buildSystemPrompt(s, enabled) }, ...recent];
   setBuddyState('thinking', 'Thinking…');
   busy = true;
   stopRoaming();
@@ -453,6 +466,8 @@ ipcMain.handle('chat:send', async (event, history) => {
         messages,
         tools: anyTools && round < MAX_TOOL_ROUNDS ? tools.definitions(enabled) : undefined,
         signal: currentChat.signal,
+        keepAlive: s.speed.keepAlive,
+        think: s.speed.thinking,
         onToken: (piece) => {
           if (!talking) { talking = true; setBuddyState('talking', 'Answering…'); }
           sender.send('chat:token', piece);
@@ -556,6 +571,11 @@ ipcMain.handle('cache:put', (_event, url, data) => {
 ipcMain.handle('stt:ortWasm', () =>
   fs.readFileSync(path.join(__dirname, '..', 'node_modules', 'onnxruntime-web', 'dist', 'ort-wasm-simd-threaded.asyncify.wasm'))
 );
+
+// ---------- 🧠 Memory (Settings -> Memory) ----------
+ipcMain.handle('memory:status', () => memory.getStatus());
+ipcMain.handle('memory:reindex', async () => { await memory.buildIndex(); return memory.getStatus(); });
+ipcMain.handle('memory:openFolder', () => shell.openPath(memory.memoryDir()));
 
 // ---------- YouTube Music ----------
 // 🎤 with "Windows dictation": focus the window that asked, then press Win+H.
@@ -717,6 +737,15 @@ ipcMain.handle('chat:stop', () => {
 
 // ---------- Start-up and shut-down ----------
 app.whenReady().then(() => {
+  // 🧠 Memory: where to keep files, then build the meaning-search index in the
+  // background (20 s after start, then every 15 minutes, only changed notes).
+  memory.configure({ settings, userData: app.getPath('userData') });
+  memory.scheduleIndex(20000);
+  setInterval(() => memory.scheduleIndex(0), 15 * 60 * 1000);
+
+  // ⚡ Load the chat model now, so the first question doesn't wait for it.
+  { const s = settings.load(); if (s.speed.warmUp) ollama.warmUp(s.ollamaUrl, s.model, s.speed.keepAlive); }
+
   // Allow the microphone (for voice input) and nothing else.
   const { session } = require('electron');
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'media'));

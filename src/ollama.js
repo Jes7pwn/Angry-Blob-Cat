@@ -24,8 +24,12 @@ async function listModels(baseUrl) {
 //   onToken:  called with each new piece of text as it arrives
 //   signal:   lets us cancel the request (the Stop button)
 // Returns { content, thinking, toolCalls }.
-async function chat({ baseUrl, model, messages, tools, onToken, signal }) {
+// keepAlive: how long Ollama keeps the model loaded after answering ('30m' = no reload wait).
+// think: gpt-oss "reasoning effort": 'low' answers fastest, 'high' thinks longest.
+async function chat({ baseUrl, model, messages, tools, onToken, signal, keepAlive, think }) {
   const body = { model, messages, stream: true };
+  if (keepAlive) body.keep_alive = keepAlive;
+  if (think && think !== 'default' && /gpt-oss/i.test(model || '')) body.think = think;
   if (tools && tools.length) body.tools = tools;
 
   const res = await fetch(`${baseUrl}/api/chat`, {
@@ -79,4 +83,15 @@ async function chat({ baseUrl, model, messages, tools, onToken, signal }) {
   return { content, thinking, toolCalls };
 }
 
-module.exports = { listModels, chat };
+// Load the model ahead of time (an empty request), so your first question doesn't wait for it.
+async function warmUp(baseUrl, model, keepAlive = '30m') {
+  if (!model) return;
+  await fetch(`${baseUrl}/api/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model, keep_alive: keepAlive }),
+    signal: AbortSignal.timeout(120000)
+  }).catch(() => {});
+}
+
+module.exports = { listModels, chat, warmUp };

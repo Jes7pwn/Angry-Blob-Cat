@@ -63,6 +63,11 @@ contextBridge.exposeInMainWorld('assistant', {
   onPlaySound: (callback) => ipcRenderer.on('sound:play', (_event, name) => callback(name)),
   onSpeak: (callback) => ipcRenderer.on('voice:speak', (_event, text) => callback(text)),
 
+  // Memory
+  memoryStatus: () => ipcRenderer.invoke('memory:status'),
+  memoryReindex: () => ipcRenderer.invoke('memory:reindex'),
+  memoryOpenFolder: () => ipcRenderer.invoke('memory:openFolder'),
+
   // YouTube Music player
   musicShow: () => ipcRenderer.invoke('music:show'),
   musicState: () => ipcRenderer.invoke('music:state'),

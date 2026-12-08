@@ -340,6 +340,7 @@ async function openSettings() {
   };
 
   await fillSoundTab(s);
+  fillMemoryTab(s);
 
   showTab('general');
   $('settings').showModal();
@@ -475,7 +476,8 @@ async function saveSettings(event) {
     theme: editedTheme,
     themePreset: editedPreset,
     character: editedCharacter,
-    ...readSoundTab()
+    ...readSoundTab(),
+    ...readMemoryTab()
   });
   window.voice.refresh(); // use the new sound/voice settings right away
   applyVoiceButtons();
@@ -789,3 +791,53 @@ $('testVoice').addEventListener('click', () => {
 window.createPlayer($('player'));
 $('musicOpen').addEventListener('click', () => window.assistant.musicShow());
 $('musicSignIn').addEventListener('click', () => window.assistant.musicShow());
+
+
+// ---------- Settings → Memory & Speed ----------
+function describeMemory(st) {
+  const parts = [];
+  if (st.state === 'ready') parts.push(`✅ Index ready: ${st.chunks} pieces from ${st.notes} notes.`);
+  if (st.state === 'indexing') parts.push(`⏳ ${st.detail || 'Reading notes…'}`);
+  if (st.state === 'missing' || st.state === 'error') parts.push(`⚠️ ${st.detail} (Until then, memory uses plain word search.)`);
+  if (st.state === 'idle') parts.push('The index builds in the background shortly after the app starts.');
+  parts.push(`${st.memories} memories saved.`);
+  return parts.join(' ');
+}
+async function showMemoryStatus() { $('memStatus').textContent = describeMemory(await window.assistant.memoryStatus()); }
+
+function fillMemoryTab(s) {
+  $('memOn').checked = s.memory.enabled;
+  $('memRecall').checked = s.memory.autoRecall;
+  $('memVault').checked = s.memory.indexVault;
+  $('memModel').value = s.memory.embedModel;
+  $('keepAlive').value = String(s.speed.keepAlive);
+  $('thinking').value = s.speed.thinking;
+  $('historyLimit').value = s.speed.historyLimit;
+  $('warmUp').checked = s.speed.warmUp;
+  showMemoryStatus();
+}
+
+function readMemoryTab() {
+  return {
+    memory: {
+      enabled: $('memOn').checked,
+      autoRecall: $('memRecall').checked,
+      indexVault: $('memVault').checked,
+      embedModel: $('memModel').value.trim() || 'embeddinggemma',
+      folder: 'Angry Blob Cat',
+      minScore: 0.4
+    },
+    speed: {
+      keepAlive: $('keepAlive').value === '-1' ? -1 : $('keepAlive').value,
+      thinking: $('thinking').value,
+      historyLimit: Math.max(6, Number($('historyLimit').value) || 30),
+      warmUp: $('warmUp').checked
+    }
+  };
+}
+
+$('memReindex').addEventListener('click', async () => {
+  $('memStatus').textContent = '⏳ Reading your notes…';
+  $('memStatus').textContent = describeMemory(await window.assistant.memoryReindex());
+});
+$('memOpen').addEventListener('click', () => window.assistant.memoryOpenFolder());

@@ -187,6 +187,29 @@ something fails ─► ⚠️ "error" sound
 
 The floating cat's mini chat has a 🎤 too, and both cats move their mouths while talking.
 
+## Memory & speed
+
+**Quick tip:** run `ollama pull embeddinggemma` once. Then just talk: "remember that my dog is Biscuit".
+
+```
+every message the model gets ONE text:
+  personality file + newest 40 memories     (same each time → Ollama reuses it → faster)
+  the chat so far (newest 30 messages)
+  your message + time + matching notes      (RAG: found by meaning)
+```
+
+1. **Where memory lives:** `<your vault>/Angry Blob Cat/`
+   - `Memories.md`: one fact per line. Edit or delete lines in Obsidian.
+   - `Personality - Angry Blob Cat.md` (one per character): traits and running jokes. It's added to every prompt, and the cat adds lines under "Learned".
+2. **Tools the cat uses:** `memory_save`, `memory_search`, `memory_forget`, `personality_learn`.
+3. **RAG (search by meaning):** every note is cut into chunks and turned into an "embedding" (numbers for its meaning) by `embeddinggemma` in Ollama. These are saved in `%APPDATA%\desktop-assistant\memory-index.json` and updated every 15 minutes (changed notes only). Before each answer, the closest chunks are added to your message. If the model isn't installed, it falls back to word search.
+4. **Speed (Settings → Memory & Speed):**
+   - Keep the model loaded (30 min) so there's no reload wait.
+   - gpt-oss thinking set to **Low**.
+   - Send only the newest 30 messages.
+   - Warm the model up when the app starts.
+   - The exact time and the notes go at the END of the prompt, so the start stays the same and Ollama can reuse its work.
+
 ## YouTube Music
 
 **Quick tip:** click 🎵 in the top bar and sign in to YouTube Music once. Then just ask: "play some lofi", "pause", "next song", "play my liked songs".
