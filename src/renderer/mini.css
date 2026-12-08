@@ -128,3 +128,9 @@ body { display: flex; flex-direction: column; justify-content: flex-end; }
 
 /* 🎨 A finished picture, under the reply */
 #miniPic { max-width: 100%; max-height: 140px; object-fit: contain; border-radius: 8px; cursor: pointer; align-self: center; }
+
+/* ✨ Look: use the font, size and roundness picked in Settings → Theme */
+html, body { font-family: var(--font, "Segoe UI", system-ui, sans-serif); font-size: calc(var(--font-size, 14px) - 1px); }
+#chat { border-radius: var(--radius, 14px); box-shadow: 0 8px 28px rgb(0 0 0 / 0.35); }
+#ask { border-radius: calc(var(--radius, 14px) * 0.7); }
+body.no-anim *, body.no-anim *::before, body.no-anim *::after { animation: none !important; transition: none !important; }

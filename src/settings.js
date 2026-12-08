@@ -54,6 +54,8 @@ const DEFAULTS = {
   // Voice input (speech-to-text, runs on your PC)
   // engine 'windows' = Windows dictation (Win+H), 'whisper' = Whisper model on this PC
   voiceInput: { enabled: true, autoSend: true, engine: 'windows', model: 'onnx-community/whisper-base' },
+  // 🎨 Look (Theme tab): fonts, bubbles, spacing, glass, background picture. See src/renderer/look.js.
+  look: {},
   theme: null,                          // colors from the theme editor (null = default preset)
   themePreset: 'Midnight Blob',
   character: 'cat',                     // which animal: 'cat' or 'skunk'

@@ -51,6 +51,22 @@ const THEME_PRESETS = {
     bg: '#f6f3ff', panel: '#ebe5ff', text: '#2e2a3d', muted: '#7a7393', accent: '#8b6cf0', you: '#ddd3ff',
     buddyBody: '#6b5a8e', buddyInner: '#fff8e7', buddyCheek: '#ffadc6', buddyEye: '#1e1a2a'
   },
+  'Ocean Glass': {
+    bg: '#0e1a24', panel: '#13263a', text: '#e7f3ff', muted: '#8fb0c9', accent: '#4cc3ff', you: '#1b3b58',
+    buddyBody: '#57c7ff', buddyInner: '#ffe08a', buddyCheek: '#ff9fb8', buddyEye: '#0e1a24'
+  },
+  'Sunset Peach': {
+    bg: '#fff6ef', panel: '#ffe9da', text: '#3d2a22', muted: '#93705f', accent: '#ff8a5b', you: '#ffd7c2',
+    buddyBody: '#ffb38a', buddyInner: '#ff7a9a', buddyCheek: '#ff7a9a', buddyEye: '#3d2a22'
+  },
+  'Cyber Neon': {
+    bg: '#0b0a14', panel: '#151327', text: '#f1edff', muted: '#9b93c9', accent: '#ff3df2', you: '#2a1f4d',
+    buddyBody: '#20e3ff', buddyInner: '#ff3df2', buddyCheek: '#ff3df2', buddyEye: '#0b0a14'
+  },
+  'Coffee Cat': {
+    bg: '#1c1612', panel: '#2a211b', text: '#f5ebe0', muted: '#b39d88', accent: '#d9a066', you: '#3d2f25',
+    buddyBody: '#c08a5b', buddyInner: '#f5d0a9', buddyCheek: '#f0a28a', buddyEye: '#1c1612'
+  },
   'Shadow Cat': {
     bg: '#0d0d10', panel: '#18181d', text: '#e8e8ee', muted: '#8a8a99', accent: '#f5c542', you: '#2a2a33',
     buddyBody: '#2b2b33', buddyInner: '#f5c542', buddyCheek: '#ff7a90', buddyEye: '#f5c542'

@@ -1,11 +1,11 @@
 {
   "name": "angry-blob-cat",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "Angry Blob Cat: a grumpy-but-helpful chibi desktop assistant that runs on a local Ollama model.",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "check": "node --check src/main.js && node --check src/preload.js && node --check src/ollama.js && node --check src/settings.js && node --check src/tools.js && node --check src/google/auth.js && node --check src/google/gmail.js && node --check src/google/calendar.js && node --check src/google/drive.js && node --check src/google/tasks.js && node --check src/renderer/renderer.js && node --check src/renderer/buddy.js && node --check src/renderer/mini.js && node --check src/updater.js && node --check src/web.js && node --check src/renderer/theme.js && node --check src/local/safepath.js && node --check src/local/obsidian.js && node --check src/local/pc.js && node --check src/renderer/markdown.js && node --check src/local/code.js && node --check src/alerts.js && node --check src/renderer/voice.js && node --check src/renderer/babble.js && node --check src/music.js && node --check src/dictation.js && node --check src/renderer/player.js && node --check src/images.js && node --check src/memory.js",
+    "check": "node --check src/main.js && node --check src/preload.js && node --check src/ollama.js && node --check src/settings.js && node --check src/tools.js && node --check src/google/auth.js && node --check src/google/gmail.js && node --check src/google/calendar.js && node --check src/google/drive.js && node --check src/google/tasks.js && node --check src/renderer/renderer.js && node --check src/renderer/buddy.js && node --check src/renderer/mini.js && node --check src/updater.js && node --check src/web.js && node --check src/renderer/theme.js && node --check src/local/safepath.js && node --check src/local/obsidian.js && node --check src/local/pc.js && node --check src/renderer/markdown.js && node --check src/local/code.js && node --check src/alerts.js && node --check src/renderer/voice.js && node --check src/renderer/babble.js && node --check src/music.js && node --check src/dictation.js && node --check src/renderer/player.js && node --check src/images.js && node --check src/memory.js && node --check src/renderer/look.js",
     "dist": "electron-builder --win --x64",
     "dist:dir": "electron-builder --win --x64 --dir"
   },
@@ -15,6 +15,8 @@
     "electron-builder": "^26.18.0"
   },
   "dependencies": {
+    "@fontsource-variable/nunito": "^5.3.1",
+    "@fontsource-variable/quicksand": "^5.3.1",
     "@highlightjs/cdn-assets": "^11.12.0",
     "@huggingface/transformers": "^4.3.2",
     "dompurify": "^3.5.1",

@@ -272,3 +272,135 @@ input[type="range"] { width: 100%; accent-color: var(--accent); padding: 0; }
 .pic .pic-buttons { display: flex; gap: 6px; }
 .pic .pic-buttons button { font-size: 11px; padding: 1px 8px; border-radius: 6px; }
 #imagesStatus { white-space: pre-wrap; margin: 4px 0; font-family: inherit; }
+
+/* =====================================================================
+   ✨ LOOK LAYER (v0.17)
+   Everything below reads the "look" variables set by look.js:
+     --font  --font-size  --radius  --buddy-size  --bg-image  --bg-dim
+   and the classes on <body>: density-*, bubble-*, glass, has-bg, no-anim...
+   It comes last in the file, so it wins over the older rules above.
+   ===================================================================== */
+
+:root {
+  --font: "Nunito Variable", "Segoe UI", system-ui, sans-serif;
+  --font-size: 14px;
+  --radius: 16px;
+  --buddy-size: 64px;
+  --gap: 14px;          /* space between messages (density changes it) */
+  --pad-y: 9px;         /* inside a bubble */
+  --pad-x: 14px;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.18), 0 4px 14px rgb(0 0 0 / 0.12);
+  --glow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+body { font-family: var(--font); font-size: var(--font-size); }
+
+/* ----- spacing (density) ----- */
+body.density-compact { --gap: 8px;  --pad-y: 6px;  --pad-x: 10px; }
+body.density-cozy    { --gap: 14px; --pad-y: 9px;  --pad-x: 14px; }
+body.density-roomy   { --gap: 22px; --pad-y: 12px; --pad-x: 18px; }
+main { gap: var(--gap); }
+
+/* ----- top bar and footer: soft panels with a hairline edge ----- */
+header { border-bottom: 1px solid var(--line); box-shadow: 0 2px 10px rgb(0 0 0 / 0.08); position: relative; z-index: 2; }
+footer { border-top: 1px solid var(--line); align-items: flex-end; }
+header button, footer button { border-radius: 12px; }
+
+/* ----- every control ----- */
+textarea, input, select, button {
+  border-radius: 10px;
+  transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease), transform 0.12s var(--ease), background 0.15s;
+}
+textarea:focus, input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: var(--glow); }
+button:hover { transform: translateY(-1px); }
+button:active { transform: translateY(0) scale(0.97); }
+footer textarea { border-radius: 16px; padding: 9px 14px; min-height: 42px; }
+
+/* main buttons: a little gradient + glow */
+#send, #saveSettings {
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 70%, #ff8fb8));
+  border: none;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 35%, transparent);
+  padding-inline: 16px;
+}
+#send:hover, #saveSettings:hover { box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 50%, transparent); }
+
+/* ----- bubbles ----- */
+.msg { padding: var(--pad-y) var(--pad-x); border-radius: var(--radius); box-shadow: var(--shadow); line-height: 1.55; }
+.msg.user {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--you) 88%, var(--accent)), var(--you));
+  border-bottom-right-radius: calc(var(--radius) / 4);
+}
+.msg.assistant { border-top-left-radius: calc(var(--radius) / 4); }
+
+/* speech bubbles: little tails */
+body.bubble-speech .msg { position: relative; border-radius: var(--radius); }
+body.bubble-speech .msg.user::after,
+body.bubble-speech .msg.assistant::before {
+  content: '';
+  position: absolute;
+  width: 12px; height: 12px;
+  background: inherit;
+}
+body.bubble-speech .msg.user::after {
+  right: -5px; bottom: 6px;
+  clip-path: polygon(0 0, 100% 100%, 0 100%);
+  background: var(--you);
+}
+body.bubble-speech .msg.assistant::before {
+  left: -6px; top: 9px;
+  clip-path: polygon(100% 0, 100% 100%, 0 0);
+  background: var(--panel);
+}
+
+/* square: sharp corners */
+body.bubble-square .msg { border-radius: min(var(--radius), 4px); }
+
+/* minimal: answers are plain text, your messages a soft pill */
+body.bubble-minimal .msg.assistant { background: transparent; border: none; box-shadow: none; padding-left: 2px; }
+body.bubble-minimal .msg.user { box-shadow: none; }
+
+/* tool chips and avatars */
+.chip { border-radius: 999px; }
+.avatar { box-shadow: var(--shadow); }
+body.no-avatars .avatar { display: none; }
+
+/* ----- buddy bar ----- */
+#buddyBar #buddy { width: var(--buddy-size); height: var(--buddy-size); transition: width 0.2s var(--ease), height 0.2s var(--ease); }
+#buddyBar { background: linear-gradient(180deg, color-mix(in srgb, var(--buddy-body) 10%, transparent), transparent); }
+#buddyStatus { font-style: italic; }
+body.no-buddy-bar #buddyBar { display: none; }
+
+/* ----- background picture behind the chat ----- */
+body.has-bg main {
+  background:
+    linear-gradient(color-mix(in srgb, var(--bg) var(--bg-dim), transparent), color-mix(in srgb, var(--bg) var(--bg-dim), transparent)),
+    var(--bg-image) center / cover no-repeat fixed;
+}
+
+/* ----- Windows 11 glass: let the blurred desktop show through ----- */
+body.glass { background: color-mix(in srgb, var(--bg) 45%, transparent); }
+body.glass header, body.glass footer, body.glass #player { background: color-mix(in srgb, var(--panel) 55%, transparent); }
+body.glass .msg.assistant { background: color-mix(in srgb, var(--panel) 75%, transparent); backdrop-filter: blur(6px); }
+
+/* ----- settings window ----- */
+dialog {
+  border-radius: 18px;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.45);
+  animation: pop-in 0.18s var(--ease);
+}
+dialog::backdrop { background: rgb(0 0 0 / 0.45); backdrop-filter: blur(3px); }
+fieldset { border-radius: 14px; padding: 10px 14px 12px; background: color-mix(in srgb, var(--bg) 35%, transparent); }
+legend { font-weight: 700; padding: 0 6px; }
+.look-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; }
+.look-grid label { margin-bottom: 6px; }
+.look-grid .val { float: right; color: var(--muted); font-size: 12px; }
+
+/* ----- animations off ----- */
+body.no-anim *, body.no-anim *::before, body.no-anim *::after {
+  animation: none !important;
+  transition: none !important;
+}
+.look-grid > label { min-width: 0; }
+.look-grid select, .look-grid input[type="range"] { display: block; width: 100%; margin-top: 4px; }

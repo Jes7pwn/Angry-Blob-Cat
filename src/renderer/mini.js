@@ -215,3 +215,12 @@ micEl.addEventListener('click', async () => {
 
 // ---------- YouTube Music mini player ----------
 window.createPlayer($('player'));
+
+
+// ---------- ✨ Look: same font and roundness as the main window ----------
+async function loadLook() {
+  const s = await window.assistant.getSettings();
+  window.applyLook(s.look);
+}
+loadLook();
+window.assistant.onLookChanged(loadLook);

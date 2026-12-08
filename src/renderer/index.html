@@ -7,6 +7,8 @@
   <!-- wasm-unsafe-eval: lets the voice-input model run (WebAssembly).
        connect-src https: lets it download the model once from Hugging Face. -->
   <title>Angry Blob Cat</title>
+  <link rel="stylesheet" href="../../node_modules/@fontsource-variable/nunito/index.css" />
+  <link rel="stylesheet" href="../../node_modules/@fontsource-variable/quicksand/index.css" />
   <link rel="stylesheet" href="buddy.css" />
   <link rel="stylesheet" href="markdown.css" />
   <link rel="stylesheet" href="style.css" />
@@ -201,6 +203,49 @@
           <button type="button" id="themeReset">Reset to preset</button>
         </div>
         <fieldset>
+          <legend>✨ Look</legend>
+          <div class="look-grid">
+            <label>Font <select id="lookFont"></select></label>
+            <label>Text size <span class="val" id="lookFontSizeVal"></span>
+              <input type="range" id="lookFontSize" min="12" max="20" step="1" /></label>
+            <label>Bubble style
+              <select id="lookBubble">
+                <option value="rounded">Rounded (soft)</option>
+                <option value="speech">Speech bubble (with tail)</option>
+                <option value="square">Square (sharp)</option>
+                <option value="minimal">Minimal (no bubbles)</option>
+              </select></label>
+            <label>Corner roundness <span class="val" id="lookRadiusVal"></span>
+              <input type="range" id="lookRadius" min="0" max="26" step="1" /></label>
+            <label>Spacing
+              <select id="lookDensity">
+                <option value="compact">Compact</option>
+                <option value="cozy">Cozy</option>
+                <option value="roomy">Roomy</option>
+              </select></label>
+            <label>Window glass (Windows 11)
+              <select id="lookGlass">
+                <option value="none">Solid</option>
+                <option value="mica">Mica (soft see-through)</option>
+                <option value="acrylic">Acrylic (frosted glass)</option>
+              </select></label>
+            <label>Buddy size <span class="val" id="lookBuddySizeVal"></span>
+              <input type="range" id="lookBuddySize" min="40" max="120" step="4" /></label>
+            <label>Picture fade <span class="val" id="lookDimVal"></span>
+              <input type="range" id="lookDim" min="0" max="0.95" step="0.05" /></label>
+          </div>
+          <label class="check"><input type="checkbox" id="lookBuddyBar" /> Show the buddy bar at the top</label>
+          <label class="check"><input type="checkbox" id="lookAvatars" /> Little face next to each answer</label>
+          <label class="check"><input type="checkbox" id="lookAnim" /> Animations</label>
+          <label class="check"><input type="checkbox" id="lookBg" /> Background picture behind the chat</label>
+          <div class="row left">
+            <button type="button" id="lookChooseBg">Choose picture…</button>
+            <button type="button" id="lookClearBg">Remove picture</button>
+            <button type="button" id="lookReset">Reset look</button>
+          </div>
+        </fieldset>
+
+        <fieldset>
           <legend>Avatar picture</legend>
           <div class="row left">
             <button type="button" id="chooseAvatar">Choose avatar image</button>
@@ -328,6 +373,7 @@
   <script src="markdown.js"></script>
   <script src="buddy.js"></script>
   <script src="theme.js"></script>
+  <script src="look.js"></script>
   <script src="player.js"></script>
   <script src="babble.js"></script>
   <script src="voice.js"></script>

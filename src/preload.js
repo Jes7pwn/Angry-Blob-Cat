@@ -63,6 +63,12 @@ contextBridge.exposeInMainWorld('assistant', {
   onPlaySound: (callback) => ipcRenderer.on('sound:play', (_event, name) => callback(name)),
   onSpeak: (callback) => ipcRenderer.on('voice:speak', (_event, text) => callback(text)),
 
+  // Look (fonts, bubbles, glass, background picture)
+  getBackground: () => ipcRenderer.invoke('look:background'),
+  chooseBackground: () => ipcRenderer.invoke('look:chooseBackground'),
+  clearBackground: () => ipcRenderer.invoke('look:clearBackground'),
+  onLookChanged: (callback) => ipcRenderer.on('look:changed', (_event, look) => callback(look)),
+
   // Memory
   memoryStatus: () => ipcRenderer.invoke('memory:status'),
   memoryReindex: () => ipcRenderer.invoke('memory:reindex'),

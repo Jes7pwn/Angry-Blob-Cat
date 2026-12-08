@@ -118,6 +118,7 @@ function createWindow() {
   });
 
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  applyGlass(settings.load().look);
   openLinksOutside(win);
   win.once('ready-to-show', () => {
     if (startHidden) buddyWin.showInactive(); // started with Windows: just the buddy
@@ -335,6 +336,10 @@ ipcMain.handle('settings:save', (_event, changes) => {
   if ('startWithWindows' in changes) applyStartWithWindows(next.startWithWindows);
   if ('character' in changes) {
     for (const w of [win, buddyWin]) w?.webContents.send('character:changed');
+  }
+  if ('look' in changes) {
+    applyGlass(next.look);
+    for (const w of [win, buddyWin]) w?.webContents.send('look:changed', next.look);
   }
   if ('theme' in changes) {
     for (const w of [win, buddyWin]) w?.webContents.send('theme:changed', next.theme);
@@ -571,6 +576,43 @@ ipcMain.handle('cache:put', (_event, url, data) => {
 ipcMain.handle('stt:ortWasm', () =>
   fs.readFileSync(path.join(__dirname, '..', 'node_modules', 'onnxruntime-web', 'dist', 'ort-wasm-simd-threaded.asyncify.wasm'))
 );
+
+// ---------- 🎨 Look: see-through glass and a background picture ----------
+//
+// Windows 11 can blur the desktop behind a window ("Mica" or "Acrylic").
+// For that the window itself must be transparent, and the page lets it show through.
+function applyGlass(look = {}) {
+  if (!win || process.platform !== 'win32' || typeof win.setBackgroundMaterial !== 'function') return;
+  const mat = ['mica', 'acrylic'].includes(look.glass) ? look.glass : 'none';
+  win.setBackgroundColor(mat === 'none' ? '#15151c' : '#00000000');
+  win.setBackgroundMaterial(mat);
+}
+
+const backgroundFile = () => {
+  const dir = app.getPath('userData');
+  const f = fs.readdirSync(dir).find((n) => /^background\.(png|jpe?g|webp|gif)$/i.test(n));
+  return f ? path.join(dir, f) : null;
+};
+ipcMain.handle('look:background', () => {
+  const f = backgroundFile();
+  if (!f) return '';
+  const ext = path.extname(f).slice(1).toLowerCase().replace('jpg', 'jpeg');
+  return `data:image/${ext};base64,${fs.readFileSync(f).toString('base64')}`;
+});
+ipcMain.handle('look:chooseBackground', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: 'Choose a background picture',
+    filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }],
+    properties: ['openFile']
+  });
+  if (canceled || !filePaths[0]) return false;
+  if (fs.statSync(filePaths[0]).size > 15 * 1024 * 1024) return false; // keep it under 15 MB
+  const old = backgroundFile();
+  if (old) fs.unlinkSync(old);
+  fs.copyFileSync(filePaths[0], path.join(app.getPath('userData'), `background${path.extname(filePaths[0]).toLowerCase()}`));
+  return true;
+});
+ipcMain.handle('look:clearBackground', () => { const f = backgroundFile(); if (f) fs.unlinkSync(f); return true; });
 
 // ---------- 🧠 Memory (Settings -> Memory) ----------
 ipcMain.handle('memory:status', () => memory.getStatus());

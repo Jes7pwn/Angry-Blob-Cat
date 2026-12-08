@@ -341,14 +341,16 @@ async function openSettings() {
 
   await fillSoundTab(s);
   fillMemoryTab(s);
+  fillLookEditor(s);
 
   showTab('general');
+  $('settings').returnValue = ''; // so closing with Cancel/Esc puts the saved look back
   $('settings').showModal();
 }
 
 // Cancel (or Esc): put the saved colors back.
 $('settings').addEventListener('close', () => {
-  if ($('settings').returnValue !== 'save') window.applyTheme(savedTheme);
+  if ($('settings').returnValue !== 'save') { window.applyTheme(savedTheme); window.applyLook(savedLook, bgUrl); }
 });
 
 // ---------- Obsidian vault and PC folders ----------
@@ -474,6 +476,7 @@ async function saveSettings(event) {
     roam: $('roam').checked,
     obsidian: { ...(await window.assistant.getSettings()).obsidian, tasksNote: $('tasksNote').value.trim() || 'Tasks.md' },
     theme: editedTheme,
+    look: editedLook,
     themePreset: editedPreset,
     character: editedCharacter,
     ...readSoundTab(),
@@ -841,3 +844,82 @@ $('memReindex').addEventListener('click', async () => {
   $('memStatus').textContent = describeMemory(await window.assistant.memoryReindex());
 });
 $('memOpen').addEventListener('click', () => window.assistant.memoryOpenFolder());
+
+
+// ---------- ✨ Look (Theme tab): fonts, bubbles, spacing, glass, picture ----------
+//   every change is shown right away (live preview); Cancel puts the saved look back.
+let savedLook = {};
+let editedLook = {};
+let bgUrl = '';
+
+async function loadLook() {
+  const s = await window.assistant.getSettings();
+  savedLook = window.completeLook(s.look);
+  bgUrl = await window.assistant.getBackground();
+  window.applyLook(savedLook, bgUrl);
+}
+loadLook();
+window.assistant.onLookChanged(loadLook);
+
+// Which control sets which look value, and how to show its number.
+const LOOK_CONTROLS = [
+  ['lookFont', 'font', 'value'],
+  ['lookFontSize', 'fontSize', 'number', (v) => `${v}px`],
+  ['lookBubble', 'bubble', 'value'],
+  ['lookRadius', 'radius', 'number', (v) => `${v}px`],
+  ['lookDensity', 'density', 'value'],
+  ['lookGlass', 'glass', 'value'],
+  ['lookBuddySize', 'buddySize', 'number', (v) => `${v}px`],
+  ['lookDim', 'backgroundDim', 'number', (v) => `${Math.round(v * 100)}%`],
+  ['lookBuddyBar', 'buddyBar', 'checked'],
+  ['lookAvatars', 'avatars', 'checked'],
+  ['lookAnim', 'animations', 'checked'],
+  ['lookBg', 'background', 'checked']
+];
+
+function showLookValues() {
+  for (const [id, key, kind, fmt] of LOOK_CONTROLS) {
+    const el = $(id);
+    if (kind === 'checked') el.checked = !!editedLook[key];
+    else el.value = editedLook[key];
+    if (fmt) $(`${id}Val`).textContent = fmt(editedLook[key]);
+  }
+}
+
+function fillLookEditor(s) {
+  if (!$('lookFont').options.length) {
+    $('lookFont').replaceChildren(...window.LOOK_FONTS.map(([v, label]) => new Option(label, v)));
+  }
+  savedLook = window.completeLook(s.look);
+  editedLook = { ...savedLook };
+  showLookValues();
+}
+
+for (const [id, key, kind, fmt] of LOOK_CONTROLS) {
+  $(id).addEventListener('input', () => {
+    const el = $(id);
+    editedLook[key] = kind === 'checked' ? el.checked : kind === 'number' ? Number(el.value) : el.value;
+    if (fmt) $(`${id}Val`).textContent = fmt(editedLook[key]);
+    window.applyLook(editedLook, bgUrl);
+  });
+}
+
+$('lookChooseBg').addEventListener('click', async () => {
+  if (!(await window.assistant.chooseBackground())) return;
+  bgUrl = await window.assistant.getBackground();
+  editedLook.background = true;
+  showLookValues();
+  window.applyLook(editedLook, bgUrl);
+});
+$('lookClearBg').addEventListener('click', async () => {
+  await window.assistant.clearBackground();
+  bgUrl = '';
+  editedLook.background = false;
+  showLookValues();
+  window.applyLook(editedLook, bgUrl);
+});
+$('lookReset').addEventListener('click', () => {
+  editedLook = { ...window.LOOK_DEFAULTS };
+  showLookValues();
+  window.applyLook(editedLook, bgUrl);
+});

@@ -187,6 +187,20 @@ something fails ─► ⚠️ "error" sound
 
 The floating cat's mini chat has a 🎤 too, and both cats move their mouths while talking.
 
+## Look (Theme tab)
+
+**Quick tip:** Settings → Theme → ✨ Look. Every change shows right away. Cancel undoes it, Save keeps it.
+
+- **Font:** Nunito or Quicksand (both come with the app), or a Windows font.
+- **Text size**, **corner roundness** and **spacing** (compact, cozy, roomy).
+- **Bubble style:** rounded, speech bubble (with tail), square or minimal.
+- **Window glass (Windows 11):** Mica or Acrylic lets your blurred desktop show through.
+- **Background picture** behind the chat, with a "picture fade" slider so text stays readable.
+- **Buddy size**, hide the buddy bar, hide the little faces, and turn animations off.
+- More color presets: Ocean Glass, Sunset Peach, Cyber Neon and Coffee Cat.
+
+How it works: `src/renderer/look.js` turns your choices into CSS variables and classes on the page, and the "LOOK LAYER" at the end of `style.css` uses them.
+
 ## Memory & speed
 
 **Quick tip:** run `ollama pull embeddinggemma` once. Then just talk: "remember that my dog is Biscuit".
