@@ -829,6 +829,58 @@ ipcMain.handle('avatar:reset', () => {
   avatarChanged();
 });
 
+// ---------- Your own buddy design (an SVG drawing) ----------
+//
+//   Save template... ─► copies assets/templates/<animal>-template.svg
+//                       to where you choose (edit it in Inkscape, Figma, VS Code)
+//   Load my design.. ─► copies your SVG to the app folder as custom-buddy.svg
+//                       (both windows re-draw the buddy with it)
+//   Use built-in ... ─► deletes custom-buddy.svg
+const designFile = () => path.join(app.getPath('userData'), 'custom-buddy.svg');
+const MAX_DESIGN_BYTES = 2 * 1024 * 1024;
+
+ipcMain.handle('design:get', () => {
+  try { return fs.readFileSync(designFile(), 'utf8'); } catch { return null; }
+});
+
+ipcMain.handle('design:saveTemplate', async (_e, animal) => {
+  const name = animal === 'skunk' ? 'skunk' : 'cat';
+  const { canceled, filePath } = await dialog.showSaveDialog(win, {
+    title: 'Save the buddy design template',
+    defaultPath: path.join(app.getPath('documents'), `my-${name}-design.svg`),
+    filters: [{ name: 'SVG drawing', extensions: ['svg'] }]
+  });
+  if (canceled || !filePath) return { ok: false };
+  // read + write (not copy) so it also works from inside the packed app.asar
+  fs.writeFileSync(filePath, fs.readFileSync(path.join(__dirname, '..', 'assets', 'templates', `${name}-template.svg`)));
+  shell.showItemInFolder(filePath);
+  return { ok: true, file: filePath };
+});
+
+ipcMain.handle('design:choose', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: 'Load your buddy design (SVG)',
+    filters: [{ name: 'SVG drawing', extensions: ['svg'] }],
+    properties: ['openFile']
+  });
+  if (canceled || !filePaths[0]) return { ok: false };
+  const stat = fs.statSync(filePaths[0]);
+  if (stat.size > MAX_DESIGN_BYTES) return { ok: false, error: 'That SVG is bigger than 2 MB. Try "Save as Plain SVG" or remove embedded pictures.' };
+  const text = fs.readFileSync(filePaths[0], 'utf8');
+  if (!/<svg[\s>]/i.test(text)) return { ok: false, error: 'That file doesn\'t look like an SVG drawing.' };
+  fs.writeFileSync(designFile(), text);
+  // A picture avatar would hide the design, so take it away.
+  const old = avatarFile();
+  if (old) fs.unlinkSync(old);
+  avatarChanged();
+  return { ok: true, name: path.basename(filePaths[0]) };
+});
+
+ipcMain.handle('design:reset', () => {
+  try { fs.unlinkSync(designFile()); } catch { /* already gone */ }
+  avatarChanged();
+});
+
 // ---------- IPC: Google connection (Settings panel) ----------
 ipcMain.handle('google:status', () => google.status());
 

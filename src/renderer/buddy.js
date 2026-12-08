@@ -22,7 +22,8 @@
 //
 // Colors come from the theme (⚙ Settings -> Theme), through CSS variables
 // like --buddy-body. To use your own picture or GIF: Settings -> Theme ->
-// "Choose avatar image".
+// "Choose avatar image". To draw your OWN buddy that still animates:
+// Settings -> Theme -> "Your own design" (see docs/CUSTOM-DESIGN.md).
 // ------------------------------------------------------------
 
 
@@ -232,6 +233,116 @@ const CHARACTERS = {
   }
 };
 
+// ---------- Your own design (an SVG you drew) ----------
+//
+//   your-design.svg ──► clean it (no scripts, links or <style>)
+//                   ──► find the parts by name (class or id: blob, eyes...)
+//                   ──► add the mood faces/props at your eye & mouth spots
+//                   ──► used instead of the built-in drawing
+//
+// The template is in assets/templates/ (Settings -> Theme -> Save template).
+
+// Part names the animations and theme colors look for.
+const PART_NAMES = ['dots', 'body', 'shadow', 'ear', 'ear-left', 'ear-right', 'ear-outer', 'ear-inner',
+  'blob', 'brows', 'brow', 'eyes', 'eye', 'shine', 'cheek', 'whiskers', 'mouth-w', 'mouth-open',
+  'tail', 'tail-outer', 'tail-stripe', 'stripe', 'eye-ring', 'nose'];
+const NEEDED_PARTS = ['body', 'eyes', 'mouth-w'];
+
+let customDesign = null; // the cleaned-up SVG text, or null for the built-in drawing
+
+// Turns the SVG file text into a buddy drawing. Returns { svg, missing }
+// (missing = important part names it couldn't find) or throws an Error.
+function prepareDesign(text) {
+  // 1. Clean it: SVG shapes only. No scripts, links, web content or <style>
+  //    (a <style> inside would restyle the whole app).
+  const clean = window.DOMPurify.sanitize(text, {
+    USE_PROFILES: { svg: true, svgFilters: true },
+    FORBID_TAGS: ['style', 'foreignObject', 'a', 'script'],
+    ADD_ATTR: ['style', 'id', 'class'], // keep your own colors (style="fill:...") and part names
+    RETURN_DOM: false
+  });
+  const doc = new DOMParser().parseFromString(clean, 'image/svg+xml');
+  const svg = doc.documentElement;
+  if (!svg || svg.nodeName.toLowerCase() !== 'svg' || doc.querySelector('parsererror')) {
+    throw new Error('That file isn\'t a valid SVG drawing.');
+  }
+
+  //    Pictures inside must be embedded (data:...), never loaded from the web.
+  for (const img of svg.querySelectorAll('image')) {
+    const src = img.getAttribute('href') || img.getAttribute('xlink:href') || '';
+    if (!/^data:image\//i.test(src)) img.remove();
+  }
+
+  // 2. Find parts by id too (Figma and Inkscape name layers with ids):
+  //    id="blob", id="eye-1", id="Mouth W" all count.
+  for (const el of svg.querySelectorAll('[id]')) {
+    const name = el.id.toLowerCase().trim().replace(/[\s_]+/g, '-').replace(/-?(\d+|copy)$/, '');
+    if (PART_NAMES.includes(name)) el.classList.add(name);
+    if (name === 'ear-left' || name === 'ear-right') el.classList.add('ear');
+  }
+
+  //    The app's safety rules (CSP) ignore style="..." written in HTML, so we
+  //    park your colors in data-own-style and apply them with code later.
+  for (const el of svg.querySelectorAll('[style]')) {
+    el.setAttribute('data-own-style', el.getAttribute('style'));
+    el.removeAttribute('style');
+  }
+
+  // 3. Fit the app's box: keep the viewBox, drop fixed width/height.
+  if (!svg.getAttribute('viewBox')) {
+    const w = parseFloat(svg.getAttribute('width')) || 140;
+    const h = parseFloat(svg.getAttribute('height')) || 136;
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  }
+  svg.removeAttribute('width');
+  svg.removeAttribute('height');
+  svg.setAttribute('aria-hidden', 'true');
+
+  // 4. No "body" group? Put everything (except the thinking dots) in one,
+  //    so the whole buddy still bobs.
+  let body = svg.querySelector('.body');
+  if (!body) {
+    body = doc.createElementNS('http://www.w3.org/2000/svg', 'g');
+    body.setAttribute('class', 'body');
+    for (const child of [...svg.childNodes]) {
+      if (child.nodeType === 1 && (child.classList.contains('dots') || /^(defs|title|desc|metadata)$/i.test(child.nodeName))) continue;
+      body.appendChild(child);
+    }
+    svg.appendChild(body);
+  }
+
+  // 5. Add the mood faces and props (Zzz, >.<, laptop...) where you said
+  //    the eyes and mouth are (data-left-eye="49 76" on the <svg> line).
+  const point = (attr, fallback) => {
+    const nums = (svg.getAttribute(attr) || '').split(/[\s,]+/).map(Number);
+    return nums.length === 2 && nums.every(Number.isFinite) ? nums : fallback;
+  };
+  const [lx, ey] = point('data-left-eye', [49, 76]);
+  const [rx] = point('data-right-eye', [91, 76]);
+  const [mx, my] = point('data-mouth', [(lx + rx) / 2, ey + 19]);
+  const [cx, top] = point('data-top', [(lx + rx) / 2, ey - 48]);
+  const fx = new DOMParser().parseFromString(
+    `<svg xmlns="http://www.w3.org/2000/svg">${moodParts({ lx, rx, ey, mx, my, cx, top })}</svg>`, 'image/svg+xml');
+  body.appendChild(doc.importNode(fx.documentElement.firstElementChild, true));
+
+  const missing = NEEDED_PARTS.filter((p) => !svg.querySelector(`.${p}`));
+  return { svg: new XMLSerializer().serializeToString(svg), missing };
+}
+
+// Called by each window with the saved design text (or null to go back).
+function setCustomDesign(text) {
+  customDesign = null;
+  if (!text) return null;
+  try {
+    const result = prepareDesign(text);
+    customDesign = result.svg;
+    return result;
+  } catch (err) {
+    console.warn('Custom design not used:', err.message);
+    return { error: err.message };
+  }
+}
+
 // Put a buddy into `container`. `image` is an optional data URL of your own picture.
 // Returns an object with setState('idle' | 'thinking' | 'talking').
 function createBuddy(container, image, character = 'cat') {
@@ -245,7 +356,10 @@ function createBuddy(container, image, character = 'cat') {
     img.className = 'buddy-img';
     container.replaceChildren(img);
   } else {
-    container.innerHTML = ch.svg; // our own fixed SVG, safe to insert
+    // Your own design (already cleaned by prepareDesign), or our built-in drawing.
+    container.innerHTML = customDesign || ch.svg;
+    // Your own colors (style="fill:...") go back on, through code.
+    for (const el of container.querySelectorAll('[data-own-style]')) el.style.cssText = el.dataset.ownStyle;
   }
   return {
     setState(state) {
@@ -256,4 +370,6 @@ function createBuddy(container, image, character = 'cat') {
 }
 
 window.createBuddy = createBuddy;
+window.setCustomDesign = setCustomDesign;
+window.prepareDesign = prepareDesign;
 window.CHARACTERS = CHARACTERS;

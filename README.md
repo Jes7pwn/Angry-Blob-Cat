@@ -6,7 +6,7 @@ A grumpy-but-helpful chibi cat blob that lives on your Windows desktop. It's a p
 
 **Quick tip:** press **Ctrl + Shift + Space** anywhere in Windows to open the cat, or shrink it back to the floating buddy. Closing the window only hides it to the tray. To quit, right-click the tray icon and choose **Quit**.
 
-Current version: **0.18.1**
+Current version: **0.19.0**
 
 ---
 
@@ -144,6 +144,16 @@ Only one mood shows at a time. The strongest one wins:
 | Something fails | Startled ! |
 
 Turn idle moods, reactions, sleep time and focus mode on or off in **Settings → General → 😺 Moods**.
+
+### Draw your own buddy (v0.19)
+
+Want your own design that still blinks, talks, sleeps and makes the >.< face? Use **⚙ Settings → Theme → 🎨 Your own design**:
+
+1. **Save template…** saves an SVG of the current animal.
+2. Edit it in Inkscape, Figma or VS Code. Keep the part names (`body`, `blob`, `eyes`, `mouth-w`…).
+3. **Load my design…** puts it in both windows.
+
+Full step-by-step guide: **[docs/CUSTOM-DESIGN.md](docs/CUSTOM-DESIGN.md)**. The templates are in `assets/templates/`.
 
 ### Characters
 
@@ -561,6 +571,7 @@ npm start
 | `src/renderer/renderer.js` · `index.html` · `style.css` | The chat window and Settings |
 | `src/renderer/markdown.js` | Markdown + DOMPurify + code colors |
 | `src/renderer/buddy.js` · `buddy.css` | Characters (SVG), mood faces and props, and their animations |
+| `assets/templates/*.svg` · `docs/CUSTOM-DESIGN.md` | Templates and guide for drawing your own buddy |
 | `src/renderer/buddy-moods.js` | Picks the mood: sleep, idle moods, reactions, tool moods, focus mode |
 | `src/renderer/theme.js` · `look.js` | Colors, and fonts/bubbles/glass/background |
 | `src/renderer/voice.js` · `babble.js` · `stt.mjs` | Sounds, talking, babble voice, Whisper |

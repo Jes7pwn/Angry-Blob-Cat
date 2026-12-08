@@ -30,6 +30,11 @@ contextBridge.exposeInMainWorld('assistant', {
   getAvatar: () => ipcRenderer.invoke('avatar:get'),
   chooseAvatar: () => ipcRenderer.invoke('avatar:choose'),
   resetAvatar: () => ipcRenderer.invoke('avatar:reset'),
+  // 🎨 Your own buddy design (SVG)
+  getDesign: () => ipcRenderer.invoke('design:get'),
+  chooseDesign: () => ipcRenderer.invoke('design:choose'),
+  resetDesign: () => ipcRenderer.invoke('design:reset'),
+  saveDesignTemplate: (animal) => ipcRenderer.invoke('design:saveTemplate', animal),
   onBuddyState: (callback) => ipcRenderer.on('buddy:state', (_event, data) => callback(data)),
   // 😺 Moods: reactions, focus mode, sleeping, and where the mouse is (for staring)
   buddyReact: (name) => ipcRenderer.invoke('buddy:react', name),

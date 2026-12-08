@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ============================================================
+  ANGRY BLOB CAT - BUDDY DESIGN TEMPLATE (cat)
+  ============================================================
+  Edit this drawing, save it, then load it in the app:
+    Settings -> Theme -> Your own design -> Load my design...
+
+  The app animates parts by their NAME (class="..." or id="..."):
+
+    body ........ group holding everything that bobs (REQUIRED)
+    blob ........ the main body shape        (theme color: body)
+    ear-left / ear-right ... groups that twitch (pivot at bottom)
+    ear-outer / ear-inner .. ear shapes        (theme colors)
+    brows / brow ........ eyebrows (move when thinking)
+    eyes ........ group that blinks and looks around
+    eye / shine . pupils and white sparkles
+    cheek ....... blush            whiskers ... whisker group
+    mouth-w ..... normal mouth     mouth-open . talking mouth
+    dots ........ "thinking" dots (outside the body group)
+    tail ........ sways (skunk)    nose / stripe / eye-ring
+
+  MOOD FACES (Zzz, >.<, laptop, headphones...) are added for you.
+  Tell the app where your eyes and mouth are with the data-...
+  numbers on the <svg> line below ("x y" in drawing units):
+    data-left-eye / data-right-eye = center of each eye
+    data-mouth = center of the mouth
+    data-top   = top middle of the head (for Zzz, "heh", bulbs)
+
+  COLORS: parts with a name use your theme colors. To force your
+  own color, set it in style="fill:#ff8800" on that shape.
+  Keep the viewBox 140 x 136 (0 -6 140 136) for the best fit.
+  ============================================================
+-->
+<svg width="420" height="408" viewBox="0 -6 140 136" xmlns="http://www.w3.org/2000/svg" data-left-eye="49 76" data-right-eye="91 76" data-mouth="70 95" data-top="70 28">
+  <g class="dots" fill="#ff8fb8" opacity="0.4">
+    <circle cx="104" cy="8" r="4"/><circle cx="116" cy="2" r="4"/><circle cx="128" cy="-2" r="4"/>
+  </g>
+  <g class="body">
+    <ellipse class="shadow" fill="#000000" fill-opacity="0.25" cx="70" cy="124" rx="40" ry="5"/>
+
+    <!-- ears: outer triangle + pink inside -->
+    <g class="ear ear-left">
+      <path class="ear-outer" fill="#7c5cff" d="M22 52 L26 10 L58 34 Z"/>
+      <path class="ear-inner" fill="#ff8fb8" d="M29 44 L31 20 L50 35 Z"/>
+    </g>
+    <g class="ear ear-right">
+      <path class="ear-outer" fill="#7c5cff" d="M118 52 L114 10 L82 34 Z"/>
+      <path class="ear-inner" fill="#ff8fb8" d="M111 44 L109 20 L90 35 Z"/>
+    </g>
+
+    <!-- the squishy blob body (wide and short = chibi) -->
+    <path class="blob" fill="#7c5cff" d="M70 28 C112 28 128 56 128 82 C128 110 106 120 70 120 C34 120 12 110 12 82 C12 56 28 28 70 28 Z"/>
+
+    <!-- grumpy brows -->
+    <g class="brows">
+      <path class="brow" fill="none" stroke="#15151c" stroke-width="3" stroke-linecap="round" d="M38 56 L58 63"/>
+      <path class="brow" fill="none" stroke="#15151c" stroke-width="3" stroke-linecap="round" d="M102 56 L82 63"/>
+    </g>
+
+    <!-- big chibi eyes with shine -->
+    <g class="eyes">
+      <ellipse class="eye" fill="#15151c" cx="49" cy="76" rx="10" ry="12"/>
+      <ellipse class="eye" fill="#15151c" cx="91" cy="76" rx="10" ry="12"/>
+      <circle class="shine" fill="#ffffff" cx="53" cy="71" r="3.5"/>
+      <circle class="shine" fill="#ffffff" cx="95" cy="71" r="3.5"/>
+      <circle class="shine" fill="#ffffff" cx="46" cy="81" r="1.6"/>
+      <circle class="shine" fill="#ffffff" cx="88" cy="81" r="1.6"/>
+    </g>
+
+    <ellipse class="cheek" fill="#ff8fb8" opacity="0.55" cx="30" cy="94" rx="9" ry="5"/>
+    <ellipse class="cheek" fill="#ff8fb8" opacity="0.55" cx="110" cy="94" rx="9" ry="5"/>
+
+    <!-- whiskers -->
+    <g class="whiskers" fill="none" stroke="#15151c" stroke-width="1.6" stroke-linecap="round" opacity="0.6">
+      <path d="M22 88 L4 84"/><path d="M22 94 L4 96"/>
+      <path d="M118 88 L136 84"/><path d="M118 94 L136 96"/>
+    </g>
+
+    <!-- cat mouth ("w" shape) and an open mouth used while talking -->
+    <path class="mouth-w" fill="none" stroke="#15151c" stroke-width="3" stroke-linecap="round" d="M62 94 Q66 100 70 94 Q74 100 78 94"/>
+    <ellipse class="mouth-open" fill="#15151c" opacity="0.25" cx="70" cy="98" rx="6" ry="5"/>
+  </g>
+</svg>

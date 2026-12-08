@@ -568,6 +568,8 @@ async function loadBuddy() {
   const s = await window.assistant.getSettings();
   currentCharacter = s.character;
   avatarImage = await window.assistant.getAvatar();
+  const design = window.setCustomDesign(await window.assistant.getDesign()); // your own SVG, if any
+  showDesignStatus(design);
   buddy = window.createBuddy($('buddy'), avatarImage, s.character);
   $('buddyStatus').textContent = greeting();
   // The moods live on the container, so they survive re-drawing the buddy.
@@ -589,6 +591,25 @@ window.assistant.onThemeChanged((theme) => window.applyTheme(theme));
 window.assistant.onCharacterChanged(loadBuddy);
 window.assistant.onAvatarChanged(loadBuddy);
 $('chooseAvatar').addEventListener('click', () => window.assistant.chooseAvatar());
+
+// ---------- 🎨 Your own design (SVG) — guide: docs/CUSTOM-DESIGN.md ----------
+function showDesignStatus(design) {
+  const el = $('designStatus');
+  if (!design) el.textContent = 'Using the built-in drawing.';
+  else if (design.error) el.textContent = `😾 Your design couldn't be used: ${design.error}`;
+  else if (design.missing.length) el.textContent = `✅ Using your design. Heads-up: no part named ${design.missing.join(', ')}, so those animations are skipped.`;
+  else el.textContent = '✅ Using your design. All the main parts were found.';
+  if (previewBuddy) previewBuddy = window.createBuddy($('themePreview'), null, editedCharacter || currentCharacter);
+}
+$('saveDesignTemplate').addEventListener('click', async () => {
+  const r = await window.assistant.saveDesignTemplate(editedCharacter || currentCharacter);
+  if (r.ok) $('designStatus').textContent = `📄 Template saved to ${r.file}. Edit it, then click "Load my design…".`;
+});
+$('chooseDesign').addEventListener('click', async () => {
+  const r = await window.assistant.chooseDesign();
+  if (r.error) $('designStatus').textContent = `😾 ${r.error}`;
+});
+$('resetDesign').addEventListener('click', () => window.assistant.resetDesign());
 $('resetAvatar').addEventListener('click', () => window.assistant.resetAvatar());
 $('minimize').addEventListener('click', () => window.assistant.minimize());
 
