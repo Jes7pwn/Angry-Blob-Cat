@@ -18,7 +18,7 @@ const DEFAULTS = {
   model: '',                            // empty = pick the first model Ollama has
   hotkey: 'Control+Shift+Space',        // shortcut that shows/hides the window
   startWithWindows: false,             // open quietly (as the buddy) when you log in
-  services: { google: true, web: true, obsidian: true, pc: true, code: true }, // the service linker: which services are on
+  services: { google: true, web: true, obsidian: true, pc: true, code: true, music: true }, // the service linker: which services are on
   obsidian: { vault: '', tasksNote: 'Tasks.md' }, // your vault folder, and where new to-dos go
   pcFolders: [],                        // folders the PC tools may look in (and code tools may write in)
   codeEditor: 'vscode',                 // 'vscode', 'zed' or 'system' (Windows' default app)
@@ -37,7 +37,8 @@ const DEFAULTS = {
   // pitch 0 = the character's own pitch. shorten = babble only the first and last letter of each word.
   voice: { speak: false, style: 'babble', name: '', rate: 1, pitch: 0, shorten: false },
   // Voice input (speech-to-text, runs on your PC)
-  voiceInput: { enabled: true, autoSend: true, model: 'onnx-community/whisper-base' },
+  // engine 'windows' = Windows dictation (Win+H), 'whisper' = Whisper model on this PC
+  voiceInput: { enabled: true, autoSend: true, engine: 'windows', model: 'onnx-community/whisper-base' },
   theme: null,                          // colors from the theme editor (null = default preset)
   themePreset: 'Midnight Blob',
   character: 'cat',                     // which animal: 'cat' or 'skunk'

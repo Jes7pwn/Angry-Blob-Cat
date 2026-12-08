@@ -114,3 +114,14 @@ body { display: flex; flex-direction: column; justify-content: flex-end; }
 #mic[hidden] { display: none; }
 #mic.recording { background: #e5484d; border-color: #e5484d; }
 #mic.working { opacity: 0.6; }
+
+/* ---------- YouTube Music player bar ---------- */
+.player[hidden] { display: none !important; }
+.player { display: flex; align-items: center; gap: 6px; padding: 4px 6px; margin: 4px 0; border-radius: 8px;
+  background: var(--bg, #15151c); border-bottom: 1px solid color-mix(in srgb, var(--text, #ececf1) 12%, transparent); }
+.player .art { width: 34px; height: 34px; border-radius: 6px; object-fit: cover; flex: none; }
+.player .info { flex: 1; min-width: 0; line-height: 1.2; }
+.player .title { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player .artist { color: var(--muted, #9a9aa8); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player button { cursor: pointer; color: var(--text, #ececf1); background: transparent; border: 0; padding: 2px 4px; font-size: 14px; line-height: 1.2; }
+.player.playing .art { box-shadow: 0 0 0 2px var(--accent); }

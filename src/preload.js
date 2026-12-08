@@ -53,6 +53,7 @@ contextBridge.exposeInMainWorld('assistant', {
   cacheMatch: (url) => ipcRenderer.invoke('cache:match', url),
   cachePut: (url, data) => ipcRenderer.invoke('cache:put', url, data),
   ortWasm: () => ipcRenderer.invoke('stt:ortWasm'),
+  startDictation: () => ipcRenderer.invoke('dictation:start'),
 
   // Sounds
   getSound: (name) => ipcRenderer.invoke('sound:get', name),
@@ -61,6 +62,12 @@ contextBridge.exposeInMainWorld('assistant', {
   resetSound: (name) => ipcRenderer.invoke('sound:reset', name),
   onPlaySound: (callback) => ipcRenderer.on('sound:play', (_event, name) => callback(name)),
   onSpeak: (callback) => ipcRenderer.on('voice:speak', (_event, text) => callback(text)),
+
+  // YouTube Music player
+  musicShow: () => ipcRenderer.invoke('music:show'),
+  musicState: () => ipcRenderer.invoke('music:state'),
+  musicControl: (action) => ipcRenderer.invoke('music:control', action),
+  onMusicState: (callback) => ipcRenderer.on('music:state', (_event, st) => callback(st)),
 
   copyText: (text) => ipcRenderer.invoke('clipboard:write', text),
 

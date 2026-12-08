@@ -149,7 +149,51 @@ async function stopListening({ onProgress } = {}) {
   return window.stt.transcribe(samples, { model: s.voiceInput.model, onProgress });
 }
 
+// ---------- 4. Windows dictation (Win+H) ----------
+//
+//   dictate(box)  -> focuses the box, main.js presses Win+H
+//                 -> Windows types your words into the box
+//   autoSend: once words stop arriving for 2.5 seconds, onSend() runs
+//
+let dictating = null; // { box, timer, stop }
+
+function isDictating() { return !!dictating; }
+
+function stopDictating() {
+  if (!dictating) return;
+  clearTimeout(dictating.timer);
+  clearTimeout(dictating.giveUp);
+  dictating.box.removeEventListener('input', dictating.onInput);
+  dictating = null;
+}
+
+async function dictate(box, { autoSend = true, onSend, onError, onEnd } = {}) {
+  stopDictating();
+  stopSpeaking();
+  box.focus();
+  const startValue = box.value;
+  const state = { box };
+  state.onInput = () => {
+    clearTimeout(state.timer);
+    // Words stopped arriving for 2.5 s: you're done talking.
+    state.timer = setTimeout(() => {
+      if (!box.value.trim() || box.value === startValue) return;
+      stopDictating();
+      if (autoSend) onSend?.(); else onEnd?.();
+    }, 2500);
+  };
+  box.addEventListener('input', state.onInput);
+  state.giveUp = setTimeout(() => { stopDictating(); onEnd?.(); }, 120000); // stop watching after 2 minutes
+  dictating = state;
+  const r = await window.assistant.startDictation();
+  if (!r.ok) { stopDictating(); onError?.(r.error); }
+  box.focus();
+}
+
 window.voice = {
+  dictate,
+  isDictating,
+  stopDictating,
   refresh,
   playSound,
   speak,

@@ -33,6 +33,8 @@ const obsidian = require('./local/obsidian');
 const pc = require('./local/pc');
 const code = require('./local/code');
 const alerts = require('./alerts');
+const music = require('./music');
+const dictation = require('./dictation');
 
 // The local tools read their folders from settings each time they run.
 obsidian.configure(() => settings.load().obsidian);
@@ -366,6 +368,10 @@ function buildSystemPrompt(s, enabled) {
       'full file content instead of only showing it in a code block. Then offer to open it with code_open_in_editor ' +
       '(or pc_open for an .html file in the browser). The user is asked to approve each write.';
   }
+  if (enabled.music) {
+    text += '\n\nYou can play music on YouTube Music with music_play, and pause, skip or change the volume with music_control. ' +
+      'When the user asks for music, just play it (no need to ask first). After playing, say the song name in one short line.';
+  }
   if (enabled.web) {
     text += '\n\nYou can open and read web pages with the web_fetch tool. Use it when the user shares a link ' +
       'or asks about a specific website. Mention which page your answer came from.';
@@ -388,7 +394,8 @@ ipcMain.handle('chat:send', async (event, history) => {
     web: s.services.web,
     obsidian: s.services.obsidian && !!s.obsidian.vault,
     pc: s.services.pc && s.pcFolders.length > 0,
-    code: s.services.code && s.pcFolders.length > 0
+    code: s.services.code && s.pcFolders.length > 0,
+    music: s.services.music
   };
   // The code tools use pc_allowed_folders / pc_read_file too, so turn PC on with them.
   if (enabled.code) enabled.pc = true;
@@ -514,6 +521,21 @@ ipcMain.handle('stt:ortWasm', () =>
   fs.readFileSync(path.join(__dirname, '..', 'node_modules', 'onnxruntime-web', 'dist', 'ort-wasm-simd-threaded.asyncify.wasm'))
 );
 
+// ---------- YouTube Music ----------
+// 🎤 with "Windows dictation": focus the window that asked, then press Win+H.
+ipcMain.handle('dictation:start', async (event) => {
+  const w = BrowserWindow.fromWebContents(event.sender);
+  w?.focus();
+  try { await dictation.pressWinH(); return { ok: true }; } catch (err) { return { ok: false, error: err.message }; }
+});
+
+ipcMain.handle('music:show', () => music.show());
+ipcMain.handle('music:state', () => music.nowPlaying());
+ipcMain.handle('music:control', (_e, action) => {
+  const fn = { toggle: music.toggle, next: music.next, previous: music.previous, pause: music.pause, resume: music.resume }[action];
+  return fn ? fn() : null;
+});
+
 ipcMain.handle('clipboard:write', (_event, text) => clipboard.writeText(String(text)));
 
 // Links in answers open in your normal browser, never inside the app.
@@ -630,6 +652,12 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'media'));
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media');
 
+  // The music window tells both chat windows what's playing.
+  music.configure({
+    icon: path.join(__dirname, '..', 'assets', 'icon-256.png'),
+    send: (st) => { for (const w of [win, buddyWin]) if (w && !w.isDestroyed()) w.webContents.send('music:state', st); }
+  });
+
   alerts.configure({
     settings,
     getWin: () => win,
@@ -650,7 +678,7 @@ app.whenReady().then(() => {
   });
 });
 
-app.on('before-quit', () => { quitting = true; });
+app.on('before-quit', () => { quitting = true; music.setQuitting(); });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 
 // Keep running in the tray even when the window is hidden.

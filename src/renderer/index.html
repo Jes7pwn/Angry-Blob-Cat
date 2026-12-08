@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Content-Security-Policy: only allow our own files. Blocks injected scripts. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' https:; worker-src 'self' blob:" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: https://*.googleusercontent.com https://*.ytimg.com; media-src 'self' data: blob:; connect-src 'self' https:; worker-src 'self' blob:" />
   <!-- wasm-unsafe-eval: lets the voice-input model run (WebAssembly).
        connect-src https: lets it download the model once from Hugging Face. -->
   <title>Angry Blob Cat</title>
@@ -16,6 +16,7 @@
   <header>
     <select id="model" title="Which Ollama model answers you"></select>
     <button id="newChat" title="Start a new conversation">New</button>
+    <button id="musicOpen" title="Open YouTube Music (sign in, browse)">🎵</button>
     <button id="voiceToggle" title="Read answers aloud (on/off)">🔇</button>
     <button id="openSettings" title="Settings">⚙</button>
     <button id="minimize" title="Minimize to a floating buddy">–</button>
@@ -26,6 +27,9 @@
     <div id="buddy"></div>
     <div id="buddyStatus">Hmph. What do you need?</div>
   </section>
+
+  <!-- YouTube Music player (hidden until something plays) -->
+  <div id="player" hidden></div>
 
   <!-- Shows up when a new version has downloaded -->
   <div id="updateBanner" hidden>
@@ -104,6 +108,15 @@
             <label class="switch"><input type="checkbox" id="svcWeb" /> On</label>
           </div>
           <p class="note">Lets Angry Blob Cat open and read web pages (links you give it, or ones it finds).</p>
+        </div>
+
+        <div class="service">
+          <div class="service-head">
+            <strong>🎵 YouTube Music</strong> <span class="badge ok">Ready</span>
+            <label class="switch"><input type="checkbox" id="svcMusic" /> On</label>
+          </div>
+          <p class="note">Ask "play some lofi" or "next song". Sign in once in the music window to use your playlists and likes.</p>
+          <div class="row left"><button type="button" id="musicSignIn">Open YouTube Music (sign in)</button></div>
         </div>
 
         <div class="service">
@@ -212,7 +225,13 @@
           <legend>🎤 Voice input</legend>
           <label class="check"><input type="checkbox" id="micOn" /> Show the 🎤 button</label>
           <label class="check"><input type="checkbox" id="autoSend" /> Send automatically when I stop talking</label>
-          <label>Speech model
+          <label>Listen with
+            <select id="sttEngine">
+              <option value="windows">Windows dictation (same as Win+H), recommended</option>
+              <option value="whisper">Whisper on this PC (offline after a one-time download)</option>
+            </select>
+          </label>
+          <label id="sttModelRow">Speech model
             <select id="sttModel">
               <option value="onnx-community/whisper-tiny.en">Tiny, English only (about 40 MB, fastest)</option>
               <option value="onnx-community/whisper-base">Base (about 80 MB, good)</option>
@@ -247,6 +266,7 @@
   <script src="markdown.js"></script>
   <script src="buddy.js"></script>
   <script src="theme.js"></script>
+  <script src="player.js"></script>
   <script src="babble.js"></script>
   <script src="voice.js"></script>
   <script type="module" src="stt.mjs"></script>

@@ -28,6 +28,7 @@ const web = require('./web');
 const obsidian = require('./local/obsidian');
 const pc = require('./local/pc');
 const code = require('./local/code');
+const music = require('./music');
 
 // First lines of some text, for the Yes/No pop-up preview.
 const preview = (text, lines = 12) => {
@@ -36,6 +37,49 @@ const preview = (text, lines = 12) => {
 };
 
 const TOOLS = {
+  // ---------- YouTube Music ----------
+  music_play: {
+    service: 'music',
+    description: 'Play music on YouTube Music. Searches for the song, artist, album or playlist and starts playing it. ' +
+      'Use kind "likes" for the user\'s liked songs.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'What to play, e.g. "Bohemian Rhapsody Queen" or "lofi hip hop".' },
+        kind: { type: 'string', enum: ['song', 'album', 'playlist', 'artist', 'likes'], description: 'Default "song".' }
+      },
+      required: ['query']
+    },
+    run: music.play
+  },
+  music_control: {
+    service: 'music',
+    description: 'Control the YouTube Music player: pause, resume, next, previous, or set the volume (0-100).',
+    parameters: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['pause', 'resume', 'next', 'previous', 'volume'] },
+        volume: { type: 'integer', description: 'Only for action "volume": 0 to 100.' }
+      },
+      required: ['action']
+    },
+    run: ({ action, volume }) => {
+      if (action === 'volume') return music.setVolume(volume);
+      const fn = { pause: music.pause, resume: music.resume, next: music.next, previous: music.previous }[action];
+      return fn ? fn() : `Error: unknown action "${action}".`;
+    }
+  },
+  music_now_playing: {
+    service: 'music',
+    description: 'Find out which song is playing on YouTube Music right now.',
+    parameters: { type: 'object', properties: {} },
+    run: async () => {
+      const st = await music.nowPlaying();
+      if (!st.title) return 'Nothing is playing.';
+      return `${st.playing ? 'Playing' : 'Paused'}: "${st.title}" by ${st.artist}${st.album ? ` (album: ${st.album})` : ''}.`;
+    }
+  },
+
   // ---------- Obsidian ----------
   obsidian_search: {
     service: 'obsidian',
@@ -371,6 +415,9 @@ const TOOLS = {
 
 // Friendly labels shown in the chat while a tool runs.
 const LABELS = {
+  music_play: '🎵 Finding your music',
+  music_control: '🎵 Using the music player',
+  music_now_playing: '🎵 Checking what\'s playing',
   gmail_search: 'Searching Gmail',
   gmail_read: 'Reading an email',
   gmail_create_draft: 'Creating a Gmail draft',

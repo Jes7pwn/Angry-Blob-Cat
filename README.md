@@ -114,11 +114,31 @@ something fails ─► ⚠️ "error" sound
 4. **Voice:** pick a **Style**:
    - 🐾 **Animal babble** (default): cute gibberish, one tiny sound per letter, like animal-voice games. It's made by math in `src/renderer/babble.js` (no recordings, no download). "Shorter babble" only says the first and last letter of each word.
    - 🗣️ **Real words**: uses the voices built into Windows. For both styles, set speed and keep "character's own pitch" on for a squeaky cat or a deep skunk. Get more voices in Windows Settings → Time & language → Speech.
-5. **Voice input (🎤):** runs [Whisper](https://huggingface.co/onnx-community/whisper-base) on your own PC. The first time you click 🎤 it downloads the model once (Tiny about 40 MB, Base about 80 MB, Small about 250 MB) into `%APPDATA%\desktop-assistant\models`. After that it works offline.
+5. **Voice input (🎤):** pick **Listen with**:
+   - **Windows dictation** (default): 🎤 presses Win+H for you, Windows types your words, and when you stop talking for 2.5 seconds it sends (if "Send automatically" is on).
+   - **Whisper on this PC**: runs [Whisper](https://huggingface.co/onnx-community/whisper-base) on your own PC. The first time you click 🎤 it downloads the model once (Tiny about 40 MB, Base about 80 MB, Small about 250 MB) into `%APPDATA%\desktop-assistant\models`. After that it works offline.
    - "Send automatically" sends what you said right away. Turn it off to check the text first.
    - Backup plan: press **Win+H** in any text box to use Windows' own dictation.
 
 The floating cat's mini chat has a 🎤 too, and both cats move their mouths while talking.
+
+## YouTube Music
+
+**Quick tip:** click 🎵 in the top bar and sign in to YouTube Music once. Then just ask: "play some lofi", "pause", "next song", "play my liked songs".
+
+```
+you: "play Daft Punk"
+  └─► music_play ─► hidden YouTube Music window searches and plays it
+                          │
+     player bar ◄─────────┘  (full chat AND the mini chat on the floating cat)
+     [cover] One More Time · Daft Punk   ⏮ ⏸ ⏭ 🎵
+```
+
+1. The music plays in a hidden window running the real music.youtube.com website (like YouTube Music desktop apps). Closing that window only hides it, so music keeps playing.
+2. Your sign-in is saved in its own private profile, separate from the rest of the app.
+3. The assistant's music tools: `music_play` (song, album, playlist, artist or your likes), `music_control` (pause, resume, next, previous, volume) and `music_now_playing`.
+4. Turn it off in Settings → Services → 🎵 YouTube Music.
+5. If YouTube changes its website, the play/next buttons may need updating in `src/music.js`.
 
 ## Web fetching
 

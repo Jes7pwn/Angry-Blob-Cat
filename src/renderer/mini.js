@@ -160,6 +160,21 @@ window.assistant.onThemeChanged(showMic); // Settings were saved
 
 micEl.addEventListener('click', async () => {
   if (askEl.disabled || micEl.classList.contains('working')) return;
+
+  // Windows dictation (Win+H)
+  const s = await window.assistant.getSettings();
+  if (s.voiceInput.engine !== 'whisper') {
+    if (window.voice.isDictating()) { window.voice.stopDictating(); micEl.classList.remove('recording'); return; }
+    micEl.classList.add('recording');
+    await window.voice.dictate(askEl, {
+      autoSend: s.voiceInput.autoSend,
+      onSend: () => { micEl.classList.remove('recording'); $('askForm').requestSubmit(); },
+      onEnd: () => micEl.classList.remove('recording'),
+      onError: (msg) => { micEl.classList.remove('recording'); replyEl.textContent = `😾 ${msg}`; }
+    });
+    return;
+  }
+
   if (!window.voice.isListening()) {
     try {
       await window.voice.startListening();
@@ -174,6 +189,7 @@ micEl.addEventListener('click', async () => {
     const text = await window.voice.stopListening({
       onProgress: (pct) => { replyEl.textContent = `⬇️ Downloading the voice model (first time only)… ${pct}%`; }
     });
+    if (!text) replyEl.textContent = '😾 I didn\'t catch anything. Try again a bit longer.';
     if (text) {
       askEl.value = text;
       $('askForm').requestSubmit();
@@ -184,3 +200,7 @@ micEl.addEventListener('click', async () => {
     micEl.classList.remove('working', 'recording');
   }
 });
+
+
+// ---------- YouTube Music mini player ----------
+window.createPlayer($('player'));

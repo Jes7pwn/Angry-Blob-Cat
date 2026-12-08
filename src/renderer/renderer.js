@@ -250,6 +250,7 @@ async function openSettings() {
   $('svcObsidian').checked = s.services.obsidian;
   $('svcPc').checked = s.services.pc;
   $('svcCode').checked = s.services.code;
+  $('svcMusic').checked = s.services.music;
   $('codeEditor').value = s.codeEditor;
   $('roam').checked = s.roam;
   $('tasksNote').value = s.obsidian.tasksNote;
@@ -386,7 +387,8 @@ async function saveSettings(event) {
       web: $('svcWeb').checked,
       obsidian: $('svcObsidian').checked,
       pc: $('svcPc').checked,
-      code: $('svcCode').checked
+      code: $('svcCode').checked,
+      music: $('svcMusic').checked
     },
     codeEditor: $('codeEditor').value,
     roam: $('roam').checked,
@@ -531,6 +533,21 @@ applyVoiceButtons();
 async function micClick() {
   const mic = $('mic');
   if (busy || mic.classList.contains('working')) return;
+
+  // Windows dictation (Win+H): Windows types into the box for us.
+  const cfgNow = await window.assistant.getSettings();
+  if (cfgNow.voiceInput.engine !== 'whisper') {
+    if (window.voice.isDictating()) { window.voice.stopDictating(); mic.classList.remove('recording'); return; }
+    mic.classList.add('recording');
+    await window.voice.dictate(inputEl, {
+      autoSend: cfgNow.voiceInput.autoSend,
+      onSend: () => { mic.classList.remove('recording'); send(); },
+      onEnd: () => mic.classList.remove('recording'),
+      onError: (msg) => { mic.classList.remove('recording'); addBubble('error', msg); }
+    });
+    return;
+  }
+
   if (!window.voice.isListening()) {
     try {
       window.voice.stopSpeaking();
@@ -550,6 +567,7 @@ async function micClick() {
     const text = await window.voice.stopListening({
       onProgress: (pct) => { inputEl.placeholder = `⬇️ Downloading the voice model (first time only)… ${pct}%`; }
     });
+    if (!text) addBubble('error', 'I didn\'t catch anything. Try talking a little longer, or check your microphone in Windows Settings → Sound.');
     if (text) {
       inputEl.value = (inputEl.value ? inputEl.value + ' ' : '') + text;
       const s = await window.assistant.getSettings();
@@ -639,6 +657,8 @@ async function fillSoundTab(s) {
   $('micOn').checked = s.voiceInput.enabled;
   $('autoSend').checked = s.voiceInput.autoSend;
   $('sttModel').value = s.voiceInput.model;
+  $('sttEngine').value = s.voiceInput.engine === 'whisper' ? 'whisper' : 'windows';
+  $('sttModelRow').hidden = $('sttEngine').value !== 'whisper';
 }
 // Babble has no Windows voice to pick; "words" has no shorten option.
 function showVoiceStyle() {
@@ -648,6 +668,7 @@ function showVoiceStyle() {
   $('voiceMore').hidden = babble;
 }
 $('voiceStyle').addEventListener('change', showVoiceStyle);
+$('sttEngine').addEventListener('change', () => { $('sttModelRow').hidden = $('sttEngine').value !== 'whisper'; });
 $('charPitch').addEventListener('change', () => { $('voicePitch').disabled = $('charPitch').checked; });
 
 function readSoundTab() {
@@ -672,6 +693,7 @@ function readSoundTab() {
     voiceInput: {
       enabled: $('micOn').checked,
       autoSend: $('autoSend').checked,
+      engine: $('sttEngine').value,
       model: $('sttModel').value
     }
   };
@@ -682,3 +704,9 @@ $('testVoice').addEventListener('click', () => {
   const name = (window.CHARACTERS[editedCharacter] || window.CHARACTERS.cat).name;
   window.voice.speak(`Hi! I'm ${name}. This is how I sound.`, { force: true, override: readSoundTab().voice, character: editedCharacter });
 });
+
+
+// ---------- YouTube Music ----------
+window.createPlayer($('player'));
+$('musicOpen').addEventListener('click', () => window.assistant.musicShow());
+$('musicSignIn').addEventListener('click', () => window.assistant.musicShow());

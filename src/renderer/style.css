@@ -244,3 +244,14 @@ input[type="range"] { width: 100%; accent-color: var(--accent); padding: 0; }
 #voiceToggle.on { border-color: var(--accent); }
 #mic[hidden], #voiceToggle[hidden] { display: none; }
 #settings label[hidden], #settings p[hidden] { display: none !important; }
+
+/* ---------- YouTube Music player bar ---------- */
+.player[hidden] { display: none !important; }
+.player { display: flex; align-items: center; gap: 6px; padding: 6px 10px;
+  background: var(--panel); border-bottom: 1px solid color-mix(in srgb, var(--text) 12%, transparent); }
+.player .art { width: 34px; height: 34px; border-radius: 6px; object-fit: cover; flex: none; }
+.player .info { flex: 1; min-width: 0; line-height: 1.2; }
+.player .title { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player .artist { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player button { padding: 2px 7px; font-size: 14px; line-height: 1.2; }
+.player.playing .art { box-shadow: 0 0 0 2px var(--accent); }
