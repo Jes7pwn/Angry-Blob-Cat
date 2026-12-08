@@ -50,7 +50,18 @@ window.assistant.onThemeChanged((theme) => window.applyTheme(theme));
 window.assistant.onMiniStart(() => {
   reply = '';
   replyEl.textContent = '…';
+  $('miniPic').hidden = true;
 });
+
+// 🎨 A picture was drawn: show a small preview. Click it to open the full picture.
+let miniPicFile = '';
+window.assistant.onMiniImage(({ pic }) => {
+  if (!pic) return;
+  miniPicFile = pic.file;
+  $('miniPic').src = pic.dataUrl;
+  $('miniPic').hidden = false;
+});
+$('miniPic').addEventListener('click', () => window.assistant.imageAction('open', miniPicFile));
 
 // Reply pieces arrive here as they stream in.
 let drawPending = false;

@@ -13,6 +13,7 @@
 //   [ Chat window (renderer) ]  <--IPC-->  [ main.js ]  <--HTTP-->  [ Ollama ]
 //                                              |
 //                                              +--> tools.js --> Gmail / Calendar / Drive
+//                                              +--> images.js --> ComfyUI (🎨 pictures)
 // ------------------------------------------------------------
 
 const fs = require('fs');
@@ -35,11 +36,40 @@ const code = require('./local/code');
 const alerts = require('./alerts');
 const music = require('./music');
 const dictation = require('./dictation');
+const images = require('./images');
 
 // The local tools read their folders from settings each time they run.
 obsidian.configure(() => settings.load().obsidian);
 pc.configure(() => settings.load().pcFolders);
 code.configure(() => settings.load().codeEditor);
+
+// 🎨 Images: before drawing, ask Ollama to unload every model it has on the
+// graphics card (keep_alive: 0). gpt-oss:20b (~13 GB) + Z-Image (~12-19 GB)
+// don't fit in 24 GB together. Ollama loads gpt-oss again for the next answer.
+async function unloadOllamaModels() {
+  const base = settings.load().ollamaUrl;
+  const { models = [] } = await (await fetch(`${base}/api/ps`, { signal: AbortSignal.timeout(4000) })).json();
+  await Promise.all(models.map((m) => fetch(`${base}/api/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: m.name, keep_alive: 0 }),
+    signal: AbortSignal.timeout(15000)
+  }).catch(() => {})));
+}
+images.configure({
+  settings,
+  picturesPath: () => app.getPath('pictures'),
+  unloadChatModel: unloadOllamaModels,
+  getSignal: () => currentChat?.signal,
+  // A finished picture goes to the big chat window (as an image card)
+  // and to the floating cat's mini chat (as a small preview).
+  onImages: ({ files, dataUrls, prompt }) => {
+    const pics = files.map((file, i) => ({ file, dataUrl: dataUrls[i] }));
+    if (win && !win.isDestroyed()) win.webContents.send('chat:image', { prompt, pics });
+    if (buddyWin && !buddyWin.isDestroyed()) buddyWin.webContents.send('mini:image', { pic: pics[0] });
+    alerts.actionFinished('🎨 Picture ready', files[0]);
+  }
+});
 
 const MAX_TOOL_ROUNDS = 6; // stop the model from looping forever
 
@@ -372,6 +402,11 @@ function buildSystemPrompt(s, enabled) {
     text += '\n\nYou can play music on YouTube Music with music_play, and pause, skip or change the volume with music_control. ' +
       'When the user asks for music, just play it (no need to ask first). After playing, say the song name in one short line.';
   }
+  if (enabled.images) {
+    text += '\n\nYou CAN draw pictures with the draw_image tool (a local image model). When the user asks for a picture, ' +
+      'image, drawing, wallpaper or art, call draw_image right away with a detailed English prompt (no need to ask first). ' +
+      'Never say you can\'t make images. The picture appears in the chat by itself, so afterwards just say one short line.';
+  }
   if (enabled.web) {
     text += '\n\nYou can open and read web pages with the web_fetch tool. Use it when the user shares a link ' +
       'or asks about a specific website. Mention which page your answer came from.';
@@ -395,7 +430,8 @@ ipcMain.handle('chat:send', async (event, history) => {
     obsidian: s.services.obsidian && !!s.obsidian.vault,
     pc: s.services.pc && s.pcFolders.length > 0,
     code: s.services.code && s.pcFolders.length > 0,
-    music: s.services.music
+    music: s.services.music,
+    images: s.services.images
   };
   // The code tools use pc_allowed_folders / pc_read_file too, so turn PC on with them.
   if (enabled.code) enabled.pc = true;
@@ -534,6 +570,40 @@ ipcMain.handle('music:state', () => music.nowPlaying());
 ipcMain.handle('music:control', (_e, action) => {
   const fn = { toggle: music.toggle, next: music.next, previous: music.previous, pause: music.pause, resume: music.resume }[action];
   return fn ? fn() : null;
+});
+
+// ---------- IPC: 🎨 Images (Settings -> Services, and the picture buttons) ----------
+ipcMain.handle('images:test', async (_event, url) => {
+  const result = await images.test(url);
+  if (result.url) settings.save({ images: { ...settings.load().images, comfyUrl: result.url } });
+  return result;
+});
+ipcMain.handle('images:info', () => ({ ...settings.load().images, folder: images.saveDir() }));
+ipcMain.handle('images:chooseFolder', async () => {
+  const folder = await pickFolder('Where should pictures be saved?');
+  if (folder) settings.save({ images: { ...settings.load().images, saveFolder: folder } });
+  return { ...settings.load().images, folder: images.saveDir() };
+});
+ipcMain.handle('images:chooseWorkflow', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: 'Choose a ComfyUI workflow saved with Workflow → Export (API)',
+    filters: [{ name: 'ComfyUI API workflow', extensions: ['json'] }],
+    properties: ['openFile']
+  });
+  if (!canceled && filePaths[0]) settings.save({ images: { ...settings.load().images, workflow: filePaths[0] } });
+  return { ...settings.load().images, folder: images.saveDir() };
+});
+ipcMain.handle('images:clearWorkflow', () => {
+  settings.save({ images: { ...settings.load().images, workflow: '' } });
+  return { ...settings.load().images, folder: images.saveDir() };
+});
+// The buttons under a picture. They only work on pictures in the save folder.
+ipcMain.handle('images:action', (_event, action, file) => {
+  if (!images.isOurPicture(file) || !fs.existsSync(file)) return false;
+  if (action === 'open') shell.openPath(file);
+  else if (action === 'folder') shell.showItemInFolder(file);
+  else if (action === 'copy') clipboard.writeImage(nativeImage.createFromPath(file));
+  return true;
 });
 
 ipcMain.handle('clipboard:write', (_event, text) => clipboard.writeText(String(text)));

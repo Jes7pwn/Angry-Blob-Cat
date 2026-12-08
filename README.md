@@ -37,7 +37,7 @@ Click **⚙** to open Settings. It has 4 tabs:
 | Tab | What's there |
 |-----|--------------|
 | **General** | Start with Windows, the show/hide shortcut, and the cat's personality |
-| **Services** | The **service linker**: Ollama status, Google (connect, and an On switch), Web (On switch), Obsidian (coming soon). A service that's switched off can't be used at all. |
+| **Services** | The **service linker**: Ollama status, Google, Web, 🎵 YouTube Music, 🎨 Images, Obsidian, PC and Code, each with an On switch. A service that's switched off can't be used at all. |
 | **Theme** | Pick your **character**, then the **theme editor**: 7 presets (Midnight Blob, Angry Red, Sakura, Mint Matcha, Stinky Night, Lavender Skunk, Shadow Cat), or pick every color yourself. A preview cat changes as you go. **Cancel** puts the old colors back. |
 | **Updates** | Your version, and **Check for updates** / **Update now** |
 
@@ -95,6 +95,71 @@ Safety:
 - **Asks Yes/No** before every write, with a preview. Problems (wrong folder, file already exists) are caught **before** it asks.
 - Before replacing or editing a file, the old version is copied to `%APPDATA%\desktop-assistant\backups`.
 - It can't delete files or run code.
+
+## 🎨 Images (draw pictures with ComfyUI)
+
+**Quick tip first:** after setup, just ask: *"draw a grumpy cat in a wizard hat"*. The first picture takes longer (about 30 to 60 seconds) because the model loads; after that it's much faster.
+
+Ollama can't draw pictures on Windows yet, so the cat hands drawing jobs to **ComfyUI**, a free program that runs image models on your graphics card. Nothing leaves your PC.
+
+```
+you: "draw a grumpy cat in a wizard hat"
+  └─► gpt-oss calls the draw_image tool (prompt, size, count)
+        └─► the cat unloads gpt-oss from the graphics card (makes room)
+              └─► ComfyUI (127.0.0.1:8000) draws with Z-Image Turbo
+                    └─► picture shows in the chat  [Open] [Folder] [Copy]
+                          and is saved in Pictures\Angry Blob Cat
+```
+
+**Model: Z-Image Turbo** (built in). It needs about 16 GB of graphics memory, so it fits a 24 GB card like the RTX 3090. It's fast (8 steps), photo-quality, and good at text inside pictures.
+
+### Setup (one time, about 20 minutes, mostly downloading)
+
+1. **Download Comfy Desktop** from [comfy.org/download](https://www.comfy.org/download): click **DOWNLOAD DESKTOP** (Windows x64) and run the `.exe`.
+2. On the setup screen, check two rows:
+   - **Hardware** should show your **NVIDIA** card. If not, click **Change**, pick NVIDIA, then **Save changes**.
+   - **Location** is where it installs. The models need about **20 GB**, so if C: is tight, click **Change** and pick a bigger drive.
+3. Click **Install** and wait. ComfyUI opens with a big canvas of boxes.
+4. In ComfyUI, open **Templates** (left sidebar, or **Workflow → Browse Templates**), search **"Z-Image Turbo"** and open the **text to image** one.
+5. ComfyUI says the workflow is **missing models** (a pop-up, or the **Errors** tab on the right). Click the download link for each of the 3 files. Watch them with the **Downloads** button in the title bar:
+
+   | File | Size | Model folder |
+   |------|------|--------------|
+   | `z_image_turbo_bf16.safetensors` | 11.5 GB | `diffusion_models` |
+   | `qwen_3_4b.safetensors` | 7.5 GB | `text_encoders` |
+   | `ae.safetensors` | 0.3 GB | `vae` |
+
+   *No download links?* Get the files from [Comfy-Org/z_image_turbo on Hugging Face](https://huggingface.co/Comfy-Org/z_image_turbo/tree/main/split_files) and put each one in its model folder. Desktop's shared models folder is `%LOCALAPPDATA%\Comfy-Desktop\ComfyUI-Shared\models` (Desktop settings → **Folders** shows the exact one). Then restart ComfyUI.
+6. Optional check: click **Run** in ComfyUI. If a picture appears, the model works.
+7. In Angry Blob Cat: **⚙ Settings → Services → 🎨 Images**. Turn it **On** and click **Test connection**. You want 4 green ✅ lines. (It finds the port by itself: the Desktop app uses 8000, the portable version 8188.)
+8. Click **Save**. Done!
+
+**Every day:** ComfyUI must be running when you ask for a picture. If it isn't, the cat tells you.
+
+### What you can ask
+
+| Say | What happens |
+|-----|--------------|
+| "draw a cozy cabin in the snow at night" | 1 square picture |
+| "make me a wide desktop wallpaper of a neon city" | 16:9 picture (1344×768) |
+| "draw 4 different logo ideas for a cat cafe" | 4 pictures at once |
+| "a phone wallpaper of a sleeping fox" | tall picture (832×1216) |
+
+Under each picture: **Open** (your photo viewer), **Folder** (shows the file), **Copy** (paste it anywhere). Click the picture to open it full size.
+
+### Settings
+
+| Setting | What it does |
+|---------|--------------|
+| ComfyUI address | Where ComfyUI listens. **Test connection** fixes the port for you. |
+| Save folder | Default `Pictures\Angry Blob Cat`. |
+| Use my own workflow… | For other models: in ComfyUI use **Workflow → Export (API)** and choose that `.json`. The cat puts your prompt in the box that says `%prompt%` (or the main prompt box), and sets a new random seed and the size. |
+| Unload the chat model while drawing | Keep it on. gpt-oss:20b (~13 GB) and Z-Image (~16 GB) don't fit on 24 GB together. The next answer reloads gpt-oss (a few seconds). |
+
+**Troubleshooting**
+- *"ComfyUI isn't running"*: start the ComfyUI app and wait for the canvas, then ask again.
+- *"can't find the model files"*: run **Test connection** and download any ❌ file (step 5).
+- *"ran out of memory"*: close games or LM Studio, and ask for 1 picture at a time.
 
 ## Notifications, sounds & voice
 
@@ -338,4 +403,5 @@ This takes about 10 minutes, one time. You're making your own private "app" in G
 2. ✅ Gmail, Google Calendar, Google Tasks and Google Drive
 3. ✅ Obsidian notes and to-dos, plus PC files (this version)
 4. Coding coach mode and memory
-5. Maybe later: image generation, web search
+5. ✅ Image generation with ComfyUI (v0.15.0)
+6. Maybe later: web search

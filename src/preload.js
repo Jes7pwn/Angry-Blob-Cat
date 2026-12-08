@@ -69,6 +69,20 @@ contextBridge.exposeInMainWorld('assistant', {
   musicControl: (action) => ipcRenderer.invoke('music:control', action),
   onMusicState: (callback) => ipcRenderer.on('music:state', (_event, st) => callback(st)),
 
+  // 🎨 Images (ComfyUI)
+  imagesTest: (url) => ipcRenderer.invoke('images:test', url),
+  imagesInfo: () => ipcRenderer.invoke('images:info'),
+  imagesChooseFolder: () => ipcRenderer.invoke('images:chooseFolder'),
+  imagesChooseWorkflow: () => ipcRenderer.invoke('images:chooseWorkflow'),
+  imagesClearWorkflow: () => ipcRenderer.invoke('images:clearWorkflow'),
+  imageAction: (action, file) => ipcRenderer.invoke('images:action', action, file),
+  onImage: (callback) => {
+    const listener = (_event, data) => callback(data);
+    ipcRenderer.on('chat:image', listener);
+    return () => ipcRenderer.removeListener('chat:image', listener);
+  },
+  onMiniImage: (callback) => ipcRenderer.on('mini:image', (_event, data) => callback(data)),
+
   copyText: (text) => ipcRenderer.invoke('clipboard:write', text),
 
   // Updates

@@ -18,8 +18,14 @@ const DEFAULTS = {
   model: '',                            // empty = pick the first model Ollama has
   hotkey: 'Control+Shift+Space',        // shortcut that shows/hides the window
   startWithWindows: false,             // open quietly (as the buddy) when you log in
-  services: { google: true, web: true, obsidian: true, pc: true, code: true, music: true }, // the service linker: which services are on
+  services: { google: true, web: true, obsidian: true, pc: true, code: true, music: true, images: false }, // the service linker: which services are on
   obsidian: { vault: '', tasksNote: 'Tasks.md' }, // your vault folder, and where new to-dos go
+  // 🎨 Images: ComfyUI on this PC draws pictures.
+  //   comfyUrl   where ComfyUI listens (Desktop app 8000, portable 8188)
+  //   saveFolder where pictures are saved ('' = Pictures\Angry Blob Cat)
+  //   workflow   '' = built-in Z-Image Turbo, or your own "Export (API)" .json
+  //   freeVram   unload the chat model while drawing (needed on 24 GB with gpt-oss:20b)
+  images: { comfyUrl: 'http://127.0.0.1:8000', saveFolder: '', workflow: '', freeVram: true },
   pcFolders: [],                        // folders the PC tools may look in (and code tools may write in)
   codeEditor: 'vscode',                 // 'vscode', 'zed' or 'system' (Windows' default app)
   roam: true,                           // let the floating cat scoot around when idle
@@ -61,6 +67,7 @@ function load() {
     return { ...DEFAULTS, ...saved, services: { ...DEFAULTS.services, ...(saved.services || {}) },
       obsidian: { ...DEFAULTS.obsidian, ...(saved.obsidian || {}) },
       alerts: { ...DEFAULTS.alerts, ...(saved.alerts || {}), events: { ...DEFAULTS.alerts.events, ...(saved.alerts?.events || {}) } },
+      images: { ...DEFAULTS.images, ...(saved.images || {}) },
       voice: { ...DEFAULTS.voice, ...(saved.voice || {}) },
       voiceInput: { ...DEFAULTS.voiceInput, ...(saved.voiceInput || {}) } };
   } catch {
