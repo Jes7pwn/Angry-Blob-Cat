@@ -205,7 +205,7 @@
 /* ---------- 😈 plotting: half-closed eyes, smirk, sideways glance, "heh" ---------- */
 .buddy.mood-plotting .f-lids, .buddy.mood-plotting .m-smirk, .buddy.mood-plotting .p-hehe { display: inline; }
 .buddy.mood-plotting .eyes { animation: none; transform: translateX(3px); }
-.buddy.mood-plotting .brows { transform: translateY(3px) rotate(4deg); }
+.buddy.mood-plotting .brows { transform: translateY(-1px); }
 .buddy.mood-plotting .p-hehe { animation: zzz 2.4s ease-in-out infinite; }
 .buddy.mood-plotting .body { animation: bob 2s ease-in-out infinite; }
 
@@ -220,7 +220,6 @@
 
 /* ---------- 🔧 tinkering: wrench wiggles, sparks flash ---------- */
 .buddy.mood-tinkering .p-wrench, .buddy.mood-tinkering .f-lids { display: inline; }
-.buddy.mood-tinkering .f-lids rect { transform: translateY(4px); }
 .buddy.mood-tinkering .eyes { animation: none; transform: translate(4px, 3px); }
 .buddy.mood-tinkering .tool { animation: wrench 0.5s ease-in-out infinite alternate; transform-origin: 0% 100%; }
 .buddy.mood-tinkering .spark { animation: flash 0.5s steps(2) infinite; }

@@ -42,7 +42,7 @@ function moodParts({ lx, rx, ey, mx, my, cx, top }) {
     <g class="f-closed"><path d="M${lx - 9} ${ey} Q${lx} ${ey + 6} ${lx + 9} ${ey}"/><path d="M${rx - 9} ${ey} Q${rx} ${ey + 6} ${rx + 9} ${ey}"/></g>
     <g class="f-happy"><path d="M${lx - 9} ${ey + 3} Q${lx} ${ey - 8} ${lx + 9} ${ey + 3}"/><path d="M${rx - 9} ${ey + 3} Q${rx} ${ey - 8} ${rx + 9} ${ey + 3}"/></g>
     <g class="f-squeeze"><path d="M${lx - 8} ${ey - 7} L${lx + 6} ${ey} L${lx - 8} ${ey + 7}"/><path d="M${rx + 8} ${ey - 7} L${rx - 6} ${ey} L${rx + 8} ${ey + 7}"/></g>
-    <g class="f-lids"><rect x="${lx - 12}" y="${ey - 15}" width="24" height="13" rx="3"/><rect x="${rx - 12}" y="${ey - 15}" width="24" height="13" rx="3"/></g>
+    <g class="f-lids"><rect x="${lx - 12}" y="${ey - 12}" width="24" height="10" rx="3"/><rect x="${rx - 12}" y="${ey - 12}" width="24" height="10" rx="3"/></g>
     <g class="f-spiral">
       <circle cx="${lx}" cy="${ey}" r="12"/><circle cx="${rx}" cy="${ey}" r="12"/>
       <path class="spin" d="M${lx} ${ey} m0 -1 a1 1 0 1 1 -1 2 a3 3 0 1 1 4 -4 a5 5 0 1 1 -7 7 a8 8 0 1 1 11 -11"/>

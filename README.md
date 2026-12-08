@@ -6,7 +6,7 @@ A grumpy-but-helpful chibi cat blob that lives on your Windows desktop. It's a p
 
 **Quick tip:** press **Ctrl + Shift + Space** anywhere in Windows to open the cat, or shrink it back to the floating buddy. Closing the window only hides it to the tray. To quit, right-click the tray icon and choose **Quit**.
 
-Current version: **0.18.0**
+Current version: **0.18.1**
 
 ---
 
