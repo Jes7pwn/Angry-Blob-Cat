@@ -36,6 +36,9 @@ const DEFAULTS = {
   //   style 'words'  = real words, read by a Windows voice
   // pitch 0 = the character's own pitch. shorten = babble only the first and last letter of each word.
   voice: { speak: false, style: 'babble', name: '', rate: 1, pitch: 0, shorten: false },
+  // Signal: chat with the cat from your phone (see README "Signal")
+  //   cliPath: signal-cli.bat   account: the cat's own number   allowed: numbers it answers (yours)
+  signal: { enabled: false, cliPath: '', account: '', allowed: '' },
   // Voice input (speech-to-text, runs on your PC)
   // engine 'windows' = Windows dictation (Win+H), 'whisper' = Whisper model on this PC
   voiceInput: { enabled: true, autoSend: true, engine: 'windows', model: 'onnx-community/whisper-base' },
@@ -62,7 +65,8 @@ function load() {
       obsidian: { ...DEFAULTS.obsidian, ...(saved.obsidian || {}) },
       alerts: { ...DEFAULTS.alerts, ...(saved.alerts || {}), events: { ...DEFAULTS.alerts.events, ...(saved.alerts?.events || {}) } },
       voice: { ...DEFAULTS.voice, ...(saved.voice || {}) },
-      voiceInput: { ...DEFAULTS.voiceInput, ...(saved.voiceInput || {}) } };
+      voiceInput: { ...DEFAULTS.voiceInput, ...(saved.voiceInput || {}) },
+      signal: { ...DEFAULTS.signal, ...(saved.signal || {}) } };
   } catch {
     return { ...DEFAULTS };
   }

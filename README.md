@@ -122,6 +122,52 @@ something fails ─► ⚠️ "error" sound
 
 The floating cat's mini chat has a 🎤 too, and both cats move their mouths while talking.
 
+## Signal (chat from your phone)
+
+**Quick tip:** the cat needs its **own** phone number, such as a Google Voice number, an old SIM or a landline. Don't use your own number: registering it here would log your phone out of Signal.
+
+```
+📱 you ──► Signal ──► signal-cli (hidden, on your PC) ──► Angry Blob Cat
+📱 reply ◄─────────────────────────────────────────────────┘
+```
+
+**One-time setup (about 20 minutes)**
+
+1. **Install Java 25.** Download the Temurin 25 **JRE** `.msi` from adoptium.net. During setup, turn on "Set JAVA_HOME".
+2. **Download signal-cli.** On github.com/AsamK/signal-cli → Releases, download `signal-cli-<version>.tar.gz` (not the "Linux-native" one). Make a folder like `C:\signal-cli`, then in PowerShell:
+   ```powershell
+   cd C:\signal-cli
+   tar -xf $HOME\Downloads\signal-cli-*.tar.gz
+   cd signal-cli-*\bin
+   ```
+3. **Solve Signal's captcha** on this same PC. Open `https://signalcaptchas.org/registration/generate.html` and solve it. Then right-click **"Open Signal"** → **Copy link**. The link starts with `signalcaptcha://`. It expires quickly, so do step 4 right away. If you get "Invalid captcha", make a new one.
+4. **Register the cat's number** (use `+` and the country code):
+   ```powershell
+   .\signal-cli.bat -a +15551234567 register --captcha "PASTE-THE-signalcaptcha-LINK"
+   ```
+   A landline can't get texts: run it again with `--voice` at the end to get a phone call instead.
+5. **Type in the code** you got:
+   ```powershell
+   .\signal-cli.bat -a +15551234567 verify 123456
+   ```
+6. **Give it a name** (optional):
+   ```powershell
+   .\signal-cli.bat -a +15551234567 updateProfile --given-name "Angry Blob Cat"
+   ```
+7. **Connect it in the app:** Settings → Services → 📱 Signal:
+   - **Choose signal-cli.bat** (in the `bin` folder)
+   - **The cat's Signal number:** the number from step 4
+   - **Only answer these numbers:** YOUR phone number (separate several with commas)
+   - Switch it **On**, then **Save**. The badge should say **Running**.
+8. On your phone, add the cat's number as a contact in Signal and say hi.
+
+**Good to know**
+- It only answers the numbers you allowed. Everyone else gets silence.
+- When the cat wants to do something (draft, file, event), it asks on Signal. Reply **YES** or **NO**.
+- Send **/new** to start a fresh conversation.
+- Your PC must be on with the app running. Messages sent while it's off are answered when it starts.
+- Text only for now: voice notes and pictures aren't read yet.
+
 ## YouTube Music
 
 **Quick tip:** click 🎵 in the top bar and sign in to YouTube Music once. Then just ask: "play some lofi", "pause", "next song", "play my liked songs".
