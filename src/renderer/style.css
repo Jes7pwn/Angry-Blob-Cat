@@ -408,3 +408,41 @@ body.no-anim *, body.no-anim *::before, body.no-anim *::after {
 /* ↻ refresh button spins while checking Ollama */
 #refreshModels.spinning { animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* =====================================================================
+   📎 ATTACHMENTS (v0.20)  —  chips above the typing box, drop glow
+   ===================================================================== */
+.attach-tray {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  padding: 8px 14px 0; border-top: 1px solid var(--line);
+}
+.attach-tray[hidden] { display: none; }
+.attach-chip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 260px;
+  padding: 3px 4px 3px 8px; border-radius: 12px; font-size: 12px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel, var(--bg)));
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.attach-chip img { height: 34px; max-width: 60px; border-radius: 8px; object-fit: cover; }
+.attach-chip .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attach-chip small { color: var(--muted); }
+.attach-chip button { padding: 0 6px; min-height: 0; border: 0; background: transparent; color: var(--muted); }
+.attach-chip button:hover { color: var(--text); }
+.attach-chip.busy { opacity: 0.7; padding-right: 10px; }
+
+/* inside your sent message */
+.attached { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.attached { align-items: flex-start; }
+.attached .attach-chip.sent { padding: 3px 8px; background: color-mix(in srgb, var(--bg) 30%, transparent); }
+.attached .attach-chip.sent img { height: 110px; max-width: 220px; margin: -1px -6px; }
+.attached:only-child { margin-bottom: 0; }
+
+#attach { font-size: 16px; }
+
+/* a file is being dragged over the window */
+body.dropping::after {
+  content: "📎 Drop to attach"; position: fixed; inset: 10px; z-index: 50;
+  display: grid; place-items: center; font-size: 22px; font-weight: 700;
+  border: 3px dashed var(--accent); border-radius: 18px; pointer-events: none;
+  background: color-mix(in srgb, var(--bg) 75%, transparent); color: var(--text);
+}

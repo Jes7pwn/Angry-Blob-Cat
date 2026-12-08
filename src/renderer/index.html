@@ -44,7 +44,9 @@
   <main id="messages" aria-live="polite"></main>
 
   <!-- Where you type -->
+  <div id="attachTray" class="attach-tray" hidden></div>
   <footer>
+    <button id="attach" title="Attach files: code, PDF, Word, pictures (or drag them in, or Ctrl+V a picture)">📎</button>
     <textarea id="input" rows="2" placeholder="Ask me anything… (Enter to send, Shift+Enter for a new line)"></textarea>
     <button id="mic" title="Talk instead of typing (click to start, click again to stop)">🎤</button>
     <button id="send">Send</button>
@@ -168,6 +170,16 @@
             <input type="checkbox" id="imagesFreeVram" />
             Unload the chat model while drawing (keep on: frees graphics memory)
           </label>
+          <p class="note">🖼️ Changing a picture: attach it with 📎 (or paste it), then say "make a watercolor version" or "make it night time". It uses the same model.</p>
+        </div>
+
+        <div class="service">
+          <div class="service-head">
+            <strong>👀 Vision (pictures you attach)</strong> <span id="visionBadge" class="badge">…</span>
+          </div>
+          <p class="note">gpt-oss can't see pictures, so a small vision model looks at them first and tells it what's there. Install one once in a terminal: <code>ollama pull qwen3-vl:8b</code> (about 6 GB). Leave empty to turn it off.</p>
+          <label>Vision model <input id="visionModel" list="visionModels" placeholder="qwen3-vl:8b" /></label>
+          <datalist id="visionModels"></datalist>
         </div>
 
         <div class="service">
@@ -410,6 +422,7 @@
   <script src="markdown.js"></script>
   <script src="buddy.js"></script>
   <script src="buddy-moods.js"></script>
+  <script src="attach.js"></script>
   <script src="theme.js"></script>
   <script src="look.js"></script>
   <script src="player.js"></script>

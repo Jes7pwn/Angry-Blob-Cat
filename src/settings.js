@@ -39,7 +39,9 @@ const DEFAULTS = {
   codeEditor: 'vscode',                 // 'vscode', 'zed' or 'system' (Windows' default app)
   roam: true,
   // 😺 Moods: focus = hold perfectly still; sleepAfter = minutes before napping (0 = never)
-  buddy: { focus: false, sleepAfter: 3, idleMoods: true, reactions: true },                           // let the floating cat scoot around when idle
+  buddy: { focus: false, sleepAfter: 3, idleMoods: true, reactions: true },
+  // 👀 The model that looks at pictures you attach (gpt-oss can't see). '' = off
+  vision: { model: 'qwen3-vl:8b', keepAlive: '5m' },                           // let the floating cat scoot around when idle
   // Notifications and sounds
   alerts: {
     notifyReplies: true,   // Windows notification when an answer finishes while you're away
@@ -88,6 +90,7 @@ function load() {
       memory: { ...DEFAULTS.memory, ...(saved.memory || {}) },
       speed: { ...DEFAULTS.speed, ...(saved.speed || {}) },
       buddy: { ...DEFAULTS.buddy, ...(saved.buddy || {}) },
+      vision: { ...DEFAULTS.vision, ...(saved.vision || {}) },
       voiceInput: { ...DEFAULTS.voiceInput, ...(saved.voiceInput || {}) } };
   } catch {
     return { ...DEFAULTS };

@@ -45,19 +45,24 @@ const TOOLS = {
     description: 'Draw a picture with the local image model (ComfyUI). Use it whenever the user asks you to draw, paint, ' +
       'generate, make or create an image, picture, wallpaper, icon or art. Write the prompt in English as one rich ' +
       'description: subject, setting, style, lighting, colors, camera/composition. Put any text that must appear in the ' +
-      'picture in "double quotes" inside the prompt.',
+      'picture in "double quotes" inside the prompt. To make a new version of / change a picture the user attached ' +
+      '(or the one you just drew), set from_image to its id (or "last") and describe the WHOLE finished picture in the prompt, ' +
+      'not just the change.',
     parameters: {
       type: 'object',
       properties: {
         prompt: { type: 'string', description: 'Detailed English description of the picture.' },
         size: { type: 'string', enum: ['square', 'portrait', 'landscape', 'wide'], description: 'Default "square". "wide" = 16:9 wallpaper.' },
-        count: { type: 'integer', description: 'How many pictures, 1 to 4. Default 1.' }
+        count: { type: 'integer', description: 'How many pictures, 1 to 4. Default 1.' },
+        from_image: { type: 'string', description: 'Start from this picture: an attached picture id like "img_1a2b", or "last". Leave out for a brand-new picture.' },
+        strength: { type: 'number', description: 'Only with from_image. How much to change: 0.3 = small touch-up, 0.6 = new version (default), 0.85 = loose remake.' }
       },
       required: ['prompt']
     },
     run: async (a) => {
       const r = await images.generate(a);
       return `Done: made ${r.files.length} picture${r.files.length === 1 ? '' : 's'} in ${r.seconds} s, saved as ${r.files.join(', ')}. ` +
+        (r.imageId ? `To change it again later, use from_image="${r.imageId}" (or "last"). ` : '') +
         'The picture is already shown to the user in the chat with Open / Folder / Copy buttons. ' +
         'Reply with ONE short in-character line about it; do not repeat the prompt or the file path.';
     }
@@ -300,7 +305,7 @@ const TOOLS = {
   },
   pc_read_file: {
     service: 'pc',
-    description: 'Read a text file (txt, md, csv, json, code...) inside the allowed folders. Needs a full path.',
+    description: 'Read a file inside the allowed folders: text, code (.py, .js...), csv, json, PDF or Word (.docx). Needs a full path.',
     parameters: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
     run: pc.readFile
   },

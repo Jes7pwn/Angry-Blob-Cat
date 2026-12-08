@@ -29,7 +29,8 @@ let ctx = {
   picturesPath: () => '',         // Windows "Pictures" folder
   unloadChatModel: async () => {},// makes Ollama let go of the graphics card
   getSignal: () => null,          // the Stop button
-  onImages: () => {}              // shows finished pictures in the chat
+  onImages: () => {},             // shows finished pictures in the chat
+  resolveImage: () => null        // attachment id / "last" -> { path, width, height }
 };
 function configure(options) { ctx = { ...ctx, ...options }; }
 
@@ -128,6 +129,61 @@ function zImageWorkflow({ prompt, width, height, count }) {
   };
 }
 
+// ---------- 🖼️ Changing a picture you sent (image-to-image) ----------
+//
+// Same model, but instead of starting from random noise it starts from
+// YOUR picture, slightly "blurred into noise". strength decides how much:
+//
+//   0.3 ── small touch-ups (colors, lighting, details), same layout
+//   0.6 ── new version: same idea and layout, new look      (default)
+//   0.85 ─ loose remake: only the rough shapes and colors stay
+//
+//   LoadImage ─► ImageScale ─► VAEEncode ─► RepeatLatentBatch ─┐
+//   (your picture, uploaded to ComfyUI)                         ▼
+//   ...same model, prompt and sampler as above... ─► KSampler (denoise = strength) ─► VAEDecode ─► SaveImage
+function zImageEditWorkflow({ prompt, width, height, count, imageName, strength }) {
+  const wf = zImageWorkflow({ prompt, width, height, count });
+  delete wf[13]; // no empty canvas: we start from your picture
+  wf[40] = { class_type: 'LoadImage', inputs: { image: imageName } };
+  wf[41] = { class_type: 'ImageScale', inputs: { image: ['40', 0], upscale_method: 'lanczos', width, height, crop: 'center' } };
+  wf[42] = { class_type: 'VAEEncode', inputs: { pixels: ['41', 0], vae: ['29', 0] } };
+  wf[43] = { class_type: 'RepeatLatentBatch', inputs: { samples: ['42', 0], amount: count } };
+  wf[3].inputs.latent_image = ['43', 0];
+  wf[3].inputs.denoise = strength;
+  return wf;
+}
+
+// Keep the picture's shape (portrait/landscape) at about 1 megapixel,
+// rounded to multiples of 16 (what the model likes).
+function editSize(w, h) {
+  if (!w || !h) return [1024, 1024];
+  const scale = Math.sqrt((1024 * 1024) / (w * h));
+  const r16 = (n) => Math.max(256, Math.min(2048, Math.round((n * scale) / 16) * 16));
+  return [r16(w), r16(h)];
+}
+
+// Send your picture to ComfyUI's input folder. Returns the name ComfyUI uses.
+async function uploadImage(file) {
+  const form = new FormData();
+  const name = `angry-blob-cat-${path.basename(file)}`;
+  form.append('image', new Blob([fs.readFileSync(file)]), name);
+  form.append('overwrite', 'true');
+  const res = await comfy('/upload/image', { method: 'POST', body: form, timeout: 60000 });
+  const info = await res.json();
+  return info.subfolder ? `${info.subfolder}/${info.name}` : info.name;
+}
+
+// Your own workflow + a picture: put the picture in its "Load Image" box.
+function fillEditWorkflow(wf, { imageName, strength }) {
+  const load = Object.values(wf).find((n) => n.class_type === 'LoadImage');
+  if (!load) throw new Error('Your custom workflow has no "Load Image" box, so it can\'t change pictures. Add one (and VAE Encode), then Export (API) again, or clear the custom workflow to use the built-in one.');
+  load.inputs.image = imageName;
+  for (const node of Object.values(wf)) {
+    if (/KSampler/.test(node.class_type || '') && typeof node.inputs?.denoise === 'number') node.inputs.denoise = strength;
+  }
+  return wf;
+}
+
 // Your own workflow file (Workflow → Export (API) in ComfyUI), for other models.
 function loadWorkflowFile(file) {
   let wf;
@@ -190,6 +246,9 @@ function fillWorkflow(wf, { prompt, width, height, count }) {
 
 function buildWorkflow(job) {
   const file = cfg().workflow;
+  if (job.imageName) {
+    return file ? fillEditWorkflow(fillWorkflow(loadWorkflowFile(file), job), job) : zImageEditWorkflow(job);
+  }
   return file ? fillWorkflow(loadWorkflowFile(file), job) : zImageWorkflow(job);
 }
 
@@ -210,19 +269,31 @@ function isOurPicture(file) {
 }
 
 // Returns { files: [saved paths], dataUrls: [...], seconds }
-async function generate({ prompt, size = 'square', count = 1 }, onProgress = () => {}) {
+// from_image: an attached picture's id (like "img_1a2b"), or "last" = the
+// newest picture you sent or I drew. strength: 0.1-1 (see above).
+async function generate({ prompt, size = 'square', count = 1, from_image: fromImage, strength }, onProgress = () => {}) {
   prompt = String(prompt || '').trim();
   if (!prompt) throw new Error('Say what to draw.');
-  const [width, height] = SIZES[size] || SIZES.square;
+  let [width, height] = SIZES[size] || SIZES.square;
   count = Math.min(4, Math.max(1, Math.round(Number(count) || 1)));
   const signal = ctx.getSignal();
-  const wf = buildWorkflow({ prompt, width, height, count });
+
+  // Starting from a picture? Find it first (before waking up the graphics card).
+  let source = null;
+  if (fromImage) {
+    source = ctx.resolveImage(String(fromImage));
+    if (!source) throw new Error(`I can't find the picture "${fromImage}". Attach it again with 📎 (or paste it), then ask.`);
+    [width, height] = editSize(source.width, source.height);
+    strength = Math.min(1, Math.max(0.1, Number(strength) || 0.6));
+  }
 
   // Is ComfyUI there at all? (A clear message beats a long wait.)
   try { await comfy('/system_stats', { timeout: 4000 }); } catch (err) {
     if (notRunning(err)) throw new Error('ComfyUI isn\'t running. Start the ComfyUI app, then ask again. (Check the address in Settings → Services → 🎨 Images.)');
     throw err;
   }
+  const imageName = source ? await uploadImage(source.path) : '';
+  const wf = buildWorkflow({ prompt, width, height, count, imageName, strength });
 
   // Make room on the graphics card: the chat model steps aside while drawing.
   if (cfg().freeVram) await ctx.unloadChatModel().catch(() => {});
@@ -291,8 +362,10 @@ async function generate({ prompt, size = 'square', count = 1 }, onProgress = () 
       body: JSON.stringify({ unload_models: true, free_memory: true }) }).catch(() => {});
   }
   const result = { files, dataUrls, seconds: Math.round((Date.now() - started) / 1000) };
-  ctx.onImages({ ...result, prompt });
+  // onImages can hand back an id for the new picture, so it can be changed again.
+  const shown = ctx.onImages({ ...result, prompt, width, height });
+  result.imageId = shown?.imageId || '';
   return result;
 }
 
-module.exports = { configure, test, generate, isOurPicture, saveDir, zImageWorkflow, fillWorkflow, findPromptNode, cleanUrl, SIZES, ZIMAGE };
+module.exports = { configure, test, generate, isOurPicture, saveDir, zImageWorkflow, zImageEditWorkflow, editSize, fillWorkflow, fillEditWorkflow, findPromptNode, cleanUrl, SIZES, ZIMAGE };

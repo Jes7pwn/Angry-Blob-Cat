@@ -30,6 +30,7 @@
     [/^(code_make_folder|code_open_in_editor|pc_system_info|pc_open|pc_list_folder|pc_allowed_folders)$/, 'tinkering'],
     [/^music_/, 'vibing'],
     [/^draw_image$/, 'painting'],
+    [/^image_look$/, 'detective'],   // 👀 looking at a picture you attached
     [/^(memory_save|personality_learn|memory_forget)$/, 'noted'],
     [/^(calendar_create_event|tasks_create|tasks_complete|obsidian_add_task|obsidian_complete_task|obsidian_create_note|obsidian_append|gmail_create_draft)$/, 'plotting']
   ];

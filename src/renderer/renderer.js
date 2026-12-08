@@ -160,7 +160,8 @@ function setBusy(on) {
 
 async function send() {
   const text = inputEl.value.trim();
-  if (!text || busy) return;
+  if ((!text && !window.attach.count()) || busy) return;
+  if (window.attach.isBusy()) { addBubble('error', 'Still reading your attachment. One second, then send again.'); return; }
 
   // 🎯 "/focus" turns focus mode on/off (the cat holds perfectly still).
   if (/^\/focus$/i.test(text)) {
@@ -185,8 +186,12 @@ async function send() {
 
   inputEl.value = '';
   window.voice.stopSpeaking(); // a new question interrupts the old answer
-  addRow('user', text);
-  history.push({ role: 'user', content: text });
+  const files = window.attach.take(); // 📎 anything attached goes with this message
+  const userRow = addRow('user', text);
+  if (files.length) window.attach.renderList(userRow.bubble, files);
+  history.push(files.length
+    ? { role: 'user', content: text, attachments: files.map(({ id, name, kind }) => ({ id, name, kind })) }
+    : { role: 'user', content: text });
 
   const { row, bubble, tools } = addRow('assistant');
   showTyping(bubble);
@@ -336,6 +341,7 @@ async function openSettings() {
   showImagesInfo(await window.assistant.imagesInfo());
   $('codeEditor').value = s.codeEditor;
   $('roam').checked = s.roam;
+  fillVision(s.vision);
   $('buddyFocus').checked = s.buddy.focus;
   $('buddyIdleMoods').checked = s.buddy.idleMoods;
   $('buddyReactions').checked = s.buddy.reactions;
@@ -513,6 +519,7 @@ async function saveSettings(event) {
     images: { ...(({ folder, ...kept }) => kept)(await window.assistant.imagesInfo()), comfyUrl: $('comfyUrl').value.trim() || 'http://127.0.0.1:8000', freeVram: $('imagesFreeVram').checked },
     codeEditor: $('codeEditor').value,
     roam: $('roam').checked,
+    vision: { ...s0Vision(), model: $('visionModel').value.trim() },
     buddy: { focus: $('buddyFocus').checked, idleMoods: $('buddyIdleMoods').checked, reactions: $('buddyReactions').checked, sleepAfter: Number($('buddySleepAfter').value) },
     obsidian: { ...(await window.assistant.getSettings()).obsidian, tasksNote: $('tasksNote').value.trim() || 'Tasks.md' },
     theme: editedTheme,
@@ -552,6 +559,24 @@ inputEl.addEventListener('keydown', (e) => {
 
 // Questions typed into the floating cat's mini chat box arrive here,
 // so they join this same conversation.
+// ---------- 👀 Vision model setting ----------
+let savedVision = { model: 'qwen3-vl:8b', keepAlive: '5m' };
+const s0Vision = () => savedVision;
+function fillVision(vision) {
+  savedVision = vision;
+  $('visionModel').value = vision.model;
+  const installed = [...modelEl.options].map((o) => o.value).filter(Boolean);
+  $('visionModels').replaceChildren(...installed.map((m) => Object.assign(document.createElement('option'), { value: m })));
+  const has = installed.some((m) => m === vision.model || m === `${vision.model}:latest`);
+  const badge = $('visionBadge');
+  badge.textContent = !vision.model ? 'Off' : has ? 'Ready' : 'Not installed';
+  badge.className = `badge ${has ? 'ok' : vision.model ? 'warn' : ''}`;
+}
+
+// ---------- 📎 Attachments: button, drag & drop, Ctrl+V pictures ----------
+window.attach.setup({ trayEl: $('attachTray'), dropZone: document.body, button: $('attach'), pasteTarget: inputEl });
+window.attach.onError = (msg) => addBubble('error', `📎 ${msg}`);
+
 window.assistant.onMiniAsk((text) => {
   if (busy) return;
   inputEl.value = text;

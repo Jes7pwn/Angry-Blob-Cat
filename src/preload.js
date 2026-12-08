@@ -6,7 +6,7 @@
 // just passes a message to main.js.
 // ------------------------------------------------------------
 
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('assistant', {
   getSettings: () => ipcRenderer.invoke('settings:get'),
@@ -30,6 +30,11 @@ contextBridge.exposeInMainWorld('assistant', {
   getAvatar: () => ipcRenderer.invoke('avatar:get'),
   chooseAvatar: () => ipcRenderer.invoke('avatar:choose'),
   resetAvatar: () => ipcRenderer.invoke('avatar:reset'),
+  // 📎 Attachments (files, PDFs, pictures)
+  attachPick: () => ipcRenderer.invoke('attach:pick'),
+  attachFile: (filePath) => ipcRenderer.invoke('attach:file', filePath),
+  attachImage: (pic) => ipcRenderer.invoke('attach:image', pic),
+  pathForFile: (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } },
   // 🎨 Your own buddy design (SVG)
   getDesign: () => ipcRenderer.invoke('design:get'),
   chooseDesign: () => ipcRenderer.invoke('design:choose'),

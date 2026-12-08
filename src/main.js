@@ -38,6 +38,7 @@ const music = require('./music');
 const dictation = require('./dictation');
 const images = require('./images');
 const memory = require('./memory');
+const attachments = require('./attachments');
 
 // The local tools read their folders from settings each time they run.
 obsidian.configure(() => settings.load().obsidian);
@@ -64,11 +65,21 @@ images.configure({
   getSignal: () => currentChat?.signal,
   // A finished picture goes to the big chat window (as an image card)
   // and to the floating cat's mini chat (as a small preview).
-  onImages: ({ files, dataUrls, prompt }) => {
+  onImages: ({ files, dataUrls, prompt, width, height }) => {
     const pics = files.map((file, i) => ({ file, dataUrl: dataUrls[i] }));
     if (win && !win.isDestroyed()) win.webContents.send('chat:image', { prompt, pics });
     if (buddyWin && !buddyWin.isDestroyed()) buddyWin.webContents.send('mini:image', { pic: pics[0] });
     alerts.actionFinished('🎨 Picture ready', files[0]);
+    // Remember it as "the last picture", so "now make it pink" works next.
+    try { return { imageId: attachments.addExistingImage(files[0], { width, height }).id }; } catch { return {}; }
+  },
+  // from_image: an attached picture id, "last", or one of our saved pictures.
+  resolveImage: (ref) => {
+    if (ref === 'last') return attachments.lastImage();
+    const a = attachments.get(ref);
+    if (a?.kind === 'image') return a;
+    if (images.isOurPicture(ref) && fs.existsSync(ref)) return attachments.get(attachments.addExistingImage(ref).id);
+    return null;
   }
 });
 
@@ -529,13 +540,25 @@ ipcMain.handle('chat:send', async (event, history) => {
   const sender = event.sender;
   // ⚡ Only the newest messages of a long chat (old ones slow every answer down).
   const recent = history.slice(-(s.speed.historyLimit || 30));
+  // 📎 Attached files become text the model can read; pictures get looked at
+  // by the vision model first (gpt-oss can't see). Results are remembered,
+  // so older messages don't get looked at again.
+  for (let i = 0; i < recent.length; i++) {
+    const m = recent[i];
+    if (m.role !== 'user' || !m.attachments?.length) { recent[i] = { role: m.role, content: m.content }; continue; }
+    const content = await attachments.expand(m, {
+      onLook: () => { setBuddyState('thinking', '👀 Looking at your picture…', 'image_look'); event.sender.send('chat:tool', '👀 Looking at your picture'); }
+    });
+    recent[i] = { role: 'user', content, original: m.content };
+  }
   // 🧠 Add the time and any matching memories/notes to the NEWEST message only.
   const last = recent[recent.length - 1];
   if (last?.role === 'user') {
     const extra = `\n\n[Time now: ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}]` +
-      (await memory.recall(last.content).catch(() => ''));
-    recent[recent.length - 1] = { ...last, content: last.content + extra };
+      (await memory.recall(last.original ?? last.content).catch(() => ''));
+    recent[recent.length - 1] = { role: 'user', content: last.content + extra };
   }
+  for (const m of recent) delete m.original;
   const messages = [{ role: 'system', content: buildSystemPrompt(s, enabled) }, ...recent];
   setBuddyState('thinking', 'Thinking…');
   busy = true;
@@ -827,6 +850,41 @@ ipcMain.handle('avatar:reset', () => {
   const old = avatarFile();
   if (old) fs.unlinkSync(old);
   avatarChanged();
+});
+
+// ---------- 📎 Attachments (see attachments.js) ----------
+attachments.configure({ dir: () => app.getPath('userData'), settings, ollamaChat: ollama.chat });
+setTimeout(() => { try { attachments.cleanOld(); } catch { /* not important */ } }, 30000);
+
+ipcMain.handle('attach:pick', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: 'Attach files',
+    properties: ['openFile', 'multiSelections'],
+    filters: [
+      { name: 'Everything I can read', extensions: ['pdf', 'docx', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', ...attachments.TEXT_EXT] },
+      { name: 'All files', extensions: ['*'] }
+    ]
+  });
+  return canceled ? [] : filePaths;
+});
+
+// Pictures go back to the window to be shrunk; everything else is read here.
+const PICTURE_TYPES = { png: 'png', jpg: 'jpeg', jpeg: 'jpeg', webp: 'webp', gif: 'gif', bmp: 'bmp' };
+ipcMain.handle('attach:file', async (_e, filePath) => {
+  try {
+    const file = String(filePath);
+    if (attachments.kindOf(file) === 'image') {
+      if (fs.statSync(file).size > 25 * 1024 * 1024) return { error: 'That picture is over 25 MB.' };
+      const type = PICTURE_TYPES[path.extname(file).slice(1).toLowerCase()];
+      return { name: path.basename(file), image: `data:image/${type};base64,${fs.readFileSync(file).toString('base64')}` };
+    }
+    return await attachments.addFile(file);
+  } catch (err) {
+    return { error: err.message };
+  }
+});
+ipcMain.handle('attach:image', (_e, pic) => {
+  try { return attachments.addImage(pic); } catch (err) { return { error: err.message }; }
 });
 
 // ---------- Your own buddy design (an SVG drawing) ----------

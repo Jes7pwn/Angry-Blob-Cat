@@ -6,7 +6,7 @@ A grumpy-but-helpful chibi cat blob that lives on your Windows desktop. It's a p
 
 **Quick tip:** press **Ctrl + Shift + Space** anywhere in Windows to open the cat, or shrink it back to the floating buddy. Closing the window only hides it to the tray. To quit, right-click the tray icon and choose **Quit**.
 
-Current version: **0.19.0**
+Current version: **0.20.0**
 
 ---
 
@@ -16,7 +16,7 @@ Current version: **0.19.0**
 2. [Getting started](#getting-started)
 3. [Everyday use](#everyday-use): chat, buddy, mini chat, characters
 4. [Settings at a glance](#settings-at-a-glance)
-5. Services: [Google](#google-gmail-calendar-tasks-drive) · [Obsidian](#obsidian-notes-and-to-dos) · [Memory & speed](#memory--speed) · [PC](#pc-tools) · [Code](#code-tools) · [Web](#web-fetching) · [YouTube Music](#youtube-music) · [Images](#images-draw-pictures-with-comfyui)
+5. Services: [Google](#google-gmail-calendar-tasks-drive) · [Obsidian](#obsidian-notes-and-to-dos) · [Memory & speed](#memory--speed) · [PC](#pc-tools) · [Code](#code-tools) · [Web](#web-fetching) · [YouTube Music](#youtube-music) · [Images](#images-draw-pictures-with-comfyui) · [📎 Attachments](#-attachments-files-pdfs-pictures)
 6. [Sounds, voice & dictation](#sounds-voice--dictation)
 7. [Look & themes](#look--themes)
 8. [Updates & releases](#updates--releases)
@@ -40,6 +40,7 @@ Current version: **0.19.0**
 | 🌐 | Read web pages you link | "Summarize https://…" |
 | 🎵 | YouTube Music with a player bar | "Play some lofi" / "next song" |
 | 🎨 | Draw pictures with ComfyUI | "Draw a grumpy cat in a wizard hat" |
+| 📎 | Attach code, PDFs, Word files and pictures; make new versions of a picture | 📎 button, drag & drop, or Ctrl+V |
 | 🔔 | Notifications and custom sounds (.mp3 / .wav) | (answer finished while you were away) |
 | 🗣️ | Animal-babble voice or real Windows voices | 🔇 / 🔊 button |
 | 🎤 | Talk instead of typing (Windows dictation) | 🎤 button |
@@ -171,7 +172,7 @@ Switching animals also switches colors, unless you made custom colors. Each char
 | Tab | What's there |
 |-----|--------------|
 | **General** | Start with Windows, roaming, 😺 moods (focus mode, sleep time), the show/hide shortcut, and the base personality (system prompt) |
-| **Services** | The **service linker**: Ollama status and address, Google, Web, 🎵 YouTube Music, 🎨 Images, Obsidian, PC and Code. Each has an **On** switch. A service that's off can't be used at all. |
+| **Services** | The **service linker**: Ollama status and address, Google, Web, 🎵 YouTube Music, 🎨 Images, 👀 Vision, Obsidian, PC and Code. Each has an **On** switch. A service that's off can't be used at all. |
 | **Theme** | Character, 11 color presets or your own colors, and ✨ **Look** (fonts, bubbles, glass, background). Live preview; **Cancel** undoes it. |
 | **Sounds & Voice** | Notifications, sounds, voice style, and 🎤 voice input |
 | **Memory & Speed** | Memory on/off, search by meaning, embedding model, index status, and speed options |
@@ -411,6 +412,63 @@ Under each picture: **Open** (your photo viewer), **Folder** (shows the file), *
 
 ---
 
+## 📎 Attachments (files, PDFs, pictures)
+
+**Quick tip:** press **Ctrl+V** in the typing box to attach a screenshot. Then ask "what's wrong in this error?" or "make a watercolor version".
+
+```
+ 📎 / drag & drop / Ctrl+V
+        │
+        ├─ .py .js .txt .md .csv .json .ipynb ... ─► the text goes with your message
+        ├─ .pdf ─────────────────────────────────► its text is pulled out, page by page
+        ├─ .docx (Word) ─────────────────────────► its text is pulled out
+        └─ pictures (png jpg webp gif bmp) ──────► 👀 a vision model looks at it and
+                                                    tells gpt-oss what's in it
+                                                         │
+                         "make it night time" ───────────┴─► 🎨 ComfyUI makes a new version
+```
+
+### Attach something
+
+1. Click **📎** (left of the typing box) and pick one or more files. Or **drag files** onto the window, or **Ctrl+V** a picture.
+2. Each file shows as a chip above the typing box, like `🐍 game.py 2 KB ✕`. Click **✕** to remove one.
+3. Type your question (or nothing) and press **Send**.
+
+Limits: 25 MB per file. Very long files are cut after about 40,000 characters (roughly 10,000 words). A ⚠️ on a chip means the file couldn't be read, for example a scanned PDF with no text in it.
+
+### Pictures: one-time setup
+
+gpt-oss can't see pictures, so a small **vision model** looks first and describes what's there.
+
+1. Open a terminal (PowerShell) and run: `ollama pull qwen3-vl:8b` (about 6 GB, once).
+2. **⚙ Settings → Services → 👀 Vision**: the badge should say **Ready**. (You can type a different vision model there, such as `gemma3:12b`. Leave it empty to turn this off.)
+
+With the 3090's 24 GB, gpt-oss:20b and qwen3-vl:8b fit at the same time.
+
+### Make new versions of a picture
+
+Needs **🎨 Images** set up (see [Images](#images-draw-pictures-with-comfyui)). It uses the same Z-Image Turbo model, so no extra download is needed.
+
+1. Attach the picture (📎 or Ctrl+V).
+2. Ask for the change: "make a watercolor version", "make it night time", "turn this sketch into a 3D render".
+3. The cat calls `draw_image` with your picture as the starting point. Keep going with "now make it pinker": it starts from the last picture each time.
+
+How much it changes (the cat picks; you can ask for "a small change" or "a loose remake"):
+
+| strength | Result |
+|----------|--------|
+| 0.3 | Small touch-ups. Same layout, new colors and details |
+| 0.6 | New version. Same idea and layout, new look (default) |
+| 0.85 | Loose remake. Only the rough shapes and colors stay |
+
+> This is **image-to-image**: great for style changes and redraws. For exact edits ("remove the cup, keep everything else"), an edit model like Qwen-Image-Edit does better. Load its ComfyUI workflow with **Use my own workflow…**. The app fills in your picture's **Load Image** box and the prompt.
+
+**PC files too:** with **PC** turned on, the cat can also read PDFs and Word files in your allowed folders ("summarize C:\Users\me\Documents\report.pdf").
+
+Copies of attachments are kept in `%APPDATA%\desktop-assistant\attachments` for 30 days, so the chat can still use them later in the conversation. Nothing is uploaded: the vision model and ComfyUI run on your PC.
+
+---
+
 ## Sounds, voice & dictation
 
 **Quick tip:** click 🔇 in the top bar to turn on "read answers aloud" (it becomes 🔊). Click 🎤 next to Send and just talk.
@@ -572,6 +630,7 @@ npm start
 | `src/renderer/markdown.js` | Markdown + DOMPurify + code colors |
 | `src/renderer/buddy.js` · `buddy.css` | Characters (SVG), mood faces and props, and their animations |
 | `assets/templates/*.svg` · `docs/CUSTOM-DESIGN.md` | Templates and guide for drawing your own buddy |
+| `src/attachments.js` · `src/renderer/attach.js` | 📎 Reading attached files (pdf.js, mammoth), the vision model, and the attach chips |
 | `src/renderer/buddy-moods.js` | Picks the mood: sleep, idle moods, reactions, tool moods, focus mode |
 | `src/renderer/theme.js` · `look.js` | Colors, and fonts/bubbles/glass/background |
 | `src/renderer/voice.js` · `babble.js` · `stt.mjs` | Sounds, talking, babble voice, Whisper |

@@ -19,6 +19,7 @@ const { isInside } = require('./safepath');
 
 const MAX_READ_BYTES = 2 * 1024 * 1024;
 const MAX_TEXT = 8000;
+const MAX_DOC_TEXT = 20000; // PDFs / Word files are longer, so allow more
 const MAX_WALK = 20000;
 const SKIP_DIRS = new Set(['node_modules', '.git', '$RECYCLE.BIN', 'System Volume Information', 'AppData']);
 
@@ -96,6 +97,13 @@ async function readFile({ path: p }) {
   const file = checkPath(p);
   const st = fs.statSync(file);
   if (st.isDirectory()) throw new Error('That\'s a folder. Use pc_list_folder.');
+  // 📄 PDFs and Word files: pull the text out (see attachments.js).
+  if (/\.(pdf|docx)$/i.test(file)) {
+    if (st.size > 25 * 1024 * 1024) throw new Error(`That file is ${sizeText(st.size)}, too big to read.`);
+    const doc = await require('../attachments').extractText(file);
+    if (!doc.text) return doc.note || 'I couldn\'t find any text in that file.';
+    return { path: file, pages: doc.pages, text: doc.text.length > MAX_DOC_TEXT ? `${doc.text.slice(0, MAX_DOC_TEXT)}\n…(cut off)` : doc.text };
+  }
   if (st.size > MAX_READ_BYTES) throw new Error(`That file is ${sizeText(st.size)}, too big to read.`);
   const buf = fs.readFileSync(file);
   if (buf.includes(0)) return `"${path.basename(file)}" isn't a text file, so I can't read it. I can open it for you with pc_open.`;
