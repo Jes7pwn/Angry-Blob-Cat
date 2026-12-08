@@ -404,3 +404,7 @@ body.no-anim *, body.no-anim *::before, body.no-anim *::after {
 }
 .look-grid > label { min-width: 0; }
 .look-grid select, .look-grid input[type="range"] { display: block; width: 100%; margin-top: 4px; }
+
+/* ↻ refresh button spins while checking Ollama */
+#refreshModels.spinning { animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

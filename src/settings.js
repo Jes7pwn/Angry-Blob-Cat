@@ -74,6 +74,9 @@ function settingsPath() {
 function load() {
   try {
     const saved = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
+    // "localhost" can mean the IPv6 address ::1 in Node.js, but Ollama on Windows only
+    // listens on 127.0.0.1, so "localhost" can fail even while Ollama runs. Use the number.
+    if (saved.ollamaUrl) saved.ollamaUrl = String(saved.ollamaUrl).replace(/\/\/localhost(?=[:/]|$)/i, '//127.0.0.1');
     // saved values win over defaults; services are merged so new ones get their default
     return { ...DEFAULTS, ...saved, services: { ...DEFAULTS.services, ...(saved.services || {}) },
       obsidian: { ...DEFAULTS.obsidian, ...(saved.obsidian || {}) },

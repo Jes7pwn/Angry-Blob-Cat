@@ -348,6 +348,49 @@ ipcMain.handle('settings:save', (_event, changes) => {
   return { settings: next, hotkeyOk: ok };
 });
 
+// ---------- Waiting for Ollama ----------
+//
+// At Windows login the app often starts BEFORE Ollama is ready, so one
+// check at startup isn't enough. We keep asking until Ollama answers:
+//
+//   app starts ─► ask Ollama ─► no answer? ask again in 2 s (for 2 min),
+//                     │                    then every 15 s
+//                     └─ answers ─► tell the window (it reloads the model list)
+//                                 ─► warm up the model, build the memory index
+//
+// After that we keep checking every 30 s, so if Ollama stops or restarts
+// the window finds out by itself.
+let ollamaUp = null;           // null = don't know yet
+let ollamaTimer = null;
+const ollamaStarted = Date.now();
+
+async function checkOllamaNow() {
+  const s = settings.load();
+  let models = [];
+  let up = false;
+  try { models = await ollama.listModels(s.ollamaUrl); up = true; } catch { up = false; }
+  if (up !== ollamaUp) {
+    ollamaUp = up;
+    win?.webContents.send('ollama:status', { up, models });
+    if (up) {
+      if (s.speed.warmUp) ollama.warmUp(s.ollamaUrl, s.model || models[0], s.speed.keepAlive);
+      memory.scheduleIndex(2000);
+    }
+  }
+  return { up, models };
+}
+
+function watchOllama() {
+  clearTimeout(ollamaTimer);
+  checkOllamaNow().finally(() => {
+    const delay = ollamaUp ? 30000 : (Date.now() - ollamaStarted < 120000 ? 2000 : 15000);
+    ollamaTimer = setTimeout(watchOllama, delay);
+  });
+}
+
+// The window's ↻ button: check right now.
+ipcMain.handle('ollama:check', () => checkOllamaNow());
+
 ipcMain.handle('models:list', async () => {
   const { ollamaUrl } = settings.load();
   return ollama.listModels(ollamaUrl);
@@ -786,7 +829,8 @@ app.whenReady().then(() => {
   setInterval(() => memory.scheduleIndex(0), 15 * 60 * 1000);
 
   // ⚡ Load the chat model now, so the first question doesn't wait for it.
-  { const s = settings.load(); if (s.speed.warmUp) ollama.warmUp(s.ollamaUrl, s.model, s.speed.keepAlive); }
+  // (The warm-up happens in watchOllama, as soon as Ollama answers.)
+  watchOllama();
 
   // Allow the microphone (for voice input) and nothing else.
   const { session } = require('electron');

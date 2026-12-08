@@ -6,7 +6,7 @@ A grumpy-but-helpful chibi cat blob that lives on your Windows desktop. It's a p
 
 **Quick tip:** press **Ctrl + Shift + Space** anywhere in Windows to open the cat, or shrink it back to the floating buddy. Closing the window only hides it to the tray. To quit, right-click the tray icon and choose **Quit**.
 
-Current version: **0.17.0**
+Current version: **0.17.1**
 
 ---
 
@@ -453,7 +453,7 @@ Your settings, sign-ins and memory live in `%APPDATA%\desktop-assistant`, so the
 
 | Problem | Fix |
 |---------|-----|
-| "I can't reach Ollama" | Start Ollama (llama icon in the tray). Check the address in Settings → Services. |
+| "⏳ Waiting for Ollama…" | The app keeps checking by itself (every 2 seconds at startup), so it connects as soon as Ollama is ready. Click **↻** next to the model list to check right away. Still stuck? Check the address in Settings → Services. |
 | Tools don't get used | Pick a tool-capable model like `gpt-oss:20b`, and check the service is **On**. |
 | Memory says the model is missing | Run `ollama pull embeddinggemma`, then **Rebuild index** in Settings → Memory & Speed. |
 | Google stopped working | In "Testing" mode Google signs you out every 7 days: **Disconnect**, then **Connect Google**. |

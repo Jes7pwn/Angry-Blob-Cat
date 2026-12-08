@@ -162,7 +162,12 @@ async function send() {
   const text = inputEl.value.trim();
   if (!text || busy) return;
   if (!modelEl.value) {
-    addBubble('error', 'No model selected. Open a terminal and run:  ollama pull llama3.2');
+    // Maybe Ollama only just started: check once more before complaining.
+    const { up } = await window.assistant.checkOllama();
+    if (up) await loadModels();
+  }
+  if (!modelEl.value) {
+    addBubble('error', 'I can\'t reach Ollama yet. Make sure it\'s running (llama icon in the tray), then click ↻ at the top. If it is running, check the address in ⚙ Settings → Services.');
     return;
   }
 
@@ -260,10 +265,28 @@ async function loadModels() {
     modelEl.value = models.includes(s.model) ? s.model : models[0];
     if (modelEl.value !== s.model) await window.assistant.saveSettings({ model: modelEl.value });
   } catch (err) {
-    modelEl.add(new Option('Ollama not running', ''));
-    addBubble('error', friendlyError(String(err.message || err)));
+    // Not an error bubble: Ollama is often just still starting. main.js keeps
+    // checking and tells us the moment it answers (onOllamaStatus below).
+    modelEl.add(new Option('⏳ Waiting for Ollama…', ''));
   }
 }
+
+// main.js keeps checking Ollama and tells us when it comes up or goes away.
+window.assistant.onOllamaStatus(({ up }) => {
+  if (up) loadModels();
+  else { modelEl.replaceChildren(new Option('⏳ Waiting for Ollama…', '')); }
+});
+
+// ↻ button: check again right now.
+$('refreshModels').addEventListener('click', async () => {
+  const btn = $('refreshModels');
+  btn.classList.add('spinning');
+  modelEl.replaceChildren(new Option('Checking Ollama…', ''));
+  const { up } = await window.assistant.checkOllama();
+  if (up) await loadModels();
+  else modelEl.replaceChildren(new Option('⏳ Waiting for Ollama…', ''));
+  setTimeout(() => btn.classList.remove('spinning'), 400);
+});
 
 // ---------- Settings panel ----------
 

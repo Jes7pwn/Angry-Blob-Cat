@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('assistant', {
   getSettings: () => ipcRenderer.invoke('settings:get'),
   saveSettings: (changes) => ipcRenderer.invoke('settings:save', changes),
   listModels: () => ipcRenderer.invoke('models:list'),
+  checkOllama: () => ipcRenderer.invoke('ollama:check'),
+  onOllamaStatus: (callback) => ipcRenderer.on('ollama:status', (_event, st) => callback(st)),
   send: (messages) => ipcRenderer.invoke('chat:send', messages),
   stop: () => ipcRenderer.invoke('chat:stop'),
 

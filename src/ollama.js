@@ -12,7 +12,8 @@
 
 // Ask Ollama which models you have downloaded (like "gpt-oss:20b").
 async function listModels(baseUrl) {
-  const res = await fetch(`${baseUrl}/api/tags`);
+  // Give up after 5 seconds, so a slow start never leaves the app hanging.
+  const res = await fetch(`${baseUrl}/api/tags`, { signal: AbortSignal.timeout(5000) });
   if (!res.ok) throw new Error(`Ollama answered ${res.status}`);
   const data = await res.json();
   return data.models.map((m) => m.name);
