@@ -37,7 +37,9 @@ const DEFAULTS = {
   speed: { keepAlive: '30m', thinking: 'low', historyLimit: 30, warmUp: true },
   pcFolders: [],                        // folders the PC tools may look in (and code tools may write in)
   codeEditor: 'vscode',                 // 'vscode', 'zed' or 'system' (Windows' default app)
-  roam: true,                           // let the floating cat scoot around when idle
+  roam: true,
+  // 😺 Moods: focus = hold perfectly still; sleepAfter = minutes before napping (0 = never)
+  buddy: { focus: false, sleepAfter: 3, idleMoods: true, reactions: true },                           // let the floating cat scoot around when idle
   // Notifications and sounds
   alerts: {
     notifyReplies: true,   // Windows notification when an answer finishes while you're away
@@ -85,6 +87,7 @@ function load() {
       voice: { ...DEFAULTS.voice, ...(saved.voice || {}) },
       memory: { ...DEFAULTS.memory, ...(saved.memory || {}) },
       speed: { ...DEFAULTS.speed, ...(saved.speed || {}) },
+      buddy: { ...DEFAULTS.buddy, ...(saved.buddy || {}) },
       voiceInput: { ...DEFAULTS.voiceInput, ...(saved.voiceInput || {}) } };
   } catch {
     return { ...DEFAULTS };

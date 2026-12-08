@@ -74,6 +74,31 @@
           <input type="checkbox" id="roam" />
           Let the cat roam (it scoots around when minimized and idle)
         </label>
+        <fieldset class="moods-box">
+          <legend>😺 Moods</legend>
+          <label class="check">
+            <input type="checkbox" id="buddyFocus" />
+            🎯 Focus mode: hold perfectly still (also in the tray menu, or type /focus)
+          </label>
+          <label class="check">
+            <input type="checkbox" id="buddyIdleMoods" />
+            Idle moods (plotting, typing, tinkering, staring at your mouse…)
+          </label>
+          <label class="check">
+            <input type="checkbox" id="buddyReactions" />
+            Reactions (grabbed, angry, happy, purring when petted…)
+          </label>
+          <label>Fall asleep after
+            <select id="buddySleepAfter">
+              <option value="1">1 minute</option>
+              <option value="3">3 minutes</option>
+              <option value="5">5 minutes</option>
+              <option value="10">10 minutes</option>
+              <option value="30">30 minutes</option>
+              <option value="0">Never</option>
+            </select>
+          </label>
+        </fieldset>
         <label>Show/hide shortcut
           <input id="hotkey" placeholder="Control+Shift+Space" />
         </label>
@@ -373,6 +398,7 @@
   <script src="../../node_modules/@highlightjs/cdn-assets/highlight.min.js"></script>
   <script src="markdown.js"></script>
   <script src="buddy.js"></script>
+  <script src="buddy-moods.js"></script>
   <script src="theme.js"></script>
   <script src="look.js"></script>
   <script src="player.js"></script>

@@ -6,7 +6,7 @@ A grumpy-but-helpful chibi cat blob that lives on your Windows desktop. It's a p
 
 **Quick tip:** press **Ctrl + Shift + Space** anywhere in Windows to open the cat, or shrink it back to the floating buddy. Closing the window only hides it to the tray. To quit, right-click the tray icon and choose **Quit**.
 
-Current version: **0.17.1**
+Current version: **0.18.0**
 
 ---
 
@@ -111,6 +111,40 @@ Anything that changes something (drafts, events, files, notes) **asks Yes/No fir
 - **Roaming:** when it's idle, the cat **scoots** around in little hops. Touching it makes it sit still for 30 seconds. Turn it off in **Settings → General**.
 - **Your own picture:** **Settings → Theme → Choose avatar image** (PNG, GIF, JPG, WEBP or SVG; animated GIFs work).
 
+### Moods and reactions (v0.18)
+
+**Quick tip:** type **`/focus`** in the chat (or use the tray menu) to make the cat hold perfectly still. Type it again to undo.
+
+Only one mood shows at a time. The strongest one wins:
+
+```
+ 1. 🎯 Focus mode ........ headband, no movement at all
+ 2. Reactions (seconds) .. >.< grabbed · 💢 angry · @@ dizzy · ✨ happy · 💕 love · ! startled · ♪ purr
+ 3. Using a tool ......... 👓 reading · 🔍 detective · ⌨️ typing · 🔧 tinkering · 🎧 vibing · 🖌️ painting · 💡 noted · 😈 plotting
+ 4. 💤 Asleep ............ eyes closed, Zzz
+ 5. Idle moods (random) .. 😈 plotting · ⌨️ typing on a laptop · 🔧 tinkering · 🔴 staring at your mouse · 👅 grooming · 👀 looking around · 🥱 yawn
+ 6. Normal ............... bob and blink
+```
+
+| What you do | What the cat does |
+|-------------|-------------------|
+| Leave it alone for a few minutes (half as long after 11 PM) | Yawns, then **falls asleep** (Zzz). The sleeping cat doesn't roam. |
+| Hover over it, click it, type, or send a message | **Wakes up** with a stretch |
+| Drag the floating cat | **Holds still, >.< face** and a sweat drop |
+| Keep holding it more than 1.5 s | Gets **angry** 💢 |
+| Shake it left and right while dragging | **Dizzy** @@ when you let go |
+| Wiggle the mouse over it (petting) | **Purrs** ♪ |
+| Say "thanks", "good cat", "love you" | 💕 hearts |
+| Say "treat", "fish", "snack" | ✨ happy hop |
+| Say "pet" or "pat" | Purrs |
+| Say "bad cat", "stupid", "shut up" | 💢 angry |
+| Say "good night" or "nap" | Falls asleep after answering |
+| Say "boo" or "!!!" | Startled ! |
+| An action finishes (event made, file written…) | ✨ happy |
+| Something fails | Startled ! |
+
+Turn idle moods, reactions, sleep time and focus mode on or off in **Settings → General → 😺 Moods**.
+
 ### Characters
 
 | Character | Look | Personality | Starting colors |
@@ -126,7 +160,7 @@ Switching animals also switches colors, unless you made custom colors. Each char
 
 | Tab | What's there |
 |-----|--------------|
-| **General** | Start with Windows, roaming, the show/hide shortcut, and the base personality (system prompt) |
+| **General** | Start with Windows, roaming, 😺 moods (focus mode, sleep time), the show/hide shortcut, and the base personality (system prompt) |
 | **Services** | The **service linker**: Ollama status and address, Google, Web, 🎵 YouTube Music, 🎨 Images, Obsidian, PC and Code. Each has an **On** switch. A service that's off can't be used at all. |
 | **Theme** | Character, 11 color presets or your own colors, and ✨ **Look** (fonts, bubbles, glass, background). Live preview; **Cancel** undoes it. |
 | **Sounds & Voice** | Notifications, sounds, voice style, and 🎤 voice input |
@@ -526,7 +560,8 @@ npm start
 | `src/local/obsidian.js` · `pc.js` · `code.js` · `safepath.js` | Obsidian, PC files, code files, and the folder fence |
 | `src/renderer/renderer.js` · `index.html` · `style.css` | The chat window and Settings |
 | `src/renderer/markdown.js` | Markdown + DOMPurify + code colors |
-| `src/renderer/buddy.js` · `buddy.css` | Characters (SVG) and their animations |
+| `src/renderer/buddy.js` · `buddy.css` | Characters (SVG), mood faces and props, and their animations |
+| `src/renderer/buddy-moods.js` | Picks the mood: sleep, idle moods, reactions, tool moods, focus mode |
 | `src/renderer/theme.js` · `look.js` | Colors, and fonts/bubbles/glass/background |
 | `src/renderer/voice.js` · `babble.js` · `stt.mjs` | Sounds, talking, babble voice, Whisper |
 | `src/renderer/player.js` | The music player bar |

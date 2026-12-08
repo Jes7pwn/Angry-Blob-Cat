@@ -105,3 +105,206 @@
 /* Your own picture: a gentle bounce while talking, fade while thinking. */
 .buddy.talking .buddy-img  { animation: bob 0.5s ease-in-out infinite; }
 .buddy.thinking .buddy-img { opacity: 0.7; }
+
+/* =====================================================================
+   MOODS (v0.18)  —  buddy-moods.js puts ONE "mood-..." class on the buddy.
+   Every extra face/prop is hidden until its mood shows it.
+
+   idle moods:   sleep · waking · plotting · typing · tinkering · stare
+                 grooming · lookaround · yawn · focus
+   reactions:    grabbed · angry · dizzy · happy · love · startled · purr
+   tool moods:   reading · detective · typing · tinkering · vibing
+                 painting · noted · plotting
+   ===================================================================== */
+
+.buddy .fx > * { display: none; }
+.buddy .fx path, .buddy .fx rect, .buddy .fx circle, .buddy .fx ellipse { transform-box: fill-box; transform-origin: center; }
+
+/* look of each extra part */
+.buddy .f-closed path, .buddy .f-happy path, .buddy .f-squeeze path, .buddy .f-angry path,
+.buddy .m-smirk, .buddy .m-frown, .buddy .m-squiggle {
+  stroke: var(--buddy-eye); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; fill: none;
+}
+.buddy .f-lids rect { fill: var(--buddy-body); }
+.buddy .f-spiral circle { fill: #fff; }
+.buddy .f-spiral .spin { stroke: var(--buddy-eye); stroke-width: 1.8; fill: none; }
+.buddy .m-yawn { fill: var(--buddy-eye); }
+.buddy .m-tongue, .buddy .p-hearts path { fill: #ff6f91; }
+.buddy text { font: 700 14px "Nunito Variable", "Segoe UI", sans-serif; fill: var(--buddy-inner); }
+.buddy .p-zzz text { fill: var(--text, #ececf1); opacity: 0.85; }
+.buddy .p-laptop .screen { fill: #2a2a35; }
+.buddy .p-laptop .glow { fill: var(--accent, #7c5cff); opacity: 0.8; }
+.buddy .p-laptop .base { fill: #9a9ab0; }
+.buddy .paw, .buddy .p-paw { fill: var(--buddy-body); stroke: var(--buddy-eye); stroke-width: 1; stroke-opacity: 0.35; }
+.buddy .p-wrench .tool { fill: #b8bcc8; stroke: #6d7180; stroke-width: 1.2; }
+.buddy .spark path, .buddy .p-sparkles path { fill: #ffd166; }
+.buddy .p-magnifier circle { fill: rgb(180 220 255 / 0.25); stroke: #c08a5b; stroke-width: 3; }
+.buddy .p-magnifier path { stroke: #8a5a2b; stroke-width: 5; stroke-linecap: round; }
+.buddy .p-glasses rect { fill: rgb(255 255 255 / 0.12); stroke: var(--buddy-eye); stroke-width: 2.2; }
+.buddy .p-glasses path { stroke: var(--buddy-eye); stroke-width: 2.2; }
+.buddy .p-headphones .band { stroke: #2b2b33; stroke-width: 4; fill: none; }
+.buddy .p-headphones rect { fill: #ff6f91; stroke: #2b2b33; stroke-width: 1.5; }
+.buddy .p-anger path { stroke: #ff3b3b; stroke-width: 3; stroke-linecap: round; fill: none; }
+.buddy .p-bang { font-size: 30px; fill: #ffd166; }
+.buddy .p-brush .handle { stroke: #c08a5b; stroke-width: 4; stroke-linecap: round; }
+.buddy .p-brush .tip { fill: var(--accent, #7c5cff); }
+.buddy .p-brush .paint circle:nth-child(1) { fill: #ff6f91; }
+.buddy .p-brush .paint circle:nth-child(2) { fill: #4cc3ff; }
+.buddy .p-brush .paint circle:nth-child(3) { fill: #ffd166; }
+.buddy .p-bulb circle { fill: #ffe066; filter: drop-shadow(0 0 4px #ffe066); }
+.buddy .p-bulb rect { fill: #9a9ab0; }
+.buddy .p-sweat { fill: #7fd3ff; }
+.buddy .p-headband rect { fill: #ff4d4d; }
+.buddy .p-headband path { stroke: #ff4d4d; stroke-width: 3; stroke-linecap: round; }
+.buddy .p-hehe { font-size: 11px; fill: var(--muted, #9a9ab0); }
+
+/* small helpers: hide the normal eyes / mouth / brows when a mood replaces them */
+.buddy[class*="mood-"] .eyes { transition: transform 0.15s; }
+.buddy.mood-sleep .eyes, .buddy.mood-waking .eyes, .buddy.mood-grabbed .eyes, .buddy.mood-dizzy .eyes,
+.buddy.mood-happy .eyes, .buddy.mood-love .eyes, .buddy.mood-purr .eyes, .buddy.mood-grooming .eyes,
+.buddy.mood-yawn .eyes { opacity: 0; }
+.buddy.mood-sleep .mouth-w, .buddy.mood-waking .mouth-w, .buddy.mood-grabbed .mouth-w, .buddy.mood-dizzy .mouth-w,
+.buddy.mood-plotting .mouth-w, .buddy.mood-angry .mouth-w, .buddy.mood-yawn .mouth-w, .buddy.mood-startled .mouth-w { opacity: 0; }
+.buddy.mood-angry .brows, .buddy.mood-sleep .brows, .buddy.mood-happy .brows, .buddy.mood-love .brows,
+.buddy.mood-purr .brows, .buddy.mood-focus .brows { opacity: 0; }
+
+/* ---------- 💤 sleep: eyes closed, Zzz floats, slow breathing, ears droop ---------- */
+.buddy.mood-sleep .f-closed, .buddy.mood-sleep .p-zzz { display: inline; }
+.buddy.mood-sleep .body { animation: breathe 4s ease-in-out infinite; }
+.buddy.mood-sleep .ear-left  { animation: none; transform: rotate(-14deg); }
+.buddy.mood-sleep .ear-right { animation: none; transform: rotate(14deg); }
+.buddy.mood-sleep .p-zzz text { animation: zzz 3s ease-in-out infinite; }
+.buddy.mood-sleep .p-zzz text:nth-child(2) { animation-delay: 0.6s; }
+.buddy.mood-sleep .p-zzz text:nth-child(3) { animation-delay: 1.2s; }
+.buddy.mood-sleep .tail { animation-duration: 8s; }
+@keyframes breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.03, 0.97) translateY(1px); } }
+@keyframes zzz { 0% { opacity: 0; transform: translate(0, 4px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(6px, -8px); } }
+
+/* ---------- 🥱 waking / yawn: big yawn and a stretch ---------- */
+.buddy.mood-waking .f-closed, .buddy.mood-waking .m-yawn,
+.buddy.mood-yawn .f-closed, .buddy.mood-yawn .m-yawn { display: inline; }
+.buddy.mood-waking .body, .buddy.mood-yawn .body { animation: stretch 1.4s ease-in-out; }
+.buddy.mood-waking .m-yawn, .buddy.mood-yawn .m-yawn { animation: yawn 1.4s ease-in-out; }
+@keyframes stretch { 0%, 100% { transform: scale(1, 1); } 40% { transform: scale(0.94, 1.1) translateY(-3px); } 70% { transform: scale(1.06, 0.95); } }
+@keyframes yawn { 0%, 100% { transform: scaleY(0.4); } 50% { transform: scaleY(1.1); } }
+
+/* ---------- >.< grabbed (dragging the floating cat) ---------- */
+.buddy.mood-grabbed .f-squeeze, .buddy.mood-grabbed .m-squiggle, .buddy.mood-grabbed .p-sweat { display: inline; }
+.buddy.mood-grabbed .body { animation: none; transform: scale(0.93, 1.07); transform-origin: 50% 0%; } /* held up, stiff as a board */
+.buddy.mood-grabbed .shadow { opacity: 0; }
+@keyframes dangle { from { transform: scale(0.94, 1.08) rotate(-3deg); } to { transform: scale(0.94, 1.08) rotate(3deg); } }
+
+/* ---------- 😾 angry: V brows, vein mark, frown, little shake ---------- */
+.buddy.mood-angry .f-angry, .buddy.mood-angry .m-frown, .buddy.mood-angry .p-anger { display: inline; }
+.buddy.mood-angry .body { animation: shake 0.35s ease-in-out infinite; }
+.buddy.mood-angry .p-anger { animation: pulse 0.7s ease-in-out infinite; }
+.buddy.mood-angry .cheek { fill: #ff4d4d; opacity: 0.6; }
+@keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-1.5px); } 75% { transform: translateX(1.5px); } }
+@keyframes pulse { 50% { transform: scale(1.25); } }
+
+/* ---------- 😈 plotting: half-closed eyes, smirk, sideways glance, "heh" ---------- */
+.buddy.mood-plotting .f-lids, .buddy.mood-plotting .m-smirk, .buddy.mood-plotting .p-hehe { display: inline; }
+.buddy.mood-plotting .eyes { animation: none; transform: translateX(3px); }
+.buddy.mood-plotting .brows { transform: translateY(3px) rotate(4deg); }
+.buddy.mood-plotting .p-hehe { animation: zzz 2.4s ease-in-out infinite; }
+.buddy.mood-plotting .body { animation: bob 2s ease-in-out infinite; }
+
+/* ---------- ⌨️ typing on a little laptop ---------- */
+.buddy.mood-typing .p-laptop { display: inline; }
+.buddy.mood-typing .eyes { animation: none; transform: translateY(4px); }
+.buddy.mood-typing .paw-l { animation: tap 0.22s ease-in-out infinite alternate; }
+.buddy.mood-typing .paw-r { animation: tap 0.22s 0.11s ease-in-out infinite alternate; }
+.buddy.mood-typing .glow { animation: flicker 1.3s steps(3) infinite; }
+@keyframes tap { from { transform: translateY(0); } to { transform: translateY(-3px); } }
+@keyframes flicker { 50% { opacity: 0.55; } }
+
+/* ---------- 🔧 tinkering: wrench wiggles, sparks flash ---------- */
+.buddy.mood-tinkering .p-wrench, .buddy.mood-tinkering .f-lids { display: inline; }
+.buddy.mood-tinkering .f-lids rect { transform: translateY(4px); }
+.buddy.mood-tinkering .eyes { animation: none; transform: translate(4px, 3px); }
+.buddy.mood-tinkering .tool { animation: wrench 0.5s ease-in-out infinite alternate; transform-origin: 0% 100%; }
+.buddy.mood-tinkering .spark { animation: flash 0.5s steps(2) infinite; }
+@keyframes wrench { from { transform: rotate(-12deg); } to { transform: rotate(12deg); } }
+@keyframes flash { 50% { opacity: 0; } }
+
+/* ---------- 🔴 stare: eyes follow your mouse like a laser pointer ---------- */
+.buddy.mood-stare .eyes { animation: none; transform: translate(var(--look-x, 0px), var(--look-y, 0px)) scale(1.08); }
+.buddy.mood-stare .ear-left  { animation: none; transform: rotate(8deg); }
+.buddy.mood-stare .ear-right { animation: none; transform: rotate(-8deg); }
+.buddy.mood-stare .body { animation: wiggle 2.6s ease-in-out infinite; }
+@keyframes wiggle { 0%, 70%, 100% { transform: translateX(0); } 75% { transform: translateX(-2px); } 80% { transform: translateX(2px); } 85% { transform: translateX(-2px); } 90% { transform: translateX(2px); } }
+
+/* ---------- 🧘 focus: holds perfectly still, headband on ---------- */
+.buddy.mood-focus .p-headband { display: inline; }
+.buddy.mood-focus *, .buddy.mood-focus *::before { animation: none !important; }
+
+/* ---------- 👅 grooming: licks a paw ---------- */
+.buddy.mood-grooming .f-happy, .buddy.mood-grooming .m-tongue, .buddy.mood-grooming .p-paw { display: inline; }
+.buddy.mood-grooming .p-paw { animation: lick 0.5s ease-in-out infinite alternate; }
+@keyframes lick { from { transform: translate(0, 0) rotate(0); } to { transform: translate(-4px, -3px) rotate(-12deg); } }
+
+/* ---------- 👀 look around ---------- */
+.buddy.mood-lookaround .eyes { animation: glance 4s ease-in-out infinite; }
+@keyframes glance { 0%, 100% { transform: translateX(0); } 25%, 40% { transform: translateX(-5px); } 60%, 80% { transform: translateX(5px); } }
+
+/* ---------- reactions ---------- */
+.buddy.mood-happy .f-happy, .buddy.mood-happy .p-sparkles { display: inline; }
+.buddy.mood-happy .body { animation: hop 0.5s ease-out 3; }
+.buddy.mood-happy .p-sparkles { animation: twinkle 0.6s ease-in-out infinite alternate; }
+@keyframes hop { 0%, 100% { transform: translateY(0) scale(1, 1); } 40% { transform: translateY(-8px) scale(0.95, 1.06); } 80% { transform: translateY(0) scale(1.06, 0.94); } }
+@keyframes twinkle { from { opacity: 0.4; transform: scale(0.8); } to { opacity: 1; transform: scale(1.1); } }
+
+.buddy.mood-love .f-happy, .buddy.mood-love .p-hearts { display: inline; }
+.buddy.mood-love .cheek { opacity: 0.95; }
+.buddy.mood-love .p-hearts path { animation: rise 1.8s ease-in infinite; }
+.buddy.mood-love .p-hearts path:nth-child(2) { animation-delay: 0.5s; }
+.buddy.mood-love .p-hearts path:nth-child(3) { animation-delay: 1s; }
+@keyframes rise { 0% { opacity: 0; transform: translateY(6px) scale(0.6); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-12px) scale(1.1); } }
+
+.buddy.mood-startled .p-bang, .buddy.mood-startled .m-yawn { display: inline; }
+.buddy.mood-startled .m-yawn { transform: scale(0.6); }
+.buddy.mood-startled .eyes { animation: none; transform: scale(1.2); }
+.buddy.mood-startled .body { animation: jump 0.45s ease-out 2; }
+.buddy.mood-startled .ear-left, .buddy.mood-startled .ear-right { animation: none; transform: scaleY(1.15); }
+@keyframes jump { 0%, 100% { transform: translateY(0); } 30% { transform: translateY(-10px) scale(0.92, 1.08); } }
+
+.buddy.mood-dizzy .f-spiral, .buddy.mood-dizzy .m-squiggle { display: inline; }
+.buddy.mood-dizzy .spin { animation: spin-eye 0.8s linear infinite; }
+.buddy.mood-dizzy .body { animation: wobble 1s ease-in-out infinite; }
+@keyframes spin-eye { to { transform: rotate(360deg); } }
+@keyframes wobble { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-6deg); } 75% { transform: rotate(6deg); } }
+
+.buddy.mood-purr .f-happy, .buddy.mood-purr .p-purr { display: inline; }
+.buddy.mood-purr .cheek { opacity: 0.9; }
+.buddy.mood-purr .body { animation: purr 0.12s linear infinite; }
+.buddy.mood-purr .p-purr { animation: zzz 1.6s ease-in-out infinite; }
+@keyframes purr { 50% { transform: translate(0.6px, 0.4px); } }
+
+/* ---------- tool moods (while the cat works) ---------- */
+.buddy.thinking[class*="mood-"] .dots { opacity: 0; }
+.buddy.mood-reading .p-glasses { display: inline; }
+.buddy.mood-reading .eyes { animation: scan 1.6s ease-in-out infinite; }
+@keyframes scan { 0%, 100% { transform: translate(-3px, 2px); } 50% { transform: translate(3px, 2px); } }
+
+.buddy.mood-detective .p-magnifier, .buddy.mood-detective .f-lids { display: inline; }
+.buddy.mood-detective .f-lids rect:last-child { display: none; } /* one squinting eye */
+.buddy.mood-detective .p-magnifier { animation: search 2s ease-in-out infinite; }
+@keyframes search { 0%, 100% { transform: translate(0, 0); } 33% { transform: translate(-8px, 2px); } 66% { transform: translate(-3px, -4px); } }
+
+.buddy.mood-vibing .p-headphones { display: inline; }
+.buddy.mood-vibing .body { animation: vibe 0.5s ease-in-out infinite alternate; }
+.buddy.mood-vibing .notes text { animation: zzz 1.5s ease-in-out infinite; }
+.buddy.mood-vibing .notes text:nth-child(2) { animation-delay: 0.7s; }
+@keyframes vibe { from { transform: rotate(-4deg) translateY(0); } to { transform: rotate(4deg) translateY(-2px); } }
+
+.buddy.mood-painting .p-brush, .buddy.mood-painting .p-sparkles { display: inline; }
+.buddy.mood-painting .handle, .buddy.mood-painting .tip { animation: paint 0.6s ease-in-out infinite alternate; }
+.buddy.mood-painting .eyes { animation: none; transform: translate(4px, -1px); }
+@keyframes paint { from { transform: rotate(-8deg); } to { transform: rotate(8deg); } }
+
+.buddy.mood-noted .p-bulb { display: inline; }
+.buddy.mood-noted .p-bulb { animation: twinkle 0.5s ease-in-out infinite alternate; }
+
+/* Your own picture: simple versions */
+.buddy.mood-sleep .buddy-img { filter: brightness(0.7); animation: breathe 4s ease-in-out infinite; }
+.buddy.mood-angry .buddy-img, .buddy.mood-grabbed .buddy-img { animation: shake 0.35s infinite; }

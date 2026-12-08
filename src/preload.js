@@ -31,6 +31,13 @@ contextBridge.exposeInMainWorld('assistant', {
   chooseAvatar: () => ipcRenderer.invoke('avatar:choose'),
   resetAvatar: () => ipcRenderer.invoke('avatar:reset'),
   onBuddyState: (callback) => ipcRenderer.on('buddy:state', (_event, data) => callback(data)),
+  // 😺 Moods: reactions, focus mode, sleeping, and where the mouse is (for staring)
+  buddyReact: (name) => ipcRenderer.invoke('buddy:react', name),
+  onBuddyReact: (callback) => ipcRenderer.on('buddy:react', (_event, name) => callback(name)),
+  onBuddyConfig: (callback) => ipcRenderer.on('buddy:config', (_event, cfg) => callback(cfg)),
+  setFocusMode: (on) => ipcRenderer.invoke('buddy:focus', on),
+  setBuddyAsleep: (on) => ipcRenderer.invoke('buddy:asleep', on),
+  cursorPoint: () => ipcRenderer.invoke('cursor:point'),
   onCharacterChanged: (callback) => ipcRenderer.on('character:changed', () => callback()),
   onThemeChanged: (callback) => ipcRenderer.on('theme:changed', (_event, theme) => callback(theme)),
   onAvatarChanged: (callback) => ipcRenderer.on('avatar:changed', () => callback()),

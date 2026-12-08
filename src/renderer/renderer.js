@@ -161,6 +161,18 @@ function setBusy(on) {
 async function send() {
   const text = inputEl.value.trim();
   if (!text || busy) return;
+
+  // 🎯 "/focus" turns focus mode on/off (the cat holds perfectly still).
+  if (/^\/focus$/i.test(text)) {
+    inputEl.value = '';
+    const cfg = await window.assistant.setFocusMode(!(await window.assistant.getSettings()).buddy.focus);
+    addBubble('assistant', cfg.focus ? '🎯 Focus mode on. I won\'t move a whisker. Type /focus again to let me wiggle.' : '😼 Focus mode off. Freedom!');
+    return;
+  }
+  // 😺 Did you say something the cat reacts to? (thanks, bad cat, treat, good night...)
+  const heard = moods?.hear(text);
+  if (heard) window.assistant.buddyReact(heard);
+
   if (!modelEl.value) {
     // Maybe Ollama only just started: check once more before complaining.
     const { up } = await window.assistant.checkOllama();
@@ -324,6 +336,10 @@ async function openSettings() {
   showImagesInfo(await window.assistant.imagesInfo());
   $('codeEditor').value = s.codeEditor;
   $('roam').checked = s.roam;
+  $('buddyFocus').checked = s.buddy.focus;
+  $('buddyIdleMoods').checked = s.buddy.idleMoods;
+  $('buddyReactions').checked = s.buddy.reactions;
+  $('buddySleepAfter').value = String(s.buddy.sleepAfter);
   $('tasksNote').value = s.obsidian.tasksNote;
   showVault(s.obsidian);
   showPcFolders(s.pcFolders);
@@ -497,6 +513,7 @@ async function saveSettings(event) {
     images: { ...(({ folder, ...kept }) => kept)(await window.assistant.imagesInfo()), comfyUrl: $('comfyUrl').value.trim() || 'http://127.0.0.1:8000', freeVram: $('imagesFreeVram').checked },
     codeEditor: $('codeEditor').value,
     roam: $('roam').checked,
+    buddy: { focus: $('buddyFocus').checked, idleMoods: $('buddyIdleMoods').checked, reactions: $('buddyReactions').checked, sleepAfter: Number($('buddySleepAfter').value) },
     obsidian: { ...(await window.assistant.getSettings()).obsidian, tasksNote: $('tasksNote').value.trim() || 'Tasks.md' },
     theme: editedTheme,
     look: editedLook,
@@ -553,9 +570,17 @@ async function loadBuddy() {
   avatarImage = await window.assistant.getAvatar();
   buddy = window.createBuddy($('buddy'), avatarImage, s.character);
   $('buddyStatus').textContent = greeting();
+  // The moods live on the container, so they survive re-drawing the buddy.
+  if (!moods) moods = window.createMoods($('buddy'));
+  moods.configure(s.buddy);
 }
-window.assistant.onBuddyState(({ state, label }) => {
+let moods = null;
+window.assistant.onBuddyReact((name) => moods?.react(name));
+window.assistant.onBuddyConfig((cfg) => moods?.configure(cfg));
+inputEl.addEventListener('input', () => moods?.poke()); // typing wakes him up
+window.assistant.onBuddyState(({ state, label, tool }) => {
   buddy?.setState(state);
+  moods?.setState(state, tool);
   $('buddyStatus').textContent = label || greeting();
 });
 

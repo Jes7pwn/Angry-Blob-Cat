@@ -235,7 +235,8 @@ function roamOnce() {
   scheduleRoam();
   const s = settings.load();
   const bored = Date.now() - lastTouched > 30 * 1000;
-  if (!s.roam || !buddyWin.isVisible() || miniChatOpen || busy || !bored || roamAnim) return;
+  // No scooting while asleep or in focus mode (he holds perfectly still).
+  if (!s.roam || s.buddy.focus || buddyAsleep || !buddyWin.isVisible() || miniChatOpen || busy || !bored || roamAnim) return;
 
   const b = buddyWin.getBounds();
   const { workArea } = screen.getDisplayMatching(b);
@@ -274,15 +275,44 @@ ipcMain.handle('buddy:touched', () => {
   stopRoaming();
 });
 
+// ---------- Buddy moods (see src/renderer/buddy-moods.js) ----------
+let buddyAsleep = false;
+
+// Play a short reaction (happy, love, angry, startled...) in BOTH windows.
+function reactBuddy(name) {
+  for (const w of [win, buddyWin]) {
+    if (w && !w.isDestroyed()) w.webContents.send('buddy:react', name);
+  }
+}
+ipcMain.handle('buddy:react', (_e, name) => reactBuddy(String(name)));
+
+// The sleeping cat doesn't wander around.
+ipcMain.handle('buddy:asleep', (_e, on) => { buddyAsleep = !!on; if (on) stopRoaming(); });
+
+// Where the mouse is on screen, so the "stare" mood can follow it like a laser dot.
+ipcMain.handle('cursor:point', () => screen.getCursorScreenPoint());
+
+// Focus mode: he holds perfectly still (no moods, no roaming, no reactions).
+function setFocusMode(on) {
+  const next = settings.save({ buddy: { ...settings.load().buddy, focus: !!on } });
+  stopRoaming();
+  for (const w of [win, buddyWin]) w?.webContents.send('buddy:config', next.buddy);
+  createTray.refresh?.();
+  return next.buddy;
+}
+ipcMain.handle('buddy:focus', (_e, on) => setFocusMode(on));
+
 function minimizeToBuddy() {
   win.hide();
   buddyWin.showInactive(); // show without stealing focus from what you're doing
 }
 
 // Tell both windows what the buddy should look like right now.
-function setBuddyState(state, label = '') {
+// tool = the tool being used (if any), so the buddy can put on its
+// reading glasses, laptop, headphones... while it works.
+function setBuddyState(state, label = '', tool = '') {
   for (const w of [win, buddyWin]) {
-    if (w && !w.isDestroyed()) w.webContents.send('buddy:state', { state, label });
+    if (w && !w.isDestroyed()) w.webContents.send('buddy:state', { state, label, tool });
   }
 }
 
@@ -308,13 +338,16 @@ function createTray() {
   const icon = nativeImage.createFromPath(path.join(__dirname, '..', 'assets', 'icon.png'));
   tray = new Tray(icon);
   tray.setToolTip('Angry Blob Cat');
-  tray.setContextMenu(
+  const buildMenu = () => tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'Show Angry Blob Cat', click: showWindow },
+      { label: '🎯 Focus mode (hold still)', type: 'checkbox', checked: !!settings.load().buddy.focus, click: (item) => setFocusMode(item.checked) },
       { type: 'separator' },
       { label: 'Quit', click: () => { quitting = true; app.quit(); } }
     ])
   );
+  buildMenu();
+  createTray.refresh = buildMenu; // re-draw the checkbox when focus mode changes elsewhere
   tray.on('click', toggleWindow); // left-click the icon to show/hide
 }
 
@@ -340,6 +373,10 @@ ipcMain.handle('settings:save', (_event, changes) => {
   if ('look' in changes) {
     applyGlass(next.look);
     for (const w of [win, buddyWin]) w?.webContents.send('look:changed', next.look);
+  }
+  if ('buddy' in changes) {
+    for (const w of [win, buddyWin]) w?.webContents.send('buddy:config', next.buddy);
+    createTray.refresh?.();
   }
   if ('theme' in changes) {
     for (const w of [win, buddyWin]) w?.webContents.send('theme:changed', next.theme);
@@ -536,9 +573,12 @@ ipcMain.handle('chat:send', async (event, history) => {
         const label = tools.LABELS[name] || name;
         sender.send('chat:tool', label);
         talking = false;
-        setBuddyState('thinking', `${label}…`);
+        setBuddyState('thinking', `${label}…`, name);
         const result = await tools.runTool(name, args, askUser, enabled);
-        if (tools.isAction(name) && !/^Error:|^The user said no/.test(result)) alerts.actionFinished(label, result);
+        if (tools.isAction(name) && !/^Error:|^The user said no/.test(result)) {
+          alerts.actionFinished(label, result);
+          reactBuddy('happy');
+        }
         messages.push({ role: 'tool', tool_name: name, content: result });
       }
     }
@@ -551,6 +591,7 @@ ipcMain.handle('chat:send', async (event, history) => {
     }
     buddyWin?.webContents.send('mini:done', { error: err.message });
     alerts.failed();
+    reactBuddy('startled');
     return { ok: false, error: err.message };
   } finally {
     busy = false;

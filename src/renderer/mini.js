@@ -25,16 +25,23 @@ const replyEl = $('reply');
 const askEl = $('ask');
 let buddy;
 let reply = '';
+let moods = null;
 
 async function start() {
   const s = await window.assistant.getSettings();
   buddy = window.createBuddy(buddyEl, await window.assistant.getAvatar(), s.character);
+  // 😺 Moods (sleeping, plotting, staring at your mouse...). See buddy-moods.js.
+  if (!moods) moods = window.createMoods(buddyEl, { onSleepChange: (on) => window.assistant.setBuddyAsleep(on) });
+  moods.configure(s.buddy);
 }
+window.assistant.onBuddyReact((name) => moods?.react(name));
+window.assistant.onBuddyConfig((cfg) => moods?.configure(cfg));
 
 // ---------- Following what the assistant does ----------
 
-window.assistant.onBuddyState(({ state, label }) => {
+window.assistant.onBuddyState(({ state, label, tool }) => {
   buddy?.setState(state);
+  moods?.setState(state, tool);
   // Show the label under the cat only when the chat box is closed.
   labelEl.hidden = !label || !chatEl.hidden;
   labelEl.textContent = label || '';
@@ -130,6 +137,14 @@ let startY = 0;
 let dragging = false;
 let pressed = false;
 
+// 😾 Being carried around:
+//   picked up ........ ">.<" squeezed eyes, dangling, sweat drop
+//   held > 1.5 s ..... gets ANGRY 💢
+//   shaken back and forth (4+ quick turns) ... dizzy @@ when let go
+let grabStart = 0;
+let lastDirX = 0;
+let turns = [];
+let angryTimer = null;
 buddyEl.addEventListener('pointerdown', (e) => {
   pressed = true;
   dragging = false;
@@ -144,6 +159,20 @@ buddyEl.addEventListener('pointermove', (e) => {
   const dx = e.screenX - startX;
   const dy = e.screenY - startY;
   if (!dragging && Math.abs(dx) + Math.abs(dy) < 4) return; // tiny wiggle = still a click
+  if (!dragging) {
+    // Just picked up.
+    grabStart = Date.now();
+    turns = [];
+    lastDirX = 0;
+    moods?.react('grabbed', 999);
+    clearTimeout(angryTimer);
+    angryTimer = setTimeout(() => { if (pressed) moods?.react('angry', 999); }, 1500);
+  }
+  // Count quick left/right turns (that's shaking him).
+  const dirX = Math.sign(dx);
+  if (dirX && lastDirX && dirX !== lastDirX && Math.abs(dx) > 3) turns.push(Date.now());
+  if (dirX) lastDirX = dirX;
+  turns = turns.filter((t) => Date.now() - t < 1200);
   dragging = true;
   window.assistant.moveBuddy(dx, dy);
   startX = e.screenX;
@@ -151,7 +180,16 @@ buddyEl.addEventListener('pointermove', (e) => {
 });
 
 buddyEl.addEventListener('pointerup', () => {
-  if (pressed && !dragging) setChatOpen(chatEl.hidden);
+  if (pressed && !dragging) {
+    moods?.poke(); // a click wakes him up
+    setChatOpen(chatEl.hidden);
+  }
+  if (pressed && dragging) {
+    clearTimeout(angryTimer);
+    if (turns.length >= 4) moods?.react('dizzy');
+    else if (Date.now() - grabStart > 1500) moods?.react('angry', 2);
+    else { moods?.endReaction('grabbed'); moods?.poke(); }
+  }
   pressed = false;
 });
 

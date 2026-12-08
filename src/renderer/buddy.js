@@ -17,11 +17,80 @@
 //   idle     -> bobs, blinks, ears twitch
 //   thinking -> eyes look up, dots float above
 //   talking  -> mouth opens and closes
+// Moods (sleeping, plotting, typing, angry...) are added on top by
+// buddy-moods.js as "mood-..." classes; buddy.css shows the right parts.
 //
 // Colors come from the theme (⚙ Settings -> Theme), through CSS variables
 // like --buddy-body. To use your own picture or GIF: Settings -> Theme ->
 // "Choose avatar image".
 // ------------------------------------------------------------
+
+
+// ---------- Extra faces and props for moods (see buddy-moods.js) ----------
+//
+// Each character's face sits in a slightly different spot, so the extras
+// are drawn from a few measurements:
+//   lx, rx = left/right eye centers   ey = eye height
+//   mx, my = mouth center             cx = middle of the head   top = top of the head
+// They're all hidden until a "mood-..." class on the buddy shows them (buddy.css).
+function moodParts({ lx, rx, ey, mx, my, cx, top }) {
+  const heart = (x, y, s) => `<path transform="translate(${x} ${y}) scale(${s})" d="M0 3 C0 -1 5 -2 6 2 C7 -2 12 -1 12 3 C12 7 6 10 6 12 C6 10 0 7 0 3 Z"/>`;
+  const star = (x, y, r) => `<path transform="translate(${x} ${y})" d="M0 ${-r} L${r * 0.3} ${-r * 0.3} L${r} 0 L${r * 0.3} ${r * 0.3} L0 ${r} L${-r * 0.3} ${r * 0.3} L${-r} 0 L${-r * 0.3} ${-r * 0.3} Z"/>`;
+  return `
+  <g class="fx">
+    <!-- eyes -->
+    <g class="f-closed"><path d="M${lx - 9} ${ey} Q${lx} ${ey + 6} ${lx + 9} ${ey}"/><path d="M${rx - 9} ${ey} Q${rx} ${ey + 6} ${rx + 9} ${ey}"/></g>
+    <g class="f-happy"><path d="M${lx - 9} ${ey + 3} Q${lx} ${ey - 8} ${lx + 9} ${ey + 3}"/><path d="M${rx - 9} ${ey + 3} Q${rx} ${ey - 8} ${rx + 9} ${ey + 3}"/></g>
+    <g class="f-squeeze"><path d="M${lx - 8} ${ey - 7} L${lx + 6} ${ey} L${lx - 8} ${ey + 7}"/><path d="M${rx + 8} ${ey - 7} L${rx - 6} ${ey} L${rx + 8} ${ey + 7}"/></g>
+    <g class="f-lids"><rect x="${lx - 12}" y="${ey - 15}" width="24" height="13" rx="3"/><rect x="${rx - 12}" y="${ey - 15}" width="24" height="13" rx="3"/></g>
+    <g class="f-spiral">
+      <circle cx="${lx}" cy="${ey}" r="12"/><circle cx="${rx}" cy="${ey}" r="12"/>
+      <path class="spin" d="M${lx} ${ey} m0 -1 a1 1 0 1 1 -1 2 a3 3 0 1 1 4 -4 a5 5 0 1 1 -7 7 a8 8 0 1 1 11 -11"/>
+      <path class="spin" d="M${rx} ${ey} m0 -1 a1 1 0 1 1 -1 2 a3 3 0 1 1 4 -4 a5 5 0 1 1 -7 7 a8 8 0 1 1 11 -11"/>
+    </g>
+    <g class="f-angry"><path d="M${lx - 13} ${ey - 24} L${lx + 9} ${ey - 13}"/><path d="M${rx + 13} ${ey - 24} L${rx - 9} ${ey - 13}"/></g>
+
+    <!-- mouths -->
+    <path class="m-smirk" d="M${mx - 8} ${my} Q${mx + 2} ${my + 5} ${mx + 9} ${my - 4}"/>
+    <path class="m-frown" d="M${mx - 7} ${my + 4} Q${mx} ${my - 3} ${mx + 7} ${my + 4}"/>
+    <path class="m-squiggle" d="M${mx - 8} ${my + 1} Q${mx - 4} ${my - 3} ${mx} ${my + 1} Q${mx + 4} ${my + 5} ${mx + 8} ${my + 1}"/>
+    <ellipse class="m-yawn" cx="${mx}" cy="${my + 3}" rx="6" ry="8"/>
+    <ellipse class="m-tongue" cx="${mx + 1}" cy="${my + 6}" rx="3.5" ry="4"/>
+
+    <!-- props -->
+    <g class="p-zzz"><text x="${cx + 28}" y="${top + 8}">z</text><text x="${cx + 38}" y="${top - 2}">z</text><text x="${cx + 50}" y="${top - 14}">Z</text></g>
+    <g class="p-laptop">
+      <path class="screen" d="M${cx - 24} ${my + 2} L${cx + 24} ${my + 2} L${cx + 20} ${my + 22} L${cx - 20} ${my + 22} Z"/>
+      <rect class="glow" x="${cx - 19}" y="${my + 5}" width="38" height="13" rx="2"/>
+      <rect class="base" x="${cx - 30}" y="${my + 21}" width="60" height="5" rx="2"/>
+      <ellipse class="paw paw-l" cx="${cx - 13}" cy="${my + 21}" rx="6" ry="4"/>
+      <ellipse class="paw paw-r" cx="${cx + 13}" cy="${my + 21}" rx="6" ry="4"/>
+    </g>
+    <g class="p-wrench">
+      <path class="tool" d="M${cx + 44} ${my + 18} L${cx + 58} ${my - 2} m-4 -6 a6 6 0 1 0 8 6 l-4 -1 z"/>
+      <g class="spark">${star(cx + 60, my - 14, 4)}${star(cx + 50, my - 20, 3)}</g>
+    </g>
+    <g class="p-magnifier"><circle cx="${rx + 6}" cy="${ey + 2}" r="13"/><path d="M${rx + 15} ${ey + 12} L${rx + 26} ${ey + 24}"/></g>
+    <g class="p-glasses"><rect x="${lx - 12}" y="${ey - 9}" width="24" height="18" rx="6"/><rect x="${rx - 12}" y="${ey - 9}" width="24" height="18" rx="6"/><path d="M${lx + 12} ${ey} L${rx - 12} ${ey}"/></g>
+    <g class="p-headphones">
+      <path class="band" d="M${lx - 20} ${ey - 4} C${lx - 22} ${top - 22} ${rx + 22} ${top - 22} ${rx + 20} ${ey - 4}"/>
+      <rect x="${lx - 27}" y="${ey - 10}" width="11" height="20" rx="5"/><rect x="${rx + 16}" y="${ey - 10}" width="11" height="20" rx="5"/>
+      <g class="notes"><text x="${cx + 40}" y="${top + 4}">♪</text><text x="${cx - 52}" y="${top + 10}">♫</text></g>
+    </g>
+    <g class="p-hearts">${heart(cx - 34, top - 6, 1.1)}${heart(cx + 18, top - 14, 1.4)}${heart(cx + 40, top + 2, 0.9)}</g>
+    <g class="p-anger"><path d="M${cx + 30} ${top + 10} q4 -2 4 -8 M${cx + 40} ${top + 10} q-4 -2 -4 -8 M${cx + 30} ${top + 14} q4 2 4 8 M${cx + 40} ${top + 14} q-4 2 -4 8"/></g>
+    <g class="p-sparkles">${star(cx - 46, top + 6, 6)}${star(cx + 48, top - 4, 7)}${star(cx + 30, top - 16, 4)}</g>
+    <text class="p-bang" x="${cx + 30}" y="${top - 2}">!</text>
+    <g class="p-brush"><path class="handle" d="M${cx + 40} ${my + 20} L${cx + 58} ${my - 8}"/><ellipse class="tip" cx="${cx + 59}" cy="${my - 10}" rx="3" ry="6" transform="rotate(32 ${cx + 59} ${my - 10})"/>
+      <g class="paint"><circle cx="${cx - 46}" cy="${my - 6}" r="3"/><circle cx="${cx - 40}" cy="${my + 4}" r="2.5"/><circle cx="${cx - 52}" cy="${my + 4}" r="2"/></g></g>
+    <g class="p-bulb"><circle cx="${cx}" cy="${top - 12}" r="8"/><rect x="${cx - 4}" y="${top - 5}" width="8" height="5" rx="1"/></g>
+    <path class="p-sweat" d="M${rx + 18} ${ey - 16} q4 7 0 10 q-4 -3 0 -10 z"/>
+    <g class="p-headband"><rect x="${lx - 22}" y="${ey - 30}" width="${rx - lx + 44}" height="7" rx="3"/><path d="M${rx + 20} ${ey - 27} l12 -6 M${rx + 20} ${ey - 25} l13 3"/></g>
+    <ellipse class="p-paw" cx="${mx + 14}" cy="${my + 4}" rx="8" ry="6"/>
+    <text class="p-purr" x="${cx + 32}" y="${top + 2}">♪</text>
+    <text class="p-hehe" x="${cx + 26}" y="${top + 4}">heh</text>
+  </g>`;
+}
 
 const BUDDY_SVG = `
 <svg viewBox="0 -6 140 136" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -72,6 +141,7 @@ const BUDDY_SVG = `
     <!-- cat mouth ("w" shape) and an open mouth used while talking -->
     <path class="mouth-w" d="M62 94 Q66 100 70 94 Q74 100 78 94"/>
     <ellipse class="mouth-open" cx="70" cy="98" rx="6" ry="5"/>
+    ${moodParts({ lx: 49, rx: 91, ey: 76, mx: 70, my: 95, cx: 70, top: 28 })}
   </g>
 </svg>`;
 
@@ -139,6 +209,7 @@ const SKUNK_SVG = `
     <ellipse class="nose" cx="64" cy="92" rx="4" ry="3"/>
     <path class="mouth-w" d="M57 98 Q64 104 71 98"/>
     <ellipse class="mouth-open" cx="64" cy="101" rx="6" ry="5"/>
+    ${moodParts({ lx: 43, rx: 85, ey: 77, mx: 64, my: 99, cx: 64, top: 30 })}
   </g>
 </svg>`;
 
