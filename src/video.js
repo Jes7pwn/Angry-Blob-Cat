@@ -63,11 +63,11 @@ const shapeOf = (w, h) => (!w || !h ? 'landscape' : w / h > 1.2 ? 'landscape' : 
 // Wan wants 4n + 1 frames: 1 s = 25, 4 s = 97, 5 s = 121 (the most it's trained for).
 const framesFor = (seconds) => Math.min(121, Math.max(17, Math.round((seconds * FPS) / 4) * 4 + 1));
 
-function wanWorkflow({ prompt, width, height, length, imageName, mp4 = true }) {
+function wanWorkflow({ prompt, width, height, length, imageName, mp4 = true, names = WAN }) {
   const wf = {
-    37: { class_type: 'UNETLoader', inputs: { unet_name: WAN.unet, weight_dtype: 'default' } },
-    38: { class_type: 'CLIPLoader', inputs: { clip_name: WAN.clip, type: 'wan', device: 'default' } },
-    39: { class_type: 'VAELoader', inputs: { vae_name: WAN.vae } },
+    37: { class_type: 'UNETLoader', inputs: { unet_name: names.unet, weight_dtype: 'default' } },
+    38: { class_type: 'CLIPLoader', inputs: { clip_name: names.clip, type: 'wan', device: 'default' } },
+    39: { class_type: 'VAELoader', inputs: { vae_name: names.vae } },
     48: { class_type: 'ModelSamplingSD3', inputs: { model: ['37', 0], shift: 8 } },
     6: { class_type: 'CLIPTextEncode', inputs: { text: prompt, clip: ['38', 0] } },
     7: { class_type: 'CLIPTextEncode', inputs: { text: NEGATIVE, clip: ['38', 0] } },
@@ -89,7 +89,7 @@ function wanWorkflow({ prompt, width, height, length, imageName, mp4 = true }) {
     // Newer ComfyUI: a real .mp4. If your ComfyUI is older (or these nodes
     // change), we quietly retry without them and you still get the .webp.
     wf[57] = { class_type: 'CreateVideo', inputs: { images: ['8', 0], fps: FPS } };
-    wf[58] = { class_type: 'SaveVideo', inputs: { video: ['57', 0], filename_prefix: 'angry-blob-cat/video', format: 'mp4', codec: 'h264' } };
+    wf[58] = { class_type: 'SaveVideo', inputs: { video: ['57', 0], filename_prefix: 'angry-blob-cat/video', format: 'auto', codec: 'auto', 'format.codec': 'auto' } };
   }
   return wf;
 }
@@ -112,7 +112,34 @@ function customWorkflow(file, { prompt, width, height, length, imageName }) {
   return wf;
 }
 
-// Send the job. If ComfyUI doesn't know the .mp4 nodes, try once more without them.
+// Turn ComfyUI's "node_errors" into plain lines, like:
+//   SaveVideo: Value not in list: codec: 'h264' not in ['auto']
+function explainErrors(answer, wf) {
+  const lines = [];
+  for (const [id, e] of Object.entries(answer.node_errors || {})) {
+    const type = e.class_type || wf?.[id]?.class_type || `node ${id}`;
+    for (const x of e.errors || []) lines.push(`${type}: ${x.details || x.message || x.type}`);
+  }
+  if (!lines.length && answer.error) lines.push(answer.error.message || answer.error.type || JSON.stringify(answer.error));
+  return lines;
+}
+const errorNodes = (answer, wf) => Object.entries(answer.node_errors || {}).map(([id, e]) => e.class_type || wf?.[id]?.class_type || '');
+
+// ComfyUI wants the model name exactly as IT lists it, which includes any
+// subfolder ("wan\\wan2.2_vae.safetensors"). Look the names up instead of guessing.
+async function modelNames() {
+  const names = { ...WAN };
+  for (const [key, folder] of [['unet', 'diffusion_models'], ['clip', 'text_encoders'], ['vae', 'vae']]) {
+    try {
+      const list = await (await images.comfy(`/models/${folder}`, { timeout: 4000 })).json();
+      const hit = list.find((f) => String(f).split(/[\\/]/).pop() === WAN[key]);
+      if (hit) names[key] = hit;
+    } catch { /* older ComfyUI: use the plain names */ }
+  }
+  return names;
+}
+
+// Send the job. If ComfyUI doesn't like the .mp4 nodes, try once more without them.
 async function submit(build) {
   const send = async (wf) => {
     const res = await fetch(`${images.cleanUrl(imgCfg().comfyUrl)}/prompt`, {
@@ -121,15 +148,19 @@ async function submit(build) {
     });
     return { ok: res.ok, answer: await res.json().catch(() => ({})) };
   };
-  let { ok, answer } = await send(build(true));
-  const errs = () => JSON.stringify(answer.node_errors || answer.error || {});
-  if ((!ok || !answer.prompt_id) && /CreateVideo|SaveVideo|"5[78]"/.test(errs()) && !/wan2\.2|umt5/.test(errs())) {
-    ({ ok, answer } = await send(build(false)));
+  let wf = build(true);
+  let { ok, answer } = await send(wf);
+  const failed = () => !ok || !answer.prompt_id;
+  if (failed() && errorNodes(answer, wf).some((t) => /CreateVideo|SaveVideo/.test(t))) {
+    wf = build(false);
+    ({ ok, answer } = await send(wf));
   }
-  if (!ok || !answer.prompt_id) {
-    throw new Error(/value_not_in_list|not in list/i.test(errs())
-      ? `ComfyUI can't find the Wan 2.2 model files. Put these in ComfyUI's models folders (README → Videos):\n• diffusion_models\\${WAN.unet}\n• text_encoders\\${WAN.clip}\n• vae\\${WAN.vae}`
-      : `ComfyUI didn't accept the video job: ${errs().slice(0, 300)}`);
+  if (failed()) {
+    const lines = explainErrors(answer, wf);
+    const modelProblem = lines.some((l) => /^(UNETLoader|CLIPLoader|VAELoader):/.test(l));
+    throw new Error(modelProblem
+      ? `ComfyUI can't find a Wan 2.2 model file:\n${lines.join('\n')}\nPut the files in ComfyUI's models folders (README → Videos).`
+      : `ComfyUI didn't accept the video job:\n${lines.join('\n').slice(0, 600) || JSON.stringify(answer).slice(0, 300)}`);
   }
   return answer.prompt_id;
 }
@@ -158,7 +189,7 @@ async function animate({ prompt, from_image: fromImage, seconds, shape, quality,
     throw err;
   }
   const imageName = source ? await images.uploadImage(source.path) : '';
-  const job = { prompt, width, height, length, imageName };
+  const job = { prompt, width, height, length, imageName, names: v.workflow ? WAN : await modelNames() };
   if (imgCfg().freeVram) await ctx.unloadChatModel().catch(() => {});
   const id = await submit((mp4) => (v.workflow ? customWorkflow(v.workflow, job) : wanWorkflow({ ...job, mp4 })));
 
@@ -235,7 +266,8 @@ async function checkModels(base) {
   for (const [folder, file] of [['diffusion_models', WAN.unet], ['text_encoders', WAN.clip], ['vae', WAN.vae]]) {
     let have = [];
     try { have = await (await images.comfy(`/models/${folder}`, { timeout: 4000 }, base)).json(); } catch { /* older ComfyUI */ }
-    lines.push(`${have.some((f) => path.basename(String(f)) === file) ? '✅' : '➖'} 🎬 ${file}  (models\\${folder}, only for videos)`);
+    const hit = have.find((f) => String(f).split(/[\\/]/).pop() === file);
+    lines.push(`${hit ? '✅' : '➖'} 🎬 ${hit || file}  (models\\${folder}, only for videos)`);
   }
   return lines;
 }
