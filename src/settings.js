@@ -18,7 +18,7 @@ const DEFAULTS = {
   model: '',                            // empty = pick the first model Ollama has
   hotkey: 'Control+Shift+Space',        // shortcut that shows/hides the window
   startWithWindows: false,             // open quietly (as the buddy) when you log in
-  services: { google: true, web: true, obsidian: true, pc: true, code: true, music: true, images: false, system: true }, // the service linker: which services are on
+  services: { google: true, web: true, obsidian: true, pc: true, code: true, music: true, images: false, system: true, github: false }, // the service linker: which services are on
   obsidian: { vault: '', tasksNote: 'Tasks.md' }, // your vault folder, and where new to-dos go
   // 🎨 Images: ComfyUI on this PC draws pictures.
   //   comfyUrl   where ComfyUI listens (Desktop app 8000, portable 8188)
@@ -40,6 +40,8 @@ const DEFAULTS = {
   roam: true,
   // 😺 Moods: focus = hold perfectly still; sleepAfter = minutes before napping (0 = never)
   miniAttach: true,
+  // 🧑‍💻 Coding coach: teach mode (hints before answers), Python path ('' = find it), run time limit
+  coach: { enabled: false, python: '', timeout: 30, level: 'beginner' },
   // 🔎 Web search, weather and news (src/search.js)
   search: {
     engine: 'duckduckgo',                 // duckduckgo | searxng | brave
@@ -120,6 +122,7 @@ function load() {
       buddy: { ...DEFAULTS.buddy, ...(saved.buddy || {}) },
       vision: { ...DEFAULTS.vision, ...(saved.vision || {}) },
       search: { ...DEFAULTS.search, ...(saved.search || {}) },
+      coach: { ...DEFAULTS.coach, ...(saved.coach || {}) },
       discord: { ...DEFAULTS.discord, ...(saved.discord || {}),
         alerts: { ...DEFAULTS.discord.alerts, ...(saved.discord?.alerts || {}) },
         presence: { ...DEFAULTS.discord.presence, ...(saved.discord?.presence || {}) } },

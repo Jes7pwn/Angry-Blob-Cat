@@ -34,6 +34,8 @@ const images = require('./images');
 const system = require('./local/system');
 const discord = require('./discord');
 const search = require('./search');
+const runner = require('./local/runner');
+const github = require('./github');
 
 // First lines of some text, for the Yes/No pop-up preview.
 const preview = (text, lines = 12) => {
@@ -375,6 +377,110 @@ const TOOLS = {
     run: code.openInEditor
   },
 
+  // ---------- 🧑‍💻 Coding coach: run Python (always asks first) ----------
+  code_run_python: {
+    service: 'code',
+    description:
+      'Run a Python (.py) file from the allowed folders and get what it printed plus any error. Use it to test the user\'s code, ' +
+      'then explain errors step by step in plain words. If the script uses input(), pass the answers in "stdin" (one per line).',
+    parameters: { type: 'object', properties: {
+      path: { type: 'string', description: 'Full path to the .py file.' },
+      args: { type: 'string', description: 'Optional command-line arguments.' },
+      stdin: { type: 'string', description: 'Optional text typed into the program (one answer per line).' },
+      timeout_s: { type: 'integer', description: 'Stop after this many seconds (1-120, default 30).' } }, required: ['path'] },
+    run: runner.runFile,
+    precheck: runner.precheckFile,
+    confirm: (a) => `Run this Python file?\n\n${a.path}${a.args ? `\nArguments: ${a.args}` : ''}\n\n⚠️ It runs as you (like double-clicking it). Only say yes if you trust the code.`
+  },
+  code_run_snippet: {
+    service: 'code',
+    description:
+      'Run a short piece of Python code (a quick test, an example for a lesson, checking an answer). It runs in a scratch folder. ' +
+      'Prefer tiny examples that print their result.',
+    parameters: { type: 'object', properties: {
+      code: { type: 'string', description: 'The Python code.' },
+      stdin: { type: 'string', description: 'Optional text typed into the program.' },
+      timeout_s: { type: 'integer', description: '1-120 seconds, default 30.' } }, required: ['code'] },
+    run: runner.runSnippet,
+    confirm: (a) => `Run this Python code?\n\n${preview(a.code, 20)}`
+  },
+  coach_get_progress: {
+    service: 'code',
+    description: 'Read the user\'s coding learning progress (topics learned, practicing, stuck). Check it before suggesting what to learn next.',
+    parameters: { type: 'object', properties: {} },
+    run: runner.getProgress
+  },
+  coach_log_progress: {
+    service: 'code',
+    description: 'Save a coding topic to the user\'s progress list after a lesson or exercise. Updates the topic if it is already there.',
+    parameters: { type: 'object', properties: {
+      topic: { type: 'string', description: 'Short topic name, like "for loops" or "reading files".' },
+      status: { type: 'string', enum: ['learned', 'practicing', 'todo', 'stuck'] },
+      note: { type: 'string', description: 'One short line: what they did or what to practice next.' } }, required: ['topic', 'status'] },
+    run: runner.logProgress
+  },
+
+  // ---------- 🐙 GitHub ----------
+  github_list_repos: {
+    service: 'github',
+    description: 'List the user\'s GitHub repositories (most recently pushed first).',
+    parameters: { type: 'object', properties: { count: { type: 'integer', description: '1-100, default 20.' } } },
+    run: github.listRepos
+  },
+  github_list_issues: {
+    service: 'github',
+    description: 'List issues on a GitHub repo. "repo" is "owner/name", or just "name" for the user\'s own repo.',
+    parameters: { type: 'object', properties: {
+      repo: { type: 'string' }, state: { type: 'string', enum: ['open', 'closed', 'all'] }, count: { type: 'integer' } }, required: ['repo'] },
+    run: github.listIssues
+  },
+  github_read_issue: {
+    service: 'github',
+    description: 'Read one GitHub issue (or pull request) with its comments.',
+    parameters: { type: 'object', properties: { repo: { type: 'string' }, number: { type: 'integer' } }, required: ['repo', 'number'] },
+    run: github.readIssue
+  },
+  github_list_pull_requests: {
+    service: 'github',
+    description: 'List pull requests on a GitHub repo.',
+    parameters: { type: 'object', properties: {
+      repo: { type: 'string' }, state: { type: 'string', enum: ['open', 'closed', 'all'] }, count: { type: 'integer' } }, required: ['repo'] },
+    run: github.listPulls
+  },
+  github_read_file: {
+    service: 'github',
+    description: 'Read a file from a GitHub repo, or list a folder (leave path empty for the top folder).',
+    parameters: { type: 'object', properties: {
+      repo: { type: 'string' }, path: { type: 'string' }, branch: { type: 'string', description: 'Optional; default is the main branch.' } }, required: ['repo'] },
+    run: github.readFile
+  },
+  github_create_issue: {
+    service: 'github',
+    description: 'Open a new issue on a GitHub repo (bug report, idea, to-do).',
+    parameters: { type: 'object', properties: {
+      repo: { type: 'string' }, title: { type: 'string' }, body: { type: 'string', description: 'Markdown text.' } }, required: ['repo', 'title'] },
+    run: github.createIssue,
+    confirm: (a) => `Open this GitHub issue on ${a.repo}?\n\n${a.title}\n\n${preview(a.body, 10)}`
+  },
+  github_comment: {
+    service: 'github',
+    description: 'Post a comment on a GitHub issue or pull request.',
+    parameters: { type: 'object', properties: {
+      repo: { type: 'string' }, number: { type: 'integer' }, body: { type: 'string' } }, required: ['repo', 'number', 'body'] },
+    run: github.comment,
+    confirm: (a) => `Comment on ${a.repo} #${a.number}?\n\n${preview(a.body, 10)}`
+  },
+  github_create_pull_request: {
+    service: 'github',
+    description: 'Open a pull request from a branch that already has the changes pushed. Opens as a draft unless draft is false.',
+    parameters: { type: 'object', properties: {
+      repo: { type: 'string' }, head: { type: 'string', description: 'Branch with the changes.' },
+      base: { type: 'string', description: 'Branch to merge into (default: the repo\'s main branch).' },
+      title: { type: 'string' }, body: { type: 'string' }, draft: { type: 'boolean' } }, required: ['repo', 'head', 'title'] },
+    run: github.createPull,
+    confirm: (a) => `Open a ${a.draft === false ? '' : 'draft '}pull request on ${a.repo}?\n\n${a.head} → ${a.base || 'main branch'}\n${a.title}\n\n${preview(a.body, 8)}`
+  },
+
   // ---------- PC ----------
   pc_allowed_folders: {
     service: 'pc',
@@ -641,6 +747,18 @@ const LABELS = {
   code_edit_file: 'Editing a file',
   code_make_folder: 'Making a folder',
   code_open_in_editor: 'Opening your code editor',
+  code_run_python: '🐍 Running your Python file',
+  code_run_snippet: '🐍 Running some Python',
+  coach_get_progress: '📈 Checking your progress',
+  coach_log_progress: '📈 Saving your progress',
+  github_list_repos: '🐙 Looking at your repos',
+  github_list_issues: '🐙 Reading issues',
+  github_read_issue: '🐙 Reading an issue',
+  github_list_pull_requests: '🐙 Reading pull requests',
+  github_read_file: '🐙 Reading a file on GitHub',
+  github_create_issue: '🐙 Opening an issue',
+  github_comment: '🐙 Commenting',
+  github_create_pull_request: '🐙 Opening a pull request',
   pc_allowed_folders: 'Checking which folders I can see',
   pc_list_folder: 'Looking in a folder',
   pc_search_files: 'Searching your files',

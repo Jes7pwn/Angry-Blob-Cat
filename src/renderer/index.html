@@ -245,7 +245,7 @@
             <strong>🧑‍💻 Code</strong> <span id="codeBadge" class="badge">…</span>
             <label class="switch"><input type="checkbox" id="svcCode" /> On</label>
           </div>
-          <p class="note">Create and edit files (HTML, CSS, JS, Python, notes…) in the PC folders above, and open them in your editor. It asks before every change and keeps a backup. It can't delete files or run code.</p>
+          <p class="note">Create and edit files (HTML, CSS, JS, Python, notes…) in the PC folders above, open them in your editor, and run Python to test it. It asks before every change or run, and keeps a backup. It can't delete files.</p>
           <label>Code editor
             <select id="codeEditor">
               <option value="vscode">VS Code</option>
@@ -253,6 +253,31 @@
               <option value="system">Windows default app</option>
             </select>
           </label>
+          <p class="note">🐍 Python: <span id="pythonInfo">…</span></p>
+          <label>Python program (leave empty to find it) <input id="coachPython" placeholder="py, python, or C:\path\to\python.exe" /></label>
+          <label>Stop a run after (seconds) <input id="coachTimeout" type="number" min="1" max="120" /></label>
+          <label class="check"><input type="checkbox" id="coachEnabled" /> 🧑‍🏫 Coach mode: hints before answers, step-by-step lessons, mini quizzes, progress notes (or type /coach)</label>
+          <label>My level
+            <select id="coachLevel">
+              <option value="beginner">Beginner</option>
+              <option value="intermediate">Intermediate</option>
+              <option value="advanced">Advanced</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="service">
+          <div class="service-head">
+            <strong>🐙 GitHub</strong> <span id="githubBadge" class="badge">…</span>
+            <label class="switch"><input type="checkbox" id="svcGithub" /> On</label>
+          </div>
+          <p class="note">See your repos, issues and pull requests, read files, and (it asks first) open issues, comment, or open pull requests. It can't delete, merge or push.</p>
+          <p class="note">Token: github.com → Settings → Developer settings → Fine-grained tokens. Allow Contents (read), Issues and Pull requests (read &amp; write). It's saved encrypted on this PC.</p>
+          <div class="row left">
+            <input id="githubToken" type="password" autocomplete="off" placeholder="github_pat_…" />
+            <button type="button" id="githubSaveToken">Save token</button>
+            <button type="button" id="githubForget">Forget</button>
+          </div>
         </div>
       </section>
 

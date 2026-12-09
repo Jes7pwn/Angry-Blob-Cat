@@ -170,6 +170,17 @@ async function send() {
     addBubble('assistant', cfg.focus ? '🎯 Focus mode on. I won\'t move a whisker. Type /focus again to let me wiggle.' : '😼 Focus mode off. Freedom!');
     return;
   }
+  // 🧑‍🏫 "/coach" turns teaching mode on/off (hints first, lessons, quizzes, progress).
+  if (/^\/coach$/i.test(text)) {
+    inputEl.value = '';
+    const s = await window.assistant.getSettings();
+    const on = !s.coach.enabled;
+    await window.assistant.saveSettings({ coach: { ...s.coach, enabled: on } });
+    addBubble('assistant', on
+      ? '🧑‍🏫 Coach mode on. I\'ll give hints before answers, explain errors step by step, and quiz you a little. Say "just show me" anytime. Type /coach to stop.'
+      : '😼 Coach mode off. Straight answers again.');
+    return;
+  }
   // ⚡ "/short", "/caveman", "/normal" switch the reply style.
   const styleCmd = /^\/(short|caveman|normal)$/i.exec(text);
   if (styleCmd) {
@@ -353,6 +364,14 @@ async function openSettings() {
   $('imagesStatus').textContent = '';
   showImagesInfo(await window.assistant.imagesInfo());
   $('codeEditor').value = s.codeEditor;
+  $('svcGithub').checked = s.services.github;
+  $('coachPython').value = s.coach.python;
+  $('coachTimeout').value = String(s.coach.timeout);
+  $('coachEnabled').checked = s.coach.enabled;
+  $('coachLevel').value = s.coach.level;
+  $('pythonInfo').textContent = 'checking…';
+  window.assistant.pythonInfo().then((v) => { $('pythonInfo').textContent = v; });
+  window.assistant.githubStatus().then(showGithubStatus);
   $('roam').checked = s.roam;
   $('miniAttach').checked = s.miniAttach;
   fillVision(s.vision);
@@ -439,7 +458,7 @@ function showPcFolders(folders) {
   if (!folders.length) list.innerHTML = '<li>No folders yet. Try adding Documents or Downloads.</li>';
   $('pcBadge').textContent = folders.length ? `${folders.length} folder${folders.length === 1 ? '' : 's'}` : 'No folders';
   $('pcBadge').className = `badge ${folders.length ? 'ok' : ''}`;
-  $('codeBadge').textContent = folders.length ? 'Ready' : 'Add a PC folder first';
+  $('codeBadge').textContent = folders.length ? 'Ready' : 'Python snippets only (add a PC folder for files)';
   $('codeBadge').className = `badge ${folders.length ? 'ok' : 'warn'}`;
 }
 $('addPcFolder').addEventListener('click', async () => showPcFolders(await window.assistant.addPcFolder()));
@@ -530,7 +549,14 @@ async function saveSettings(event) {
       code: $('svcCode').checked,
       music: $('svcMusic').checked,
       system: $('svcSystem').checked,
-      images: $('svcImages').checked
+      images: $('svcImages').checked,
+      github: $('svcGithub').checked
+    },
+    coach: {
+      enabled: $('coachEnabled').checked,
+      python: $('coachPython').value.trim(),
+      timeout: Math.min(120, Math.max(1, Number($('coachTimeout').value) || 30)),
+      level: $('coachLevel').value
     },
     images: { ...(({ folder, ...kept }) => kept)(await window.assistant.imagesInfo()), comfyUrl: $('comfyUrl').value.trim() || 'http://127.0.0.1:8000', freeVram: $('imagesFreeVram').checked },
     codeEditor: $('codeEditor').value,
@@ -1024,6 +1050,23 @@ function readDiscordTab() {
     }
   };
 }
+
+// 🐙 GitHub token
+function showGithubStatus(st) {
+  $('githubBadge').textContent = st.connected ? `Connected as ${st.user}` : st.error ? 'Token problem' : 'Not connected';
+  $('githubBadge').className = `badge ${st.connected ? 'ok' : 'warn'}`;
+  $('githubBadge').title = st.error || '';
+}
+$('githubSaveToken').addEventListener('click', async () => {
+  const token = $('githubToken').value.trim();
+  if (!token) return;
+  $('githubBadge').textContent = 'Checking…';
+  showGithubStatus(await window.assistant.githubSaveToken(token));
+  $('githubToken').value = '';
+});
+$('githubForget').addEventListener('click', async () => {
+  showGithubStatus(await window.assistant.githubSaveToken(''));
+});
 
 $('discordSaveToken').addEventListener('click', async () => {
   const token = $('discordToken').value.trim();

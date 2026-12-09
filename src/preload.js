@@ -32,6 +32,9 @@ contextBridge.exposeInMainWorld('assistant', {
   resetAvatar: () => ipcRenderer.invoke('avatar:reset'),
   // 💬 Discord
   discordStatus: () => ipcRenderer.invoke('discord:status'),
+  githubStatus: () => ipcRenderer.invoke('github:status'),
+  githubSaveToken: (token) => ipcRenderer.invoke('github:saveToken', token),
+  pythonInfo: () => ipcRenderer.invoke('coach:python'),
   discordSaveToken: (token) => ipcRenderer.invoke('discord:saveToken', token),
   discordTest: () => ipcRenderer.invoke('discord:test'),
   onDiscordStatus: (callback) => ipcRenderer.on('discord:status', (_event, st) => callback(st)),

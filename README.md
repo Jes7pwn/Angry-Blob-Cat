@@ -37,6 +37,7 @@ Current version: **0.23.0**
 | 🧠 | Memory and personality saved in your vault, with search by meaning | "Remember that my dog is Biscuit" |
 | 💻 | Look at files in folders you allow | "What's in my Downloads?" |
 | 🧑‍💻 | Create and edit code files, open them in VS Code or Zed | "Make an HTML page about my cat" |
+| 🐍 | Run Python (asks first), explain errors, coach mode lessons, GitHub issues and PRs | "Run my game.py and explain the error" · /coach |
 | 🌐 | Read web pages you link | "Summarize https://…" |
 | 🎵 | YouTube Music with a player bar | "Play some lofi" / "next song" |
 | 🎨 | Draw pictures with ComfyUI | "Draw a grumpy cat in a wizard hat" |
@@ -339,7 +340,62 @@ Safety:
 - Only inside your **PC folders**. Paths that try to climb out are refused.
 - **Asks Yes/No** before every write, with a preview. Problems (wrong folder, file already exists) are caught **before** it asks.
 - Before replacing or editing a file, the old version is copied to `%APPDATA%\desktop-assistant\backups`.
-- It can't delete files or run code.
+- It can't delete files.
+
+### 🐍 Run Python and 🧑‍🏫 coach mode (v0.24)
+
+**Quick tip:** type **/coach** to turn teaching mode on or off. Say "just show me" when you want the full answer.
+
+**Setup (once):**
+1. Install Python from python.org and tick **"Add python.exe to PATH"** in the installer.
+2. ⚙ Settings → Services → **Code**. The line "🐍 Python:" should show a version, like `Python 3.13.1`.
+3. If it says not found, type the full path to `python.exe` in **Python program**, then **Save**.
+
+Try: "Run C:\Users\me\Documents\py\game.py and explain any error", or "Test this: print(5 // 2)".
+
+| Tool | What it does |
+|------|--------------|
+| `code_run_python` | Runs a .py file from your PC folders. Text for `input()` can be passed in |
+| `code_run_snippet` | Runs a short piece of code in a scratch folder (works even with no PC folders) |
+| `coach_get_progress` / `coach_log_progress` | Reads and saves your topics in **Coding Progress.md** (in the memory folder) |
+
+```
+ you: "run game.py"
+        |
+        v
+ pop-up: "Run this Python file?"   [Yes] [No]
+        |
+        v
+ python runs it (stops after 30 s) -> output + errors
+        |
+        v
+ crashed? the cat reads the LAST lines of the error:
+   what it means -> which line -> why -> the fix
+```
+
+**Coach mode** (/coach, or the checkbox under Code) changes how the cat answers:
+1. A hint or the next small step first, the full answer if you ask again.
+2. One idea at a time, numbered steps, code commented line by line.
+3. A short practice task or 2-question quiz after a lesson, which it can run to check.
+4. Your progress list: ✅ learned · 🔄 practicing · ⬜ to do · 🆘 stuck. Old topics come back for review, because repetition helps memory.
+
+Safety, honestly: it **always asks first** and shows what will run, only runs files inside your PC folders, and stops after the time limit (Settings, max 120 s). It is **not a sandbox**: the script runs as you, like double-clicking it, so only say yes to code you trust.
+
+### 🐙 GitHub (v0.24)
+
+**Setup:**
+1. github.com → your picture → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
+2. Pick your repos. Permissions: **Contents** read, **Issues** read & write, **Pull requests** read & write.
+3. Copy the token → ⚙ Settings → Services → **GitHub** → paste → **Save token** → turn **On** → **Save**.
+
+The badge shows "Connected as <your name>". The token is saved encrypted on your PC (`github-token.bin`), never in settings.json.
+
+| Tool | Asks first? |
+|------|-------------|
+| `github_list_repos`, `github_list_issues`, `github_read_issue`, `github_list_pull_requests`, `github_read_file` | No (look only) |
+| `github_create_issue`, `github_comment`, `github_create_pull_request` (opens as a draft) | Yes |
+
+Try: "What issues are open on angry-blob-cat?" or "Open an issue on angry-blob-cat: the mini chat button overlaps on small screens." It can't delete, merge or push code.
 
 ---
 
@@ -623,7 +679,7 @@ Your settings, sign-ins and memory live in `%APPDATA%\desktop-assistant`, so the
 
 - **The AI runs on your PC** (Ollama). Chats aren't sent to an AI company.
 - What does go online: Google APIs (when you use Google tools), web pages you ask about, YouTube Music, and a one-time Whisper model download if you choose Whisper.
-- **Asks Yes/No** before drafts, events, tasks, notes and file writes. It **never sends email**, and it can't delete files or run programs.
+- **Asks Yes/No** before drafts, events, tasks, notes and file writes. It **never sends email**, and it can't delete files. The only thing it can run is Python, after you say yes.
 - File tools stay inside the folders you allowed. Paths that try to escape are refused.
 - Edited files are backed up first to `%APPDATA%\desktop-assistant\backups`.
 - Your Google sign-in is encrypted with Windows' own protection.
@@ -711,6 +767,8 @@ npm start
 | `src/renderer/buddy.js` · `buddy.css` | Characters (SVG), mood faces and props, and their animations |
 | `assets/templates/*.svg` · `docs/CUSTOM-DESIGN.md` | Templates and guide for drawing your own buddy |
 | `src/search.js` | 🔎 Web search (DuckDuckGo/Brave/SearXNG), weather (Open-Meteo), news (RSS) |
+| `src/local/runner.js` | 🐍 Runs Python (asks first, time limit) and keeps Coding Progress.md |
+| `src/github.js` | 🐙 GitHub API with your encrypted token |
 | `src/discord.js` · `src/discord-presence.js` | 💬 Discord bot (DMs, servers, slash commands, alerts, reminders) and Rich Presence |
 | `src/local/system.js` | 🖥️ Hardware and 🌐 network checks (PowerShell, nvidia-smi, ping...) |
 | `src/attachments.js` · `src/renderer/attach.js` | 📎 Reading attached files (pdf.js, mammoth), the vision model, and the attach chips |
@@ -746,7 +804,7 @@ npm start
 | Phase | Theme | Tools |
 |-------|-------|-------|
 | ✅ 12 | 🔎 Know things (v0.23) | Web search (private, local SearXNG or DuckDuckGo), weather, news/RSS |
-| 13 | 🧑‍💻 Coding coach | Run Python safely (asks first, time limit), explain errors, step-by-step lessons, quizzes, GitHub issues/PRs |
+| ✅ 13 | 🧑‍💻 Coding coach (v0.24) | Run Python safely (asks first, time limit), explain errors, step-by-step lessons, quizzes, GitHub issues/PRs |
 | 14 | 👀 See and act | "Look at my screen" (screenshot → vision), clipboard read/write, open apps, media keys/volume, local reminders and timers |
 | 15 | 🧮 Learn and calculate | Exact calculator/units/currency, formula explainer, flashcards with spaced repetition in Obsidian |
 | 16 | 📄 Make documents | Create Word/Excel/PowerPoint/PDF files, read scanned PDFs (OCR via the vision model) |

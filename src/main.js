@@ -44,6 +44,10 @@ const presence = require('./discord-presence');
 const system = require('./local/system');
 const search = require('./search');
 search.configure({ settings });
+const runner = require('./local/runner');
+const github = require('./github');
+runner.configure({ settings, memoryDir: () => memory.memoryDir() });
+github.configure({ settings });
 
 // The local tools read their folders from settings each time they run.
 obsidian.configure(() => settings.load().obsidian);
@@ -498,6 +502,17 @@ const REPLY_STYLES = {
     '(e.g. "File saved. Me fix bug. Bug was missing comma."). Keep meaning exact. Code, paths, numbers and commands stay complete and correct.'
 };
 
+// 🧑‍🏫 Coach mode (Settings → Services → Code, or type /coach): teach, don't just hand over answers.
+const COACH_PROMPT = (level) =>
+  `\n\nCOACH MODE IS ON. The user is LEARNING to code (level: ${level}). Teach like a patient tutor:\n` +
+  '1. For "how do I..." or homework-style asks, give a HINT or the next small step first, not the full answer. Give the full answer if ' +
+  'they ask again or say "just show me".\n' +
+  '2. Explain in plain words, one idea at a time, with numbered steps and a tiny example. Comment code line by line.\n' +
+  '3. Errors: explain what the message means in plain English, point at the line, ask what they think is wrong, then show the fix.\n' +
+  '4. After a lesson, offer ONE short practice task or a 2-question quiz, and check their answer (you can run it with code_run_snippet).\n' +
+  '5. Use coach_get_progress to see what they know, and coach_log_progress to save a topic when they finish practicing it.\n' +
+  '6. Repeat key ideas in later lessons (spaced repetition helps memory). Be encouraging: mistakes are how people learn.';
+
 function buildSystemPrompt(s, enabled) {
   const now = new Date();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -518,7 +533,7 @@ function buildSystemPrompt(s, enabled) {
   }
   if (enabled.pc) {
     text += '\n\nYou can look at files on the user\'s PC with the pc_ tools, only inside folders they allowed. ' +
-      'Call pc_allowed_folders first to learn the full paths. You cannot delete files or run programs.';
+      'Call pc_allowed_folders first to learn the full paths. You cannot delete files or run programs (except Python, with the code_run_ tools, which ask first).';
   }
   if (enabled.code) {
     text += '\n\nYou CAN create and edit files in the allowed folders with code_write_file and code_edit_file. ' +
@@ -543,6 +558,16 @@ function buildSystemPrompt(s, enabled) {
     text += '\n\nYou can check the PC\'s hardware (temperatures, CPU, RAM, GPU, drives, busy apps) with the sys_ tools and the ' +
       'network (IP, Wi-Fi, ping, DNS, ports, speed) with the net_ tools. Use them instead of guessing, then explain the numbers simply ' +
       '(for example, a GPU at 80 °C under load is normal; drives over 90% full slow down).';
+  }
+  if (enabled.code) {
+    text += '\n\nYou can RUN Python with code_run_python (a .py file in the allowed folders) and code_run_snippet (a short piece of code). ' +
+      'The user is asked first. When code crashes, read the LAST lines of the error, then explain: what the error means, which line, why, ' +
+      'and the fix. Show the corrected lines.';
+  }
+  if (enabled.code && s.coach.enabled) text += COACH_PROMPT(s.coach.level);
+  if (enabled.github) {
+    text += '\n\nYou are connected to the user\'s GitHub with the github_ tools: list repos, issues and pull requests, read files, ' +
+      'and (asks first) open issues, comment, and open pull requests. A repo can be "owner/name" or just "name" for their own repos.';
   }
   // ⚡ Reply style: shorter answers are generated faster.
   const style = REPLY_STYLES[s.speed.style];
@@ -572,15 +597,16 @@ function enabledServices(s, { guest = false, from = 'app' } = {}) {
     web: s.services.web,
     obsidian: s.services.obsidian && !!s.obsidian.vault,
     pc: s.services.pc && s.pcFolders.length > 0,
-    code: s.services.code && s.pcFolders.length > 0,
+    code: s.services.code, // running Python snippets and the coach work even with no PC folders
     music: s.services.music,
     images: s.services.images,
     system: s.services.system,
     discord: discordBot.isOnline(),
+    github: s.services.github && github.hasToken(),
     memory: s.memory.enabled
   };
   // The code tools use pc_allowed_folders / pc_read_file too, so turn PC on with them.
-  if (enabled.code) enabled.pc = true;
+  if (enabled.code && s.pcFolders.length > 0) enabled.pc = true;
   return enabled;
 }
 
@@ -949,6 +975,10 @@ discordBot.configure({
 });
 presence.configure({ settings });
 
+// 🐙 GitHub + 🐍 Python (Settings → Services)
+ipcMain.handle('github:status', () => github.status());
+ipcMain.handle('github:saveToken', (_e, token) => { github.saveToken(token); return github.status(); });
+ipcMain.handle('coach:python', () => runner.pythonInfo());
 ipcMain.handle('discord:status', () => ({ ...discordBot.getStatus(), presence: presence.status() }));
 ipcMain.handle('discord:saveToken', async (_e, token) => { discordBot.saveToken(token); return discordBot.start(); });
 ipcMain.handle('discord:restart', () => discordBot.start());
