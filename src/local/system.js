@@ -240,4 +240,4 @@ async function openPorts() {
   return rows.map((r) => `port ${r.LocalPort} (${r.LocalAddress === '0.0.0.0' || r.LocalAddress === '::' ? 'whole network' : r.LocalAddress}): ${r.App || '?'}`);
 }
 
-module.exports = { gpuInfo, hardwareStatus, storage, topProcesses, networkInfo, ping, dnsLookup, portCheck, traceroute, speedTest, openPorts, checkHost };
+module.exports = { runPS: ps, gpuInfo, hardwareStatus, storage, topProcesses, networkInfo, ping, dnsLookup, portCheck, traceroute, speedTest, openPorts, checkHost };

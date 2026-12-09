@@ -37,6 +37,7 @@ Current version: **0.23.0**
 | 🧠 | Memory and personality saved in your vault, with search by meaning | "Remember that my dog is Biscuit" |
 | 💻 | Look at files in folders you allow | "What's in my Downloads?" |
 | 🧑‍💻 | Create and edit code files, open them in VS Code or Zed | "Make an HTML page about my cat" |
+| 👀 | Look at your screen, clipboard, open apps, media keys/volume, ⏰ timers and reminders | "What's this error on my screen?" · "Remind me in 20 minutes to stretch" |
 | 🐍 | Run Python (asks first), explain errors, coach mode lessons, GitHub issues and PRs | "Run my game.py and explain the error" · /coach |
 | 🌐 | Read web pages you link | "Summarize https://…" |
 | 🎵 | YouTube Music with a player bar | "Play some lofi" / "next song" |
@@ -396,6 +397,50 @@ The badge shows "Connected as <your name>". The token is saved encrypted on your
 | `github_create_issue`, `github_comment`, `github_create_pull_request` (opens as a draft) | Yes |
 
 Try: "What issues are open on angry-blob-cat?" or "Open an issue on angry-blob-cat: the mini chat button overlaps on small screens." It can't delete, merge or push code.
+
+---
+
+## 👀 Desk: screen, clipboard, apps, media, reminders (v0.25)
+
+**Quick tip:** say "remind me in 20 minutes to stretch". A Windows notification pops up and the cat jumps.
+
+Turn it on: ⚙ Settings → Services → **👀 Desk** (on by default). Looking at your screen also needs the vision model from [Attachments](#-attachments-files-pdfs-pictures) (`ollama pull qwen3-vl:8b`).
+
+| Say | Tool | Asks first? |
+|-----|------|-------------|
+| "What's on my screen?" / "Explain this error I'm looking at" | `screen_look` | No (only when you ask) |
+| "Fix the code I copied" | `clipboard_read` | No |
+| "Copy that command for me" | `clipboard_write` | No |
+| "Open Discord" / "open VS Code" | `app_open` | **Yes**, shows the exact shortcut |
+| "Pause" / "next song" / "turn it up a bit" / "mute" | `media_key` | No |
+| "Set the volume to 30" | `volume_set` | No |
+| "Remind me at 5pm to call mom" / "set a 10 minute timer" | `reminder_set` | No |
+| "What reminders do I have?" / "cancel reminder 2" | `reminder_list` / `reminder_cancel` | No |
+
+How "look at my screen" works:
+
+```
+ you: "what's this error?"
+        |
+        v
+ the cat's windows turn invisible for a moment
+        |
+        v
+ screenshot of your main screen (shrunk to 1536 px)
+        |
+        v
+ vision model on YOUR PC describes it -> the cat explains
+        |
+        v
+ saved as "the last picture", so "make a cartoon of my screen" works too
+```
+
+Good to know:
+- Screenshots never leave your PC. They go to your local Ollama only.
+- Media keys work for any player (Spotify, YouTube in a browser, games), like the keys on a keyboard. Each volume press is about 2%.
+- "Set volume to N" turns it all the way down first, then up, so it's about right, not exact.
+- Reminders live in `local-reminders.json`. The app must be running (the tray is fine). If the PC was asleep, a missed one pops up as soon as it wakes. For reminders on your phone, say "remind me **on Discord**".
+- Apps are found in your Start menu and desktop shortcuts. Nicknames like "vs code" and "chrome" work.
 
 ---
 
@@ -769,6 +814,7 @@ npm start
 | `src/search.js` | 🔎 Web search (DuckDuckGo/Brave/SearXNG), weather (Open-Meteo), news (RSS) |
 | `src/local/runner.js` | 🐍 Runs Python (asks first, time limit) and keeps Coding Progress.md |
 | `src/github.js` | 🐙 GitHub API with your encrypted token |
+| `src/local/desk.js` | 👀 Screenshot → vision, clipboard, open apps, media keys, ⏰ PC reminders |
 | `src/discord.js` · `src/discord-presence.js` | 💬 Discord bot (DMs, servers, slash commands, alerts, reminders) and Rich Presence |
 | `src/local/system.js` | 🖥️ Hardware and 🌐 network checks (PowerShell, nvidia-smi, ping...) |
 | `src/attachments.js` · `src/renderer/attach.js` | 📎 Reading attached files (pdf.js, mammoth), the vision model, and the attach chips |
@@ -805,7 +851,7 @@ npm start
 |-------|-------|-------|
 | ✅ 12 | 🔎 Know things (v0.23) | Web search (private, local SearXNG or DuckDuckGo), weather, news/RSS |
 | ✅ 13 | 🧑‍💻 Coding coach (v0.24) | Run Python safely (asks first, time limit), explain errors, step-by-step lessons, quizzes, GitHub issues/PRs |
-| 14 | 👀 See and act | "Look at my screen" (screenshot → vision), clipboard read/write, open apps, media keys/volume, local reminders and timers |
+| ✅ 14 | 👀 See and act (v0.25) | "Look at my screen" (screenshot → vision), clipboard read/write, open apps, media keys/volume, local reminders and timers |
 | 15 | 🧮 Learn and calculate | Exact calculator/units/currency, formula explainer, flashcards with spaced repetition in Obsidian |
 | 16 | 📄 Make documents | Create Word/Excel/PowerPoint/PDF files, read scanned PDFs (OCR via the vision model) |
 | 17 | ⏱️ Automations | Scheduled routines ("every Friday, summarize my week"), send email with approval |

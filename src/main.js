@@ -46,6 +46,7 @@ const search = require('./search');
 search.configure({ settings });
 const runner = require('./local/runner');
 const github = require('./github');
+const desk = require('./local/desk');
 runner.configure({ settings, memoryDir: () => memory.memoryDir() });
 github.configure({ settings });
 
@@ -569,6 +570,12 @@ function buildSystemPrompt(s, enabled) {
     text += '\n\nYou are connected to the user\'s GitHub with the github_ tools: list repos, issues and pull requests, read files, ' +
       'and (asks first) open issues, comment, and open pull requests. A repo can be "owner/name" or just "name" for their own repos.';
   }
+  if (enabled.desk) {
+    text += '\n\nYou can act on the user\'s desk: screen_look (screenshot + vision, only when they ask you to look at their screen), ' +
+      'clipboard_read / clipboard_write, app_open (asks first), media_key and volume_set for any app\'s music or video, and ' +
+      'reminder_set / reminder_list / reminder_cancel for timers and reminders on this PC (Windows notification). ' +
+      'For "remind me" use reminder_set unless they say Discord or phone.';
+  }
   // ⚡ Reply style: shorter answers are generated faster.
   const style = REPLY_STYLES[s.speed.style];
   if (style) text += `\n\n${style}`;
@@ -603,6 +610,7 @@ function enabledServices(s, { guest = false, from = 'app' } = {}) {
     system: s.services.system,
     discord: discordBot.isOnline(),
     github: s.services.github && github.hasToken(),
+    desk: s.services.desk,
     memory: s.memory.enabled
   };
   // The code tools use pc_allowed_folders / pc_read_file too, so turn PC on with them.
@@ -1142,6 +1150,22 @@ app.whenReady().then(() => {
 
   createWindow();
   createBuddyWindow();
+
+  // 👀 Screen, clipboard, apps, media keys, ⏰ reminders (src/local/desk.js)
+  desk.configure({
+    settings,
+    attachments,
+    // Hide the cat's windows for a screenshot, then put back what was showing.
+    hideWindows: async () => {
+      const shown = [win, buddyWin].filter((w) => w && !w.isDestroyed() && w.isVisible());
+      const focused = win && win.isFocused();
+      shown.forEach((w) => w.setOpacity(0));
+      return () => { shown.forEach((w) => w.setOpacity(1)); if (focused) win.focus(); };
+    },
+    notify: (title, body) => alerts.notify(title, body),
+    onReminder: () => { alerts.play('notify'); reactBuddy('startled'); }
+  });
+  desk.start();
 
   // 💬 Discord bot and 🎮 Rich Presence (only if you turned them on).
   setTimeout(() => {

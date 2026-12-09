@@ -36,6 +36,7 @@ const discord = require('./discord');
 const search = require('./search');
 const runner = require('./local/runner');
 const github = require('./github');
+const desk = require('./local/desk');
 
 // First lines of some text, for the Yes/No pop-up preview.
 const preview = (text, lines = 12) => {
@@ -481,6 +482,73 @@ const TOOLS = {
     confirm: (a) => `Open a ${a.draft === false ? '' : 'draft '}pull request on ${a.repo}?\n\n${a.head} → ${a.base || 'main branch'}\n${a.title}\n\n${preview(a.body, 8)}`
   },
 
+  // ---------- 👀 See and act (screen, clipboard, apps, media, reminders) ----------
+  screen_look: {
+    service: 'desk',
+    description:
+      'Take a screenshot of the user\'s screen and look at it with the vision model. ONLY use when the user asks you to look at ' +
+      'their screen ("what\'s on my screen", "look at this error", "what do you see"). Pass their question.',
+    parameters: { type: 'object', properties: {
+      question: { type: 'string', description: 'What to look for or answer about the screen.' },
+      display: { type: 'string', description: '"main" (default), or 1, 2... for other monitors.' } } },
+    run: desk.screenLook
+  },
+  clipboard_read: {
+    service: 'desk',
+    description: 'Read the text the user copied (Ctrl+C). Use when they say "what I copied", "the text in my clipboard", "fix this I copied".',
+    parameters: { type: 'object', properties: {} },
+    run: desk.clipboardRead
+  },
+  clipboard_write: {
+    service: 'desk',
+    description: 'Put text on the clipboard so the user can paste it with Ctrl+V (a command, an answer, fixed code).',
+    parameters: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+    run: desk.clipboardWrite
+  },
+  app_open: {
+    service: 'desk',
+    description: 'Open an app on the PC by name (Discord, Steam, VS Code, Notepad, Calculator, Spotify, Settings, Task Manager...). Finds it in the Start menu.',
+    parameters: { type: 'object', properties: { name: { type: 'string', description: 'The app name, like "Discord".' } }, required: ['name'] },
+    run: desk.appOpen,
+    precheck: desk.appCheck,
+    confirm: desk.appPreview
+  },
+  media_key: {
+    service: 'desk',
+    description: 'Press a media key for ANY app (Spotify, YouTube in a browser, games...): play_pause, next, previous, stop, volume_up, volume_down, mute. ' +
+      'For volume keys, "times" presses it several times (each press is about 2%).',
+    parameters: { type: 'object', properties: {
+      key: { type: 'string', enum: ['play_pause', 'next', 'previous', 'stop', 'volume_up', 'volume_down', 'mute'] },
+      times: { type: 'integer', description: 'Volume keys only: 1-50 presses.' } }, required: ['key'] },
+    run: desk.mediaKey
+  },
+  volume_set: {
+    service: 'desk',
+    description: 'Set the PC\'s main volume to about a percent (0-100).',
+    parameters: { type: 'object', properties: { percent: { type: 'integer' } }, required: ['percent'] },
+    run: desk.volumeSet
+  },
+  reminder_set: {
+    service: 'desk',
+    description: 'Set a timer or reminder on this PC: a Windows notification + the cat reacts. Use for "remind me in 20 minutes to...", ' +
+      '"set a 5 minute timer", "remind me at 5pm". when: "in 20 minutes", "in 1h 30m", "at 17:30", "tomorrow 9:00", or a date.',
+    parameters: { type: 'object', properties: {
+      when: { type: 'string' }, text: { type: 'string', description: 'What to remind them about.' } }, required: ['when', 'text'] },
+    run: desk.reminderSet
+  },
+  reminder_list: {
+    service: 'desk',
+    description: 'List the timers and reminders set on this PC.',
+    parameters: { type: 'object', properties: {} },
+    run: desk.reminderList
+  },
+  reminder_cancel: {
+    service: 'desk',
+    description: 'Cancel a PC reminder by its number (from reminder_list).',
+    parameters: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] },
+    run: desk.reminderCancel
+  },
+
   // ---------- PC ----------
   pc_allowed_folders: {
     service: 'pc',
@@ -748,6 +816,15 @@ const LABELS = {
   code_make_folder: 'Making a folder',
   code_open_in_editor: 'Opening your code editor',
   code_run_python: '🐍 Running your Python file',
+  screen_look: '👀 Looking at your screen',
+  clipboard_read: '📋 Reading your clipboard',
+  clipboard_write: '📋 Copying to your clipboard',
+  app_open: '🚀 Opening an app',
+  media_key: '⏯️ Pressing a media key',
+  volume_set: '🔊 Setting the volume',
+  reminder_set: '⏰ Setting a reminder',
+  reminder_list: '⏰ Checking reminders',
+  reminder_cancel: '⏰ Cancelling a reminder',
   code_run_snippet: '🐍 Running some Python',
   coach_get_progress: '📈 Checking your progress',
   coach_log_progress: '📈 Saving your progress',

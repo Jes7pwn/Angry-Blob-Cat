@@ -106,5 +106,5 @@ function failed() {
 }
 
 module.exports = {
-  EVENTS, configure, soundDataUrl, setCustomSound, resetSound, soundInfo, play, replyFinished, actionFinished, failed
+  EVENTS, configure, notify, soundDataUrl, setCustomSound, resetSound, soundInfo, play, replyFinished, actionFinished, failed
 };

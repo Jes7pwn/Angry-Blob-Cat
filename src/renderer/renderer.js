@@ -365,6 +365,7 @@ async function openSettings() {
   showImagesInfo(await window.assistant.imagesInfo());
   $('codeEditor').value = s.codeEditor;
   $('svcGithub').checked = s.services.github;
+  $('svcDesk').checked = s.services.desk;
   $('coachPython').value = s.coach.python;
   $('coachTimeout').value = String(s.coach.timeout);
   $('coachEnabled').checked = s.coach.enabled;
@@ -550,7 +551,8 @@ async function saveSettings(event) {
       music: $('svcMusic').checked,
       system: $('svcSystem').checked,
       images: $('svcImages').checked,
-      github: $('svcGithub').checked
+      github: $('svcGithub').checked,
+      desk: $('svcDesk').checked
     },
     coach: {
       enabled: $('coachEnabled').checked,
