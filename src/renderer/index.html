@@ -63,6 +63,7 @@
         <button type="button" class="tab" data-tab="theme">Theme</button>
         <button type="button" class="tab" data-tab="sound">Sounds &amp; Voice</button>
         <button type="button" class="tab" data-tab="memory">Memory &amp; Speed</button>
+        <button type="button" class="tab" data-tab="discord">Discord</button>
         <button type="button" class="tab" data-tab="updates">Updates</button>
       </nav>
 
@@ -415,6 +416,73 @@
           </label>
           <label>Send only the newest <input id="historyLimit" type="number" min="6" max="200" step="2" /> messages of a long chat</label>
           <label class="check"><input type="checkbox" id="warmUp" /> Load the model when the app starts</label>
+        </fieldset>
+      </section>
+
+      <!-- ===== Discord ===== -->
+      <section class="panel" data-panel="discord" hidden>
+        <div class="service-head">
+          <strong>💬 Discord bot</strong> <span id="discordBadge" class="badge">Off</span>
+        </div>
+        <p id="discordStatus" class="note"></p>
+        <details class="steps">
+          <summary>📋 How to set it up (10 minutes, once)</summary>
+          <ol>
+            <li>Open <a href="https://discord.com/developers/applications">discord.com/developers/applications</a> → <b>New Application</b> → name it "Angry Blob Cat" → Create.</li>
+            <li>(Optional) <b>General Information</b>: upload the cat icon as the app icon.</li>
+            <li><b>Bot</b> page: click <b>Reset Token</b> → Copy. Paste it below and click <b>Save token &amp; connect</b>.</li>
+            <li>Same <b>Bot</b> page: turn ON <b>Message Content Intent</b> → Save Changes.</li>
+            <li>Back here: click <b>Invite the bot to my server</b> and pick your server (make a private one if you don't have one: + in Discord → Create My Own).</li>
+            <li>In Discord, find the bot in the member list → <b>Message</b>. Say "hi". Only YOU can use it unless you allow guests below.</li>
+          </ol>
+        </details>
+        <label>Bot token (stored encrypted, never in settings)
+          <input id="discordToken" type="password" placeholder="paste the token from the Bot page" autocomplete="off" />
+        </label>
+        <div class="row left">
+          <button type="button" id="discordSaveToken">Save token &amp; connect</button>
+          <button type="button" id="discordInvite" disabled>Invite the bot to my server</button>
+          <button type="button" id="discordTest" disabled>Send me a test DM</button>
+        </div>
+        <label class="check"><input type="checkbox" id="discordOn" /> Turn on the Discord bot (connects when the app starts)</label>
+
+        <fieldset>
+          <legend>🔔 Alerts to your DMs</legend>
+          <label class="check"><input type="checkbox" id="discordAlertActions" /> When an action finishes or a picture is ready</label>
+          <label class="check"><input type="checkbox" id="discordAlertAway" /> …only when I'm away from the PC (3+ minutes idle)</label>
+          <label>Warn me when the GPU reaches <input id="discordGpuTemp" type="number" min="0" max="110" step="1" /> °C (0 = off)</label>
+          <label>Warn me when a drive has less than <input id="discordDiskFree" type="number" min="0" max="50" step="1" /> % free (0 = off)</label>
+          <label>Morning briefing at <input id="discordBriefing" type="time" /> (empty = off; calendar, to-dos, weather)</label>
+          <p class="note">Reminders: say "remind me at 5pm to stretch" in any chat, and it arrives as a Discord DM.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>👥 Servers and guests</legend>
+          <p class="note">In a server, @mention the cat (or reply to it), or use /ask /draw /status /music /focus /new.</p>
+          <label>Only answer in these channels (names or ids, comma separated; empty = any channel)
+            <input id="discordChannels" placeholder="angry-blob-cat, bot-chat" />
+          </label>
+          <label class="check"><input type="checkbox" id="discordGuests" /> Let other people chat with the cat (chat only: never your PC, files, email or calendar)</label>
+          <label class="check"><input type="checkbox" id="discordGuestDMs" /> …also in DMs</label>
+          <label class="check"><input type="checkbox" id="discordGuestFiles" /> …and read their attachments</label>
+          <label class="check"><input type="checkbox" id="discordGuestImages" /> …and let them use /draw (uses your graphics card)</label>
+          <label>Owner's Discord user id (empty = whoever made the bot, which is you)
+            <input id="discordOwner" placeholder="optional" />
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>🎮 Rich Presence (your profile shows what the cat is doing)</legend>
+          <label class="check"><input type="checkbox" id="presenceOn" /> Show "Playing Angry Blob Cat: 🎨 Drawing your picture" on my Discord profile</label>
+          <label>Application id (filled in by the bot; or copy it from General Information)
+            <input id="presenceAppId" placeholder="e.g. 1234567890123456789" />
+          </label>
+          <label>Picture name (upload it under Rich Presence → Art Assets)
+            <input id="presenceImage" placeholder="cat" />
+          </label>
+          <label>Second line <input id="presenceState" placeholder="Grumpy but helpful" /></label>
+          <p id="presenceStatus" class="note"></p>
+          <p class="note">Needs the Discord app running on this PC. No bot or token needed for this part.</p>
         </fieldset>
       </section>
 

@@ -30,6 +30,11 @@ contextBridge.exposeInMainWorld('assistant', {
   getAvatar: () => ipcRenderer.invoke('avatar:get'),
   chooseAvatar: () => ipcRenderer.invoke('avatar:choose'),
   resetAvatar: () => ipcRenderer.invoke('avatar:reset'),
+  // 💬 Discord
+  discordStatus: () => ipcRenderer.invoke('discord:status'),
+  discordSaveToken: (token) => ipcRenderer.invoke('discord:saveToken', token),
+  discordTest: () => ipcRenderer.invoke('discord:test'),
+  onDiscordStatus: (callback) => ipcRenderer.on('discord:status', (_event, st) => callback(st)),
   // 📎 Attachments (files, PDFs, pictures)
   attachPick: () => ipcRenderer.invoke('attach:pick'),
   attachFile: (filePath) => ipcRenderer.invoke('attach:file', filePath),

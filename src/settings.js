@@ -39,7 +39,19 @@ const DEFAULTS = {
   codeEditor: 'vscode',                 // 'vscode', 'zed' or 'system' (Windows' default app)
   roam: true,
   // 😺 Moods: focus = hold perfectly still; sleepAfter = minutes before napping (0 = never)
-  miniAttach: true,                     // 📎 button in the floating cat's mini chat
+  miniAttach: true,
+  // 💬 Discord (src/discord.js). The bot token is NOT here: it's encrypted in discord-token.bin.
+  discord: {
+    enabled: false,
+    ownerId: '',            // '' = the person who made the bot (you)
+    guests: false,          // let other people chat with the cat (chat only, never your PC)
+    guestDMs: false,        //   ...also in DMs (otherwise only @mentions in your server)
+    guestFiles: false,      //   ...and read their attachments
+    guestImages: false,     //   ...and use /draw
+    channels: [],           // server channels where @mentions work ([] = all)
+    alerts: { actions: true, onlyAway: true, gpuTemp: 85, diskFree: 10, briefing: '' },
+    presence: { enabled: false, appId: '', imageKey: 'cat', stateText: 'Grumpy but helpful' }
+  },                     // 📎 button in the floating cat's mini chat
   buddy: { focus: false, sleepAfter: 3, idleMoods: true, reactions: true },
   // 👀 The model that looks at pictures you attach (gpt-oss can't see). '' = off
   vision: { model: 'qwen3-vl:8b', keepAlive: '5m' },                           // let the floating cat scoot around when idle
@@ -92,6 +104,9 @@ function load() {
       speed: { ...DEFAULTS.speed, ...(saved.speed || {}) },
       buddy: { ...DEFAULTS.buddy, ...(saved.buddy || {}) },
       vision: { ...DEFAULTS.vision, ...(saved.vision || {}) },
+      discord: { ...DEFAULTS.discord, ...(saved.discord || {}),
+        alerts: { ...DEFAULTS.discord.alerts, ...(saved.discord?.alerts || {}) },
+        presence: { ...DEFAULTS.discord.presence, ...(saved.discord?.presence || {}) } },
       voiceInput: { ...DEFAULTS.voiceInput, ...(saved.voiceInput || {}) } };
   } catch {
     return { ...DEFAULTS };

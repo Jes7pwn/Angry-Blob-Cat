@@ -6,7 +6,7 @@ A grumpy-but-helpful chibi cat blob that lives on your Windows desktop. It's a p
 
 **Quick tip:** press **Ctrl + Shift + Space** anywhere in Windows to open the cat, or shrink it back to the floating buddy. Closing the window only hides it to the tray. To quit, right-click the tray icon and choose **Quit**.
 
-Current version: **0.21.0**
+Current version: **0.22.0**
 
 ---
 
@@ -16,7 +16,7 @@ Current version: **0.21.0**
 2. [Getting started](#getting-started)
 3. [Everyday use](#everyday-use): chat, buddy, mini chat, characters
 4. [Settings at a glance](#settings-at-a-glance)
-5. Services: [Google](#google-gmail-calendar-tasks-drive) · [Obsidian](#obsidian-notes-and-to-dos) · [Memory & speed](#memory--speed) · [PC](#pc-tools) · [Code](#code-tools) · [Web](#web-fetching) · [YouTube Music](#youtube-music) · [Images](#images-draw-pictures-with-comfyui) · [📎 Attachments](#-attachments-files-pdfs-pictures)
+5. Services: [Google](#google-gmail-calendar-tasks-drive) · [Obsidian](#obsidian-notes-and-to-dos) · [Memory & speed](#memory--speed) · [PC](#pc-tools) · [Code](#code-tools) · [Web](#web-fetching) · [YouTube Music](#youtube-music) · [Images](#images-draw-pictures-with-comfyui) · [📎 Attachments](#-attachments-files-pdfs-pictures) · [💬 Discord](#-discord)
 6. [Sounds, voice & dictation](#sounds-voice--dictation)
 7. [Look & themes](#look--themes)
 8. [Updates & releases](#updates--releases)
@@ -42,6 +42,7 @@ Current version: **0.21.0**
 | 🎨 | Draw pictures with ComfyUI | "Draw a grumpy cat in a wizard hat" |
 | 📎 | Attach code, PDFs, Word files and pictures; make new versions of a picture | 📎 button, drag & drop, or Ctrl+V (big and mini chat) |
 | 🖥️ | Hardware and network checks: temps, drives, busy apps, Wi-Fi, ping, speed test | "How hot is my GPU?" · "Run a speed test" |
+| 💬 | Discord: chat from your phone, alerts, reminders, server bot, Rich Presence | DM the bot · `/ask` · "remind me at 5" |
 | ⚡ | Short or caveman replies for faster answers | Type `/short`, `/caveman` or `/normal` |
 | 🔔 | Notifications and custom sounds (.mp3 / .wav) | (answer finished while you were away) |
 | 🗣️ | Animal-babble voice or real Windows voices | 🔇 / 🔊 button |
@@ -436,6 +437,46 @@ Under each picture: **Open** (your photo viewer), **Folder** (shows the file), *
 
 ---
 
+## 💬 Discord
+
+**Quick tip:** after setup, just DM the bot from the Discord app on your phone. It's the same cat, with the same tools and memory, as long as your PC is on.
+
+```
+ 📱 Discord (phone) ──► Discord ◄── bot connection (outgoing only) ── 🖥️ Angry Blob Cat ─► Ollama, tools, memory
+```
+
+### Setup (once, about 10 minutes)
+
+1. Go to **[discord.com/developers/applications](https://discord.com/developers/applications)** → **New Application** → name it "Angry Blob Cat".
+2. **Bot** page → **Reset Token** → **Copy**.
+3. Same page: turn on **Message Content Intent** → **Save Changes**. (It's free, with no review, for bots in under 100 servers.)
+4. In the app: **⚙ Settings → Discord** → paste the token → **Save token & connect**. The badge turns **Online**. The token is stored encrypted, never in settings.json.
+5. Click **Invite the bot to my server** and pick your server. (No server? In Discord: **+** → *Create My Own* → *For me and my friends*.)
+6. In Discord, click the bot in the member list → **Message** → "hi". Or click **Send me a test DM**.
+
+The bot belongs to **you**: the person who made the application is the owner, and everyone else is ignored unless you allow guests.
+
+### What it can do
+
+| Feature | How |
+|---------|-----|
+| **Chat from anywhere** | DM the bot. Send pictures, PDFs or .py files too (same as 📎). Drawn pictures come back as images. |
+| **Approve actions** | Writing files, calendar events and posts show **✅ Yes / ❌ No** buttons. Only you can press them, and they time out after 5 minutes. |
+| **Alerts** | "Action done" / "picture ready" DMs (optionally only when you're away from the PC), GPU too hot, drive almost full. |
+| **Reminders** | "Remind me at 5pm to stretch" (in the app or Discord) → a DM at 5. Saved, so they survive a restart. |
+| **Morning briefing** | Pick a time. You get calendar, to-dos and weather as a DM. |
+| **In your server** | @mention the cat (or reply to it) in allowed channels. |
+| **Slash commands** | `/ask`, `/draw`, `/status` (temps), `/music`, `/focus`, `/new` (fresh conversation). |
+| **Guests** (off by default) | Friends can chat with it (and optionally `/draw`), but **never** reach your PC, files, email, calendar or memory. |
+| **Discord as a tool** | "Summarize #general", "what did Sam say about the game?", "post this in #announcements" (asks first, never pings @everyone). |
+| **Rich Presence** | Your profile shows "Playing Angry Blob Cat: 🎨 Drawing your picture / 🎵 song". Turn it on in the Discord tab. Needs the Discord desktop app open. For the picture, upload the icon as **cat** under *Rich Presence → Art Assets*. |
+
+Each DM and each channel has its own short conversation, separate from the chat window. Type **new** (or `/new`) to start fresh. Only one answer runs at a time, so messages wait in line.
+
+**Not included, on purpose:** using *your own* Discord account (a "self-bot" breaks Discord's rules and can get you banned), and voice channels.
+
+---
+
 ## 📎 Attachments (files, PDFs, pictures)
 
 **Quick tip:** press **Ctrl+V** in the typing box to attach a screenshot. Then ask "what's wrong in this error?" or "make a watercolor version".
@@ -654,6 +695,7 @@ npm start
 | `src/renderer/markdown.js` | Markdown + DOMPurify + code colors |
 | `src/renderer/buddy.js` · `buddy.css` | Characters (SVG), mood faces and props, and their animations |
 | `assets/templates/*.svg` · `docs/CUSTOM-DESIGN.md` | Templates and guide for drawing your own buddy |
+| `src/discord.js` · `src/discord-presence.js` | 💬 Discord bot (DMs, servers, slash commands, alerts, reminders) and Rich Presence |
 | `src/local/system.js` | 🖥️ Hardware and 🌐 network checks (PowerShell, nvidia-smi, ping...) |
 | `src/attachments.js` · `src/renderer/attach.js` | 📎 Reading attached files (pdf.js, mammoth), the vision model, and the attach chips |
 | `src/renderer/buddy-moods.js` | Picks the mood: sleep, idle moods, reactions, tool moods, focus mode |

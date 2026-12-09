@@ -39,6 +39,9 @@ const dictation = require('./dictation');
 const images = require('./images');
 const memory = require('./memory');
 const attachments = require('./attachments');
+const discordBot = require('./discord');
+const presence = require('./discord-presence');
+const system = require('./local/system');
 
 // The local tools read their folders from settings each time they run.
 obsidian.configure(() => settings.load().obsidian);
@@ -70,6 +73,8 @@ images.configure({
     if (win && !win.isDestroyed()) win.webContents.send('chat:image', { prompt, pics });
     if (buddyWin && !buddyWin.isDestroyed()) buddyWin.webContents.send('mini:image', { pic: pics[0] });
     alerts.actionFinished('🎨 Picture ready', files[0]);
+    currentIo?.onImages?.(files); // e.g. Discord sends the picture back
+    if (currentIo?.from !== 'discord') discordBot.alert('picture', '🎨 Your picture is ready.', files[0]);
     // Remember it as "the last picture", so "now make it pink" works next.
     try { return { imageId: attachments.addExistingImage(files[0], { width, height }).id }; } catch { return {}; }
   },
@@ -329,6 +334,8 @@ function setBuddyState(state, label = '', tool = '') {
   for (const w of [win, buddyWin]) {
     if (w && !w.isDestroyed()) w.webContents.send('buddy:state', { state, label, tool });
   }
+  // 🎮 Discord Rich Presence shows it on your profile too.
+  presence.update({ state, label, music: state === 'idle' ? nowPlaying : '' });
 }
 
 function showWindow() {
@@ -380,6 +387,7 @@ function registerHotkey(hotkey) {
 ipcMain.handle('settings:get', () => settings.load());
 
 ipcMain.handle('settings:save', (_event, changes) => {
+  const before = settings.load();
   const next = settings.save(changes);
   if ('startWithWindows' in changes) applyStartWithWindows(next.startWithWindows);
   if ('character' in changes) {
@@ -392,6 +400,12 @@ ipcMain.handle('settings:save', (_event, changes) => {
   if ('buddy' in changes) {
     for (const w of [win, buddyWin]) w?.webContents.send('buddy:config', next.buddy);
     createTray.refresh?.();
+  }
+  if ('discord' in changes) {
+    // Restart the bot only if something it uses at login changed.
+    const key = (d) => JSON.stringify([d.enabled, d.ownerId]);
+    if (key(before.discord) !== key(next.discord)) discordBot.start();
+    if (JSON.stringify(before.discord.presence) !== JSON.stringify(next.discord.presence)) presence.restart();
   }
   if ('theme' in changes) {
     for (const w of [win, buddyWin]) w?.webContents.send('theme:changed', next.theme);
@@ -519,6 +533,10 @@ function buildSystemPrompt(s, enabled) {
       'image, drawing, wallpaper or art, call draw_image right away with a detailed English prompt (no need to ask first). ' +
       'Never say you can\'t make images. The picture appears in the chat by itself, so afterwards just say one short line.';
   }
+  if (enabled.discord) {
+    text += '\n\nYou are connected to Discord. You can list/read channels and post (asks first) with the discord_ tools, ' +
+      'and send the user a reminder on their phone with discord_remind_me ("remind me at 5 to stretch").';
+  }
   if (enabled.system) {
     text += '\n\nYou can check the PC\'s hardware (temperatures, CPU, RAM, GPU, drives, busy apps) with the sys_ tools and the ' +
       'network (IP, Wi-Fi, ping, DNS, ports, speed) with the net_ tools. Use them instead of guessing, then explain the numbers simply ' +
@@ -535,16 +553,17 @@ function buildSystemPrompt(s, enabled) {
   return text;
 }
 
-// The window sends the conversation; we stream the reply back piece by piece.
 //
 // The "tool loop":
 //   ask model -> did it call tools? -- no --> done, show the answer
 //                       | yes
 //                       v
 //            run each tool, add results to the conversation, ask model again
-ipcMain.handle('chat:send', async (event, history) => {
-  const s = settings.load();
-  // The service linker: a service's tools are offered only if it's switched on (and Google is connected).
+// Which services' tools the model may use right now.
+//   guest = someone other than you (Discord server guests): chat only,
+//   plus drawing if you allowed it. Never your files, email or PC.
+function enabledServices(s, { guest = false, from = 'app' } = {}) {
+  if (guest) return { images: s.services.images && s.discord.guestImages };
   const enabled = {
     google: s.services.google && google.status().connected,
     web: s.services.web,
@@ -554,13 +573,30 @@ ipcMain.handle('chat:send', async (event, history) => {
     music: s.services.music,
     images: s.services.images,
     system: s.services.system,
+    discord: discordBot.isOnline(),
     memory: s.memory.enabled
   };
   // The code tools use pc_allowed_folders / pc_read_file too, so turn PC on with them.
   if (enabled.code) enabled.pc = true;
+  return enabled;
+}
+
+// ---------- The chat engine ----------
+//
+// Used by the chat window AND by Discord. `io` says where things go:
+//   io.onToken(piece)    each new piece of the answer (streaming)
+//   io.onTool(label)     a tool started ("🔧 Checking the hardware")
+//   io.askUser(text)     yes/no before an action (pop-up, or Discord buttons)
+//   io.onImages(files)   a picture was drawn during this answer
+//   io.guest / io.from   who's asking ('app' | 'discord') and whether they're a guest
+//   io.extraSystem       extra instructions (e.g. "you're replying on Discord")
+let currentIo = null; // the answer being made right now (only one at a time)
+async function runChat(history, io) {
+  const s = settings.load();
+  const enabled = enabledServices(s, io);
   const anyTools = Object.values(enabled).some(Boolean);
   currentChat = new AbortController();
-  const sender = event.sender;
+  currentIo = io;
   // ⚡ Only the newest messages of a long chat (old ones slow every answer down).
   const recent = history.slice(-(s.speed.historyLimit || 30));
   // 📎 Attached files become text the model can read; pictures get looked at
@@ -570,24 +606,26 @@ ipcMain.handle('chat:send', async (event, history) => {
     const m = recent[i];
     if (m.role !== 'user' || !m.attachments?.length) { recent[i] = { role: m.role, content: m.content }; continue; }
     const content = await attachments.expand(m, {
-      onLook: () => { setBuddyState('thinking', '👀 Looking at your picture…', 'image_look'); event.sender.send('chat:tool', '👀 Looking at your picture'); }
+      onLook: () => { setBuddyState('thinking', '👀 Looking at your picture…', 'image_look'); io.onTool?.('👀 Looking at your picture'); }
     });
     recent[i] = { role: 'user', content, original: m.content };
   }
   // 🧠 Add the time and any matching memories/notes to the NEWEST message only.
   const last = recent[recent.length - 1];
   if (last?.role === 'user') {
-    const extra = `\n\n[Time now: ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}]` +
-      (await memory.recall(last.original ?? last.content).catch(() => ''));
+    const recall = io.guest ? '' : await memory.recall(last.original ?? last.content).catch(() => '');
+    const extra = `\n\n[Time now: ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}]` + recall;
     recent[recent.length - 1] = { role: 'user', content: last.content + extra };
   }
   for (const m of recent) delete m.original;
-  const messages = [{ role: 'system', content: buildSystemPrompt(s, enabled) }, ...recent];
+  const system = buildSystemPrompt(s, enabled) + (io.extraSystem ? `\n\n${io.extraSystem}` : '');
+  const messages = [{ role: 'system', content: system }, ...recent];
   setBuddyState('thinking', 'Thinking…');
   busy = true;
   stopRoaming();
   buddyWin?.webContents.send('mini:start');
   let talking = false;
+  const ask = io.askUser || askUser;
 
   try {
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
@@ -601,14 +639,14 @@ ipcMain.handle('chat:send', async (event, history) => {
         think: s.speed.thinking,
         onToken: (piece) => {
           if (!talking) { talking = true; setBuddyState('talking', 'Answering…'); }
-          sender.send('chat:token', piece);
+          io.onToken?.(piece);
           buddyWin?.webContents.send('mini:token', piece); // the mini chat box shows it too
         }
       });
 
       if (reply.toolCalls.length === 0) {
         buddyWin?.webContents.send('mini:done', { text: reply.content });
-        alerts.replyFinished((PERSONAS[s.character] || PERSONAS.cat).name, reply.content);
+        if (io.from !== 'discord') alerts.replyFinished((PERSONAS[s.character] || PERSONAS.cat).name, reply.content);
         return { ok: true, text: reply.content };
       }
 
@@ -617,12 +655,13 @@ ipcMain.handle('chat:send', async (event, history) => {
       for (const call of reply.toolCalls) {
         const { name, arguments: args } = call.function;
         const label = tools.LABELS[name] || name;
-        sender.send('chat:tool', label);
+        io.onTool?.(label);
         talking = false;
         setBuddyState('thinking', `${label}…`, name);
-        const result = await tools.runTool(name, args, askUser, enabled);
+        const result = await tools.runTool(name, args, ask, enabled);
         if (tools.isAction(name) && !/^Error:|^The user said no/.test(result)) {
           alerts.actionFinished(label, result);
+          if (io.from !== 'discord') discordBot.alert('action', `✅ ${label}: done.`);
           reactBuddy('happy');
         }
         messages.push({ role: 'tool', tool_name: name, content: result });
@@ -642,8 +681,20 @@ ipcMain.handle('chat:send', async (event, history) => {
   } finally {
     busy = false;
     currentChat = null;
+    currentIo = null;
     setBuddyState('idle');
   }
+}
+
+// The chat window sends the conversation; we stream the reply back piece by piece.
+ipcMain.handle('chat:send', async (event, history) => {
+  if (busy) return { ok: false, error: 'Hold on, I\'m still answering something (maybe a Discord message). Try again in a moment.' };
+  const sender = event.sender;
+  return runChat(history, {
+    from: 'app',
+    onToken: (piece) => sender.send('chat:token', piece),
+    onTool: (label) => sender.send('chat:tool', label)
+  });
 });
 
 // ---------- IPC: Obsidian vault and PC folders (Settings -> Services) ----------
@@ -875,6 +926,32 @@ ipcMain.handle('avatar:reset', () => {
   avatarChanged();
 });
 
+// ---------- 💬 Discord (see discord.js and discord-presence.js) ----------
+let nowPlaying = ''; // the song YouTube Music is playing (for Rich Presence)
+discordBot.configure({
+  settings,
+  runChat: (history, io) => runChat(history, io),
+  isBusy: () => busy,
+  attachments,
+  system,
+  runTool: (name, args) => tools.runTool(name, args, async () => false, enabledServices(settings.load())),
+  focusMode: () => setFocusMode(!settings.load().buddy.focus).focus,
+  onStatus: (st) => win?.webContents.send('discord:status', { ...st, hasToken: discordBot.hasToken() }),
+  // The bot's application id also works for Rich Presence, so fill it in for you.
+  onAppId: (id) => {
+    const d = settings.load().discord;
+    if (!d.presence.appId) settings.save({ discord: { ...d, presence: { ...d.presence, appId: id } } });
+    presence.setAppId(d.presence.appId || id);
+  }
+});
+presence.configure({ settings });
+
+ipcMain.handle('discord:status', () => ({ ...discordBot.getStatus(), presence: presence.status() }));
+ipcMain.handle('discord:saveToken', async (_e, token) => { discordBot.saveToken(token); return discordBot.start(); });
+ipcMain.handle('discord:restart', () => discordBot.start());
+ipcMain.handle('discord:test', () => discordBot.sendTest());
+ipcMain.handle('discord:presenceRestart', () => presence.restart());
+
 // ---------- 📎 Attachments (see attachments.js) ----------
 attachments.configure({ dir: () => app.getPath('userData'), settings, ollamaChat: ollama.chat });
 setTimeout(() => { try { attachments.cleanOld(); } catch { /* not important */ } }, 30000);
@@ -1016,7 +1093,11 @@ app.whenReady().then(() => {
   // The music window tells both chat windows what's playing.
   music.configure({
     icon: path.join(__dirname, '..', 'assets', 'icon-256.png'),
-    send: (st) => { for (const w of [win, buddyWin]) if (w && !w.isDestroyed()) w.webContents.send('music:state', st); }
+    send: (st) => {
+      for (const w of [win, buddyWin]) if (w && !w.isDestroyed()) w.webContents.send('music:state', st);
+      nowPlaying = st.playing && st.title ? `${st.title}${st.artist ? ` · ${st.artist}` : ''}` : '';
+      presence.update({ state: 'idle', label: '', music: nowPlaying });
+    }
   });
 
   alerts.configure({
@@ -1028,6 +1109,12 @@ app.whenReady().then(() => {
 
   createWindow();
   createBuddyWindow();
+
+  // 💬 Discord bot and 🎮 Rich Presence (only if you turned them on).
+  setTimeout(() => {
+    discordBot.start().catch(() => {});
+    presence.restart().catch(() => {});
+  }, 3000);
   createTray();
   scheduleRoam();
   registerHotkey(settings.load().hotkey);

@@ -399,6 +399,7 @@ async function openSettings() {
 
   await fillSoundTab(s);
   fillMemoryTab(s);
+  fillDiscordTab(s);
   fillLookEditor(s);
 
   showTab('general');
@@ -542,7 +543,8 @@ async function saveSettings(event) {
     themePreset: editedPreset,
     character: editedCharacter,
     ...readSoundTab(),
-    ...readMemoryTab()
+    ...readMemoryTab(),
+    ...readDiscordTab()
   });
   window.voice.refresh(); // use the new sound/voice settings right away
   applyVoiceButtons();
@@ -925,6 +927,87 @@ function describeMemory(st) {
   return parts.join(' ');
 }
 async function showMemoryStatus() { $('memStatus').textContent = describeMemory(await window.assistant.memoryStatus()); }
+
+// ---------- 💬 Discord tab ----------
+let discordInvite = '';
+function showDiscordStatus(st) {
+  if (!st) return;
+  discordInvite = st.invite || '';
+  const badge = $('discordBadge');
+  badge.textContent = st.online ? 'Online' : st.hasToken ? 'Offline' : 'Not set up';
+  badge.className = `badge ${st.online ? 'ok' : st.hasToken ? 'warn' : ''}`;
+  $('discordStatus').textContent = st.online
+    ? `✅ Logged in as ${st.user} · in ${st.guilds} server(s)${st.ownerKnown ? '' : ' · ⚠️ couldn\'t tell who owns the bot: fill in your user id below'}`
+    : st.status || '';
+  $('discordInvite').disabled = !st.online;
+  $('discordTest').disabled = !st.online;
+  if (st.presence) $('presenceStatus').textContent = st.presence.connected ? '✅ Connected to the Discord app' : 'Not connected (is Discord open? is it turned on?)';
+}
+window.assistant.onDiscordStatus(showDiscordStatus);
+
+let savedDiscord = null;
+async function fillDiscordTab(s) {
+  const d = s.discord;
+  savedDiscord = d;
+  $('discordToken').value = '';
+  $('discordOn').checked = d.enabled;
+  $('discordAlertActions').checked = d.alerts.actions;
+  $('discordAlertAway').checked = d.alerts.onlyAway;
+  $('discordGpuTemp').value = d.alerts.gpuTemp;
+  $('discordDiskFree').value = d.alerts.diskFree;
+  $('discordBriefing').value = d.alerts.briefing || '';
+  $('discordChannels').value = d.channels.join(', ');
+  $('discordGuests').checked = d.guests;
+  $('discordGuestDMs').checked = d.guestDMs;
+  $('discordGuestFiles').checked = d.guestFiles;
+  $('discordGuestImages').checked = d.guestImages;
+  $('discordOwner').value = d.ownerId;
+  $('presenceOn').checked = d.presence.enabled;
+  $('presenceAppId').value = d.presence.appId;
+  $('presenceImage').value = d.presence.imageKey;
+  $('presenceState').value = d.presence.stateText;
+  showDiscordStatus(await window.assistant.discordStatus());
+}
+
+function readDiscordTab() {
+  return {
+    discord: {
+      ...savedDiscord,
+      enabled: $('discordOn').checked,
+      ownerId: $('discordOwner').value.trim().replace(/\D/g, ''),
+      guests: $('discordGuests').checked,
+      guestDMs: $('discordGuestDMs').checked,
+      guestFiles: $('discordGuestFiles').checked,
+      guestImages: $('discordGuestImages').checked,
+      channels: $('discordChannels').value.split(',').map((c) => c.trim().replace(/^#/, '')).filter(Boolean),
+      alerts: {
+        actions: $('discordAlertActions').checked,
+        onlyAway: $('discordAlertAway').checked,
+        gpuTemp: Math.max(0, Number($('discordGpuTemp').value) || 0),
+        diskFree: Math.max(0, Number($('discordDiskFree').value) || 0),
+        briefing: $('discordBriefing').value
+      },
+      presence: {
+        enabled: $('presenceOn').checked,
+        appId: $('presenceAppId').value.trim().replace(/\D/g, ''),
+        imageKey: $('presenceImage').value.trim(),
+        stateText: $('presenceState').value.trim() || 'Grumpy but helpful'
+      }
+    }
+  };
+}
+
+$('discordSaveToken').addEventListener('click', async () => {
+  const token = $('discordToken').value.trim();
+  if (!token) { $('discordStatus').textContent = 'Paste the bot token first (Bot page → Reset Token → Copy).'; return; }
+  $('discordOn').checked = true;
+  await window.assistant.saveSettings(readDiscordTab()); // turn it on
+  $('discordStatus').textContent = '⏳ Connecting…';
+  showDiscordStatus(await window.assistant.discordSaveToken(token));
+  $('discordToken').value = '';
+});
+$('discordInvite').addEventListener('click', () => { if (discordInvite) window.open(discordInvite); });
+$('discordTest').addEventListener('click', async () => { $('discordStatus').textContent = await window.assistant.discordTest(); });
 
 function fillMemoryTab(s) {
   $('memOn').checked = s.memory.enabled;

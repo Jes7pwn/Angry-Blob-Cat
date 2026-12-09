@@ -32,6 +32,7 @@ const music = require('./music');
 const memory = require('./memory');
 const images = require('./images');
 const system = require('./local/system');
+const discord = require('./discord');
 
 // First lines of some text, for the Yes/No pop-up preview.
 const preview = (text, lines = 12) => {
@@ -40,6 +41,37 @@ const preview = (text, lines = 12) => {
 };
 
 const TOOLS = {
+  // ---------- 💬 Discord (only for the owner; guests never get these) ----------
+  discord_list_channels: {
+    service: 'discord',
+    description: 'List the Discord servers and text channels the cat\'s bot is in.',
+    parameters: { type: 'object', properties: {} },
+    run: discord.listChannels
+  },
+  discord_read_channel: {
+    service: 'discord',
+    description: 'Read the latest messages in a Discord channel (to summarize it or find what someone said).',
+    parameters: { type: 'object', properties: {
+      channel: { type: 'string', description: '"#general", or "Server name/general" if the name is in several servers.' },
+      limit: { type: 'integer', description: 'How many messages, 1-100. Default 30.' } }, required: ['channel'] },
+    run: discord.readChannel
+  },
+  discord_send_message: {
+    service: 'discord',
+    description: 'Post a message in a Discord channel as the cat\'s bot. Only when the user asks you to post something.',
+    parameters: { type: 'object', properties: { channel: { type: 'string' }, text: { type: 'string' } }, required: ['channel', 'text'] },
+    run: discord.sendMessage,
+    confirm: (a) => `Post this in Discord ${a.channel}?\n\n${String(a.text).slice(0, 1200)}`
+  },
+  discord_remind_me: {
+    service: 'discord',
+    description: 'Send the user a reminder in their Discord DMs later (reaches their phone). Use for "remind me...".',
+    parameters: { type: 'object', properties: {
+      when: { type: 'string', description: '"in 20 minutes", "at 17:30", "tomorrow 9:00" or "2026-12-24 18:00".' },
+      text: { type: 'string', description: 'What to remind them about.' } }, required: ['when', 'text'] },
+    run: discord.remindMe
+  },
+
   // ---------- 🖥️ Hardware & 🌐 network (look only) ----------
   sys_hardware_status: {
     service: 'system',
@@ -537,6 +569,10 @@ const TOOLS = {
 
 // Friendly labels shown in the chat while a tool runs.
 const LABELS = {
+  discord_list_channels: '💬 Looking at Discord',
+  discord_read_channel: '💬 Reading Discord',
+  discord_send_message: '💬 Posting on Discord',
+  discord_remind_me: '⏰ Setting a reminder',
   sys_hardware_status: '🌡️ Checking the hardware',
   sys_storage: '💽 Checking the drives',
   sys_top_processes: '📊 Checking what\'s running',
