@@ -6,7 +6,7 @@ A grumpy-but-helpful chibi cat blob that lives on your Windows desktop. It's a p
 
 **Quick tip:** press **Ctrl + Shift + Space** anywhere in Windows to open the cat, or shrink it back to the floating buddy. Closing the window only hides it to the tray. To quit, right-click the tray icon and choose **Quit**.
 
-Current version: **0.22.0**
+Current version: **0.23.0**
 
 ---
 
@@ -16,7 +16,7 @@ Current version: **0.22.0**
 2. [Getting started](#getting-started)
 3. [Everyday use](#everyday-use): chat, buddy, mini chat, characters
 4. [Settings at a glance](#settings-at-a-glance)
-5. Services: [Google](#google-gmail-calendar-tasks-drive) · [Obsidian](#obsidian-notes-and-to-dos) · [Memory & speed](#memory--speed) · [PC](#pc-tools) · [Code](#code-tools) · [Web](#web-fetching) · [YouTube Music](#youtube-music) · [Images](#images-draw-pictures-with-comfyui) · [📎 Attachments](#-attachments-files-pdfs-pictures) · [💬 Discord](#-discord)
+5. Services: [Google](#google-gmail-calendar-tasks-drive) · [Obsidian](#obsidian-notes-and-to-dos) · [Memory & speed](#memory--speed) · [PC](#pc-tools) · [Code](#code-tools) · [Web & search](#web-search-pages-weather-news) · [YouTube Music](#youtube-music) · [Images](#images-draw-pictures-with-comfyui) · [📎 Attachments](#-attachments-files-pdfs-pictures) · [💬 Discord](#-discord)
 6. [Sounds, voice & dictation](#sounds-voice--dictation)
 7. [Look & themes](#look--themes)
 8. [Updates & releases](#updates--releases)
@@ -343,11 +343,26 @@ Safety:
 
 ---
 
-## Web fetching
+## Web: search, pages, weather, news
 
-With **Web** on, paste a link and ask about it: "Summarize https://…". The cat opens the page, reads the text, and answers.
+**Quick tip:** set your **home town** in **Settings → Services → 🌐 Web**, then just ask "what's the weather?"
 
-For safety it only opens `http`/`https` links and **refuses addresses inside your PC or home network** (like `localhost`, `192.168.x.x`, or your router). Pages are limited to 3 MB and 15 seconds.
+```
+ "what's new in Ollama?" ─► web_search ─► top results ─► web_fetch the best 1-2 ─► answer + sources
+ "weather this weekend?" ─► weather_get (Open-Meteo, free, no key)
+ "tech news?" ───────────► news_headlines (your RSS feeds)
+```
+
+| Tool | What it does |
+|------|--------------|
+| `web_search` | Searches the web. **DuckDuckGo** by default (free, no account). For the most reliable results, switch to **Brave Search** (free API key, 2,000 searches a month) or your own **SearXNG** server. |
+| `web_fetch` | Opens a page and reads its text (links you give it, or search results). |
+| `weather_get` | Now plus up to 7 days, °F or °C (automatic from your Windows region). |
+| `news_headlines` | Latest headlines from your feeds. The defaults are Hacker News, BBC World, The Verge and PC Gamer. Add your own as `Name | RSS link`, one per line. |
+
+**Safety:** `web_fetch` refuses addresses inside your PC or home network, so a web page can't trick the cat into poking your router or Ollama.
+
+**If DuckDuckGo says "robot check":** wait a minute, or switch to Brave: get a free key at [api-dashboard.search.brave.com](https://api-dashboard.search.brave.com), choose Brave in Settings, and paste the key.
 
 ---
 
@@ -695,6 +710,7 @@ npm start
 | `src/renderer/markdown.js` | Markdown + DOMPurify + code colors |
 | `src/renderer/buddy.js` · `buddy.css` | Characters (SVG), mood faces and props, and their animations |
 | `assets/templates/*.svg` · `docs/CUSTOM-DESIGN.md` | Templates and guide for drawing your own buddy |
+| `src/search.js` | 🔎 Web search (DuckDuckGo/Brave/SearXNG), weather (Open-Meteo), news (RSS) |
 | `src/discord.js` · `src/discord-presence.js` | 💬 Discord bot (DMs, servers, slash commands, alerts, reminders) and Rich Presence |
 | `src/local/system.js` | 🖥️ Hardware and 🌐 network checks (PowerShell, nvidia-smi, ping...) |
 | `src/attachments.js` · `src/renderer/attach.js` | 📎 Reading attached files (pdf.js, mammoth), the vision model, and the attach chips |
@@ -729,7 +745,7 @@ npm start
 
 | Phase | Theme | Tools |
 |-------|-------|-------|
-| 12 | 🔎 Know things | Web search (private, local SearXNG or DuckDuckGo), weather, news/RSS |
+| ✅ 12 | 🔎 Know things (v0.23) | Web search (private, local SearXNG or DuckDuckGo), weather, news/RSS |
 | 13 | 🧑‍💻 Coding coach | Run Python safely (asks first, time limit), explain errors, step-by-step lessons, quizzes, GitHub issues/PRs |
 | 14 | 👀 See and act | "Look at my screen" (screenshot → vision), clipboard read/write, open apps, media keys/volume, local reminders and timers |
 | 15 | 🧮 Learn and calculate | Exact calculator/units/currency, formula explainer, flashcards with spaced repetition in Obsidian |

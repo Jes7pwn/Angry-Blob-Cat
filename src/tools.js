@@ -33,6 +33,7 @@ const memory = require('./memory');
 const images = require('./images');
 const system = require('./local/system');
 const discord = require('./discord');
+const search = require('./search');
 
 // First lines of some text, for the Yes/No pop-up preview.
 const preview = (text, lines = 12) => {
@@ -420,6 +421,29 @@ const TOOLS = {
     run: pc.systemInfo
   },
 
+  web_search: {
+    service: 'web',
+    description: 'Search the web for current information (news, prices, releases, how-tos, anything after your training data or that you are unsure about). ' +
+      'Returns titles, links and snippets; then open the best results with web_fetch.',
+    parameters: { type: 'object', properties: {
+      query: { type: 'string', description: 'Search words, like you would type into a search engine.' },
+      count: { type: 'integer', description: 'How many results, 1-10. Default 6.' } }, required: ['query'] },
+    run: search.webSearch
+  },
+  weather_get: {
+    service: 'web',
+    description: 'Current weather and the forecast (up to 7 days) for a place. Leave place empty for the user\'s home town.',
+    parameters: { type: 'object', properties: {
+      place: { type: 'string', description: 'City name, e.g. "Philadelphia" or "Tokyo, Japan". Empty = home town.' },
+      days: { type: 'integer', description: '1-7, default 3.' } } },
+    run: search.weather
+  },
+  news_headlines: {
+    service: 'web',
+    description: 'Latest headlines from the user\'s news feeds (RSS). feed = part of a feed name (e.g. "tech", "world", "games") or an RSS link; empty = the first few feeds.',
+    parameters: { type: 'object', properties: { feed: { type: 'string' }, count: { type: 'integer', description: '1-20, default 8.' } } },
+    run: search.news
+  },
   web_fetch: {
     service: 'web',
     description:
@@ -569,6 +593,9 @@ const TOOLS = {
 
 // Friendly labels shown in the chat while a tool runs.
 const LABELS = {
+  web_search: '🔎 Searching the web',
+  weather_get: '🌤️ Checking the weather',
+  news_headlines: '📰 Reading the news',
   discord_list_channels: '💬 Looking at Discord',
   discord_read_channel: '💬 Reading Discord',
   discord_send_message: '💬 Posting on Discord',

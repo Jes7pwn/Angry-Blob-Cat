@@ -143,7 +143,27 @@
             <strong>🌐 Web</strong> <span class="badge ok">Ready</span>
             <label class="switch"><input type="checkbox" id="svcWeb" /> On</label>
           </div>
-          <p class="note">Lets Angry Blob Cat open and read web pages (links you give it, or ones it finds).</p>
+          <p class="note">Lets Angry Blob Cat search the web, read pages, check the weather and read your news feeds.</p>
+          <label>Search engine
+            <select id="searchEngine">
+              <option value="duckduckgo">DuckDuckGo (free, no account)</option>
+              <option value="brave">Brave Search (free API key, most reliable)</option>
+              <option value="searxng">SearXNG (my own private search server)</option>
+            </select>
+          </label>
+          <label id="braveKeyRow">Brave API key (free at api-dashboard.search.brave.com) <input id="braveKey" type="password" autocomplete="off" /></label>
+          <label id="searxRow">SearXNG address <input id="searxngUrl" placeholder="http://127.0.0.1:8080" /></label>
+          <label>Home town (for "what's the weather?") <input id="weatherPlace" placeholder="e.g. Philadelphia" /></label>
+          <label>Temperature
+            <select id="weatherUnits">
+              <option value="auto">Automatic (from Windows region)</option>
+              <option value="fahrenheit">°F</option>
+              <option value="celsius">°C</option>
+            </select>
+          </label>
+          <label>News feeds, one per line as "Name | RSS link"
+            <textarea id="newsFeeds" rows="4" spellcheck="false"></textarea>
+          </label>
         </div>
 
         <div class="service">

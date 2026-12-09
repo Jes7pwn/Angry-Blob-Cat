@@ -40,6 +40,21 @@ const DEFAULTS = {
   roam: true,
   // 😺 Moods: focus = hold perfectly still; sleepAfter = minutes before napping (0 = never)
   miniAttach: true,
+  // 🔎 Web search, weather and news (src/search.js)
+  search: {
+    engine: 'duckduckgo',                 // duckduckgo | searxng | brave
+    searxngUrl: 'http://127.0.0.1:8080',
+    braveKey: '',
+    region: 'us-en',
+    place: '',                            // your home town, for "what's the weather?"
+    units: 'auto',                        // auto | fahrenheit | celsius
+    feeds: [
+      { name: 'Tech (Hacker News)', url: 'https://hnrss.org/frontpage' },
+      { name: 'World (BBC)', url: 'https://feeds.bbci.co.uk/news/world/rss.xml' },
+      { name: 'Tech (The Verge)', url: 'https://www.theverge.com/rss/index.xml' },
+      { name: 'Games (PC Gamer)', url: 'https://www.pcgamer.com/rss/' }
+    ]
+  },
   // 💬 Discord (src/discord.js). The bot token is NOT here: it's encrypted in discord-token.bin.
   discord: {
     enabled: false,
@@ -104,6 +119,7 @@ function load() {
       speed: { ...DEFAULTS.speed, ...(saved.speed || {}) },
       buddy: { ...DEFAULTS.buddy, ...(saved.buddy || {}) },
       vision: { ...DEFAULTS.vision, ...(saved.vision || {}) },
+      search: { ...DEFAULTS.search, ...(saved.search || {}) },
       discord: { ...DEFAULTS.discord, ...(saved.discord || {}),
         alerts: { ...DEFAULTS.discord.alerts, ...(saved.discord?.alerts || {}) },
         presence: { ...DEFAULTS.discord.presence, ...(saved.discord?.presence || {}) } },

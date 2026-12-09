@@ -42,6 +42,8 @@ const attachments = require('./attachments');
 const discordBot = require('./discord');
 const presence = require('./discord-presence');
 const system = require('./local/system');
+const search = require('./search');
+search.configure({ settings });
 
 // The local tools read their folders from settings each time they run.
 obsidian.configure(() => settings.load().obsidian);
@@ -546,8 +548,9 @@ function buildSystemPrompt(s, enabled) {
   const style = REPLY_STYLES[s.speed.style];
   if (style) text += `\n\n${style}`;
   if (enabled.web) {
-    text += '\n\nYou can open and read web pages with the web_fetch tool. Use it when the user shares a link ' +
-      'or asks about a specific website. Mention which page your answer came from.';
+    text += '\n\nYou can search the web with web_search and read pages with web_fetch. For anything recent, changing ' +
+      '(news, prices, versions, events) or that you are not sure about, SEARCH instead of guessing, open the best 1-2 results, ' +
+      'and name your sources. Use weather_get for weather and news_headlines for the news.';
   }
   if (enabled.memory) text += memory.stablePrompt(who.name, who.persona);
   return text;

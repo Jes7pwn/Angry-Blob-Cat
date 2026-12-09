@@ -424,7 +424,7 @@ async function checkBriefing() {
   const channel = await user.createDM();
   await answer({ key: `dm:${ownerId}`, channel, where: 'a private DM (scheduled morning briefing)',
     userText: 'Give me my morning briefing: today\'s calendar events and due to-dos (check the tools you have), anything important you remember, ' +
-      'and the weather if you can (web_fetch https://wttr.in/?format=3). Short, friendly, in character.' });
+      'and the weather (weather_get). Short, friendly, in character.' });
 }
 
 function startTimers() {

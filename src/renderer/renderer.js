@@ -346,6 +346,7 @@ async function openSettings() {
   $('svcCode').checked = s.services.code;
   $('svcMusic').checked = s.services.music;
   $('svcSystem').checked = s.services.system;
+  fillSearch(s.search);
   $('svcImages').checked = s.services.images;
   $('comfyUrl').value = s.images.comfyUrl;
   $('imagesFreeVram').checked = s.images.freeVram;
@@ -535,6 +536,7 @@ async function saveSettings(event) {
     codeEditor: $('codeEditor').value,
     roam: $('roam').checked,
     miniAttach: $('miniAttach').checked,
+    search: readSearch(),
     vision: { ...s0Vision(), model: $('visionModel').value.trim() },
     buddy: { focus: $('buddyFocus').checked, idleMoods: $('buddyIdleMoods').checked, reactions: $('buddyReactions').checked, sleepAfter: Number($('buddySleepAfter').value) },
     obsidian: { ...(await window.assistant.getSettings()).obsidian, tasksNote: $('tasksNote').value.trim() || 'Tasks.md' },
@@ -927,6 +929,32 @@ function describeMemory(st) {
   return parts.join(' ');
 }
 async function showMemoryStatus() { $('memStatus').textContent = describeMemory(await window.assistant.memoryStatus()); }
+
+// ---------- 🔎 Search, weather, news (Services → Web) ----------
+let savedSearch = {};
+function fillSearch(sr) {
+  savedSearch = sr;
+  $('searchEngine').value = sr.engine;
+  $('braveKey').value = sr.braveKey;
+  $('searxngUrl').value = sr.searxngUrl;
+  $('weatherPlace').value = sr.place;
+  $('weatherUnits').value = sr.units;
+  $('newsFeeds').value = sr.feeds.map((f) => `${f.name} | ${f.url}`).join('\n');
+  showEngineRows();
+}
+function showEngineRows() {
+  $('braveKeyRow').hidden = $('searchEngine').value !== 'brave';
+  $('searxRow').hidden = $('searchEngine').value !== 'searxng';
+}
+$('searchEngine').addEventListener('change', showEngineRows);
+function readSearch() {
+  const feeds = $('newsFeeds').value.split('\n').map((line) => {
+    const [name, url] = line.includes('|') ? line.split('|').map((x) => x.trim()) : [line.trim(), line.trim()];
+    return /^https?:\/\//i.test(url || '') ? { name: name || url, url } : null;
+  }).filter(Boolean);
+  return { ...savedSearch, engine: $('searchEngine').value, braveKey: $('braveKey').value.trim(), searxngUrl: $('searxngUrl').value.trim() || 'http://127.0.0.1:8080',
+    place: $('weatherPlace').value.trim(), units: $('weatherUnits').value, feeds };
+}
 
 // ---------- 💬 Discord tab ----------
 let discordInvite = '';
