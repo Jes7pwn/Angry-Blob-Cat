@@ -265,7 +265,7 @@ function saveDir() {
 // Is this file one of our saved pictures? (Open/Copy buttons only work on those.)
 function isOurPicture(file) {
   const rel = path.relative(path.resolve(saveDir()), path.resolve(String(file)));
-  return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel) && /\.(png|jpe?g|webp)$/i.test(file);
+  return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel) && /\.(png|jpe?g|webp|gif|mp4|webm)$/i.test(file);
 }
 
 // Returns { files: [saved paths], dataUrls: [...], seconds }
@@ -368,4 +368,4 @@ async function generate({ prompt, size = 'square', count = 1, from_image: fromIm
   return result;
 }
 
-module.exports = { configure, test, generate, isOurPicture, saveDir, zImageWorkflow, zImageEditWorkflow, editSize, fillWorkflow, fillEditWorkflow, findPromptNode, cleanUrl, SIZES, ZIMAGE };
+module.exports = { configure, comfy, notRunning, uploadImage, loadWorkflowFile, test, generate, isOurPicture, saveDir, zImageWorkflow, zImageEditWorkflow, editSize, fillWorkflow, fillEditWorkflow, findPromptNode, cleanUrl, SIZES, ZIMAGE };

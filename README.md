@@ -38,6 +38,7 @@ Current version: **0.23.0**
 | 💻 | Look at files in folders you allow | "What's in my Downloads?" |
 | 🧑‍💻 | Create and edit code files, open them in VS Code or Zed | "Make an HTML page about my cat" |
 | 👀 | Look at your screen, clipboard, open apps, media keys/volume, ⏰ timers and reminders | "What's this error on my screen?" · "Remind me in 20 minutes to stretch" |
+| 🎬 | Animate a picture or make a short video / GIF (Wan 2.2 in ComfyUI) | "/animate the cat waves" |
 | 🧮 | Exact calculator, units and currency, formula explainer, flashcards with spaced repetition | "Explain E = mc²" · "25 USD in EUR" · /quiz |
 | 🐍 | Run Python (asks first), explain errors, coach mode lessons, GitHub issues and PRs | "Run my game.py and explain the error" · /coach |
 | 🌐 | Read web pages you link | "Summarize https://…" |
@@ -604,6 +605,54 @@ Under each picture: **Open** (your photo viewer), **Folder** (shows the file), *
 - *"can't find the model files"*: run **Test connection** and download any ❌ file (step 5).
 - *"ran out of memory"*: close games or LM Studio, and ask for 1 picture at a time.
 
+### 🎬 Videos and GIFs (v0.27)
+
+**Quick tip:** draw something first, then type **/animate the cat waves and blinks**. That animates your last picture.
+
+**Setup (once, about 17 GB of downloads):**
+1. Easiest way: in ComfyUI Desktop open **Workflow → Browse Templates → Video → "Wan 2.2 5B"**. It offers to download the 3 files. Run it once there to check it works.
+2. Or download them yourself into ComfyUI's `models` folder:
+
+| File | Folder | Size |
+|------|--------|------|
+| `wan2.2_ti2v_5B_fp16.safetensors` | `models\diffusion_models` | ~10 GB |
+| `umt5_xxl_fp8_e4m3fn_scaled.safetensors` | `models\text_encoders` | ~6.7 GB |
+| `wan2.2_vae.safetensors` | `models\vae` | ~1.4 GB |
+
+3. ⚙ Settings → Services → 🎨 Images → **Test connection**. The 🎬 lines should show ✅.
+
+**Try:**
+
+| Say | What you get |
+|-----|--------------|
+| "animate my last picture: the cat slowly waves and blinks" | That picture comes to life (picture-to-video) |
+| "make a 5 second video of rain on a neon street, slow camera pan" | A video from words only |
+| "make it a GIF" / tick "Also make a .gif" in Settings | A 480 px looping GIF for Discord or chats |
+| "same, but in HD" | 720p instead of 480p (much slower) |
+
+```
+ you: /animate the cat waves
+        |
+        v
+ gpt-oss steps off the graphics card (it would not fit next to Wan)
+        |
+        v
+ ComfyUI + Wan 2.2: your picture is frame 1, the words say what moves
+        |
+        v
+ .mp4 + looping .webp (+ .gif) saved in Pictures\Angry Blob Cat
+        |
+        v
+ plays in the chat on a loop, with Open / Folder / GIF buttons
+```
+
+Good to know:
+- **Time on a 3090** (a guess until you try it): "fast" 480p, 4 s is roughly 2 to 4 minutes; "hd" 720p, 5 s can be 10+ minutes. The first video is slower because the model loads.
+- **Describe the motion**, not just the scene: "slowly turns its head and smiles, gentle wind, camera pushes in".
+- **Max 5 seconds** per clip (121 frames at 24 fps). That's what Wan 2.2 is trained for.
+- If your ComfyUI is older and doesn't have the "Save Video" node, you still get the looping .webp (it plays like a GIF).
+- **LTX-2 or another model?** Export your own video workflow (API format) and set `video.workflow` in settings.json to its path. The prompt goes where `%prompt%` is, the picture in "Load Image", and the frame count in any `length` box.
+
 ---
 
 ## 💬 Discord
@@ -867,6 +916,7 @@ npm start
 | `src/search.js` | 🔎 Web search (DuckDuckGo/Brave/SearXNG), weather (Open-Meteo), news (RSS) |
 | `src/local/runner.js` | 🐍 Runs Python (asks first, time limit) and keeps Coding Progress.md |
 | `src/github.js` | 🐙 GitHub API with your encrypted token |
+| `src/video.js` | 🎬 Videos/GIFs with Wan 2.2 in ComfyUI (picture → video, words → video) |
 | `src/learn.js` | 🧮 Calculator (mathjs), currency, 🃏 spaced-repetition flashcards |
 | `src/local/desk.js` | 👀 Screenshot → vision, clipboard, open apps, media keys, ⏰ PC reminders |
 | `src/discord.js` · `src/discord-presence.js` | 💬 Discord bot (DMs, servers, slash commands, alerts, reminders) and Rich Presence |

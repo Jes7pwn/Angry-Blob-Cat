@@ -26,6 +26,8 @@ const DEFAULTS = {
   //   workflow   '' = built-in Z-Image Turbo, or your own "Export (API)" .json
   //   freeVram   unload the chat model while drawing (needed on 24 GB with gpt-oss:20b)
   images: { comfyUrl: 'http://127.0.0.1:8000', saveFolder: '', workflow: '', freeVram: true },
+  // 🎬 Videos (src/video.js): Wan 2.2 5B in ComfyUI. quality fast = 864×480, hd = 1280×704. gif = also make a .gif
+  video: { enabled: true, quality: 'fast', seconds: 4, gif: false, workflow: '' },
   // 🧠 Memory: Personality.md + Memories.md in your vault ("Angry Blob Cat" folder),
   // and meaning-search (RAG) over your notes with a small Ollama embedding model.
   memory: { enabled: true, folder: 'Angry Blob Cat', autoRecall: true, indexVault: true, embedModel: 'embeddinggemma', minScore: 0.4 },
@@ -116,6 +118,7 @@ function load() {
       obsidian: { ...DEFAULTS.obsidian, ...(saved.obsidian || {}) },
       alerts: { ...DEFAULTS.alerts, ...(saved.alerts || {}), events: { ...DEFAULTS.alerts.events, ...(saved.alerts?.events || {}) } },
       images: { ...DEFAULTS.images, ...(saved.images || {}) },
+      video: { ...DEFAULTS.video, ...(saved.video || {}) },
       voice: { ...DEFAULTS.voice, ...(saved.voice || {}) },
       memory: { ...DEFAULTS.memory, ...(saved.memory || {}) },
       speed: { ...DEFAULTS.speed, ...(saved.speed || {}) },

@@ -259,7 +259,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); padding: 0; }
 /* 🎨 Pictures from draw_image: a small gallery above the answer */
 .pics { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 6px; }
 .pic { display: flex; flex-direction: column; gap: 4px; max-width: 100%; }
-.pic img {
+.pic img, .pic video {
   max-width: min(100%, 320px);
   max-height: 320px;
   border-radius: 10px;
@@ -269,6 +269,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); padding: 0; }
   background: var(--code, #000);
 }
 .pics.many .pic img { max-width: 150px; max-height: 150px; }
+.pic video { cursor: default; }
 .pic .pic-buttons { display: flex; gap: 6px; }
 .pic .pic-buttons button { font-size: 11px; padding: 1px 8px; border-radius: 6px; }
 #imagesStatus { white-space: pre-wrap; margin: 4px 0; font-family: inherit; }

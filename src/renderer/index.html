@@ -196,6 +196,15 @@
             Unload the chat model while drawing (keep on: frees graphics memory)
           </label>
           <p class="note">🖼️ Changing a picture: attach it with 📎 (or paste it), then say "make a watercolor version" or "make it night time". It uses the same model.</p>
+          <label class="check"><input type="checkbox" id="videoEnabled" /> 🎬 Videos: "animate my last picture", "make a video of…" or /animate (Wan 2.2 5B, see README → Videos for the 3 model files)</label>
+          <label>Video quality
+            <select id="videoQuality">
+              <option value="fast">Fast: 480p, a few minutes</option>
+              <option value="hd">HD: 720p, much slower</option>
+            </select>
+          </label>
+          <label>Default length (seconds, 1-5) <input id="videoSeconds" type="number" min="1" max="5" /></label>
+          <label class="check"><input type="checkbox" id="videoGif" /> Also make a .gif every time (480 px wide, for sharing)</label>
         </div>
 
         <div class="service">

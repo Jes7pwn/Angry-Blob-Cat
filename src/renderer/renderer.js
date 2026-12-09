@@ -109,24 +109,37 @@ function addActions(row, text) {
 function addPictures(row, { prompt, pics }) {
   const box = document.createElement('div');
   box.className = `pics${pics.length > 1 ? ' many' : ''}`;
-  for (const { file, dataUrl } of pics) {
+  for (const { file, dataUrl, video, gif } of pics) {
     const pic = document.createElement('div');
     pic.className = 'pic';
-    const img = document.createElement('img');
-    img.src = dataUrl;
-    img.alt = prompt;
-    img.title = `${prompt}\n\nClick to open full size`;
-    img.addEventListener('click', () => window.assistant.imageAction('open', file));
-    img.addEventListener('load', scrollToBottom);
+    let img;
+    if (video) {
+      // 🎬 A video from animate_image: plays on a loop, muted, with controls.
+      img = document.createElement('video');
+      Object.assign(img, { src: dataUrl, autoplay: true, loop: true, muted: true, controls: true, playsInline: true });
+      img.title = prompt;
+      img.addEventListener('loadeddata', scrollToBottom);
+    } else {
+      img = document.createElement('img');
+      img.src = dataUrl;
+      img.alt = prompt;
+      img.title = `${prompt}\n\nClick to open full size`;
+      img.addEventListener('click', () => window.assistant.imageAction('open', file));
+      img.addEventListener('load', scrollToBottom);
+    }
     const buttons = document.createElement('div');
     buttons.className = 'pic-buttons';
-    for (const [label, action, tip] of [['Open', 'open', 'Open in your photo viewer'], ['Folder', 'folder', 'Show the file in its folder'], ['Copy', 'copy', 'Copy the picture (paste it anywhere)']]) {
+    const actions = video
+      ? [['Open', 'open', 'Play it in your video player', file], ['Folder', 'folder', 'Show the file in its folder', file],
+        ...(gif ? [['GIF', 'folder', 'Show the GIF version in its folder', gif]] : [])]
+      : [['Open', 'open', 'Open in your photo viewer', file], ['Folder', 'folder', 'Show the file in its folder', file], ['Copy', 'copy', 'Copy the picture (paste it anywhere)', file]];
+    for (const [label, action, tip, target] of actions) {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = label;
       b.title = tip;
       b.addEventListener('click', async () => {
-        await window.assistant.imageAction(action, file);
+        await window.assistant.imageAction(action, target);
         if (action === 'copy') { b.textContent = 'Copied ✓'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); }
       });
       buttons.append(b);
@@ -169,6 +182,12 @@ async function send() {
     const cfg = await window.assistant.setFocusMode(!(await window.assistant.getSettings()).buddy.focus);
     addBubble('assistant', cfg.focus ? '🎯 Focus mode on. I won\'t move a whisker. Type /focus again to let me wiggle.' : '😼 Focus mode off. Freedom!');
     return;
+  }
+  // 🎬 "/animate <what happens>" = make a video from the last picture.
+  const animateCmd = /^\/animate\s+(.+)/is.exec(text);
+  if (animateCmd) {
+    inputEl.value = `Animate the last picture (from_image "last"): ${animateCmd[1]}`;
+    return send();
   }
   // 🃏 "/quiz" = review the flashcards that are due today.
   if (/^\/quiz$/i.test(text)) {
@@ -366,6 +385,10 @@ async function openSettings() {
   $('svcImages').checked = s.services.images;
   $('comfyUrl').value = s.images.comfyUrl;
   $('imagesFreeVram').checked = s.images.freeVram;
+  $('videoEnabled').checked = s.video.enabled;
+  $('videoQuality').value = s.video.quality;
+  $('videoSeconds').value = String(s.video.seconds);
+  $('videoGif').checked = s.video.gif;
   $('imagesStatus').textContent = '';
   showImagesInfo(await window.assistant.imagesInfo());
   $('codeEditor').value = s.codeEditor;
@@ -568,6 +591,8 @@ async function saveSettings(event) {
       level: $('coachLevel').value
     },
     images: { ...(({ folder, ...kept }) => kept)(await window.assistant.imagesInfo()), comfyUrl: $('comfyUrl').value.trim() || 'http://127.0.0.1:8000', freeVram: $('imagesFreeVram').checked },
+    video: { ...(await window.assistant.getSettings()).video, enabled: $('videoEnabled').checked, quality: $('videoQuality').value,
+      seconds: Math.min(5, Math.max(1, Number($('videoSeconds').value) || 4)), gif: $('videoGif').checked },
     codeEditor: $('codeEditor').value,
     roam: $('roam').checked,
     miniAttach: $('miniAttach').checked,

@@ -48,6 +48,7 @@ const runner = require('./local/runner');
 const github = require('./github');
 const desk = require('./local/desk');
 const learn = require('./learn');
+const video = require('./video');
 learn.configure({ memoryDir: () => memory.memoryDir() });
 runner.configure({ settings, memoryDir: () => memory.memoryDir() });
 github.configure({ settings });
@@ -93,6 +94,35 @@ images.configure({
     const a = attachments.get(ref);
     if (a?.kind === 'image') return a;
     if (images.isOurPicture(ref) && fs.existsSync(ref)) return attachments.get(attachments.addExistingImage(ref).id);
+    return null;
+  }
+});
+
+// 🎬 Videos (src/video.js) share ComfyUI and the picture lookup with images.
+video.configure({
+  settings,
+  unloadChatModel: unloadOllamaModels,
+  getSignal: () => currentChat?.signal,
+  onVideo: ({ files, prompt }) => {
+    const main = files.mp4 || files.webm || files.webp || files.gif;
+    const mime = { mp4: 'video/mp4', webm: 'video/webm', webp: 'image/webp', gif: 'image/gif' }[path.extname(main).slice(1)];
+    const isVideo = /^video/.test(mime);
+    const dataUrl = `data:${mime};base64,${fs.readFileSync(main).toString('base64')}`;
+    if (win && !win.isDestroyed()) win.webContents.send('chat:image', { prompt, pics: [{ file: main, dataUrl, video: isVideo, gif: files.gif || '' }] });
+    // The mini chat shows the looping .webp/.gif (an <img> plays those like a GIF).
+    const loop = files.gif || files.webp;
+    if (loop && buddyWin && !buddyWin.isDestroyed()) {
+      buddyWin.webContents.send('mini:image', { pic: { file: loop, dataUrl: `data:image/${path.extname(loop).slice(1)};base64,${fs.readFileSync(loop).toString('base64')}` } });
+    }
+    alerts.actionFinished('🎬 Video ready', main);
+    currentIo?.onImages?.([files.mp4 || files.gif || files.webp].filter(Boolean)); // Discord sends it back
+    if (currentIo?.from !== 'discord') discordBot.alert('picture', '🎬 Your video is ready.', files.gif || files.mp4 || main);
+  },
+  resolveImage: (ref) => {
+    if (ref === 'last') return attachments.lastImage();
+    const a = attachments.get(ref);
+    if (a?.kind === 'image') return a;
+    if (images.isOurPicture(ref) && fs.existsSync(ref) && /\.(png|jpe?g|webp)$/i.test(ref)) return attachments.get(attachments.addExistingImage(ref).id);
     return null;
   }
 });
@@ -563,6 +593,8 @@ function buildSystemPrompt(s, enabled) {
       'When the user asks for music, just play it (no need to ask first). After playing, say the song name in one short line.';
   }
   if (enabled.images) {
+    text += '\n\nYou CAN make short videos/GIFs with animate_image (Wan 2.2 in ComfyUI): from the last or an attached picture ' +
+      '(from_image) or from words only. It takes a few minutes, so tell the user it\'s rendering. Describe the MOTION in the prompt.';
     text += '\n\nYou CAN draw pictures with the draw_image tool (a local image model). When the user asks for a picture, ' +
       'image, drawing, wallpaper or art, call draw_image right away with a detailed English prompt (no need to ask first). ' +
       'Never say you can\'t make images. The picture appears in the chat by itself, so afterwards just say one short line.';
@@ -873,6 +905,7 @@ ipcMain.handle('music:control', (_e, action) => {
 // ---------- IPC: 🎨 Images (Settings -> Services, and the picture buttons) ----------
 ipcMain.handle('images:test', async (_event, url) => {
   const result = await images.test(url);
+  if (result.url && /running/.test(result.lines[0])) result.lines.push(...await video.checkModels(result.url).catch(() => []));
   if (result.url) settings.save({ images: { ...settings.load().images, comfyUrl: result.url } });
   return result;
 });

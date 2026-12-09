@@ -38,6 +38,7 @@ const runner = require('./local/runner');
 const github = require('./github');
 const desk = require('./local/desk');
 const learn = require('./learn');
+const video = require('./video');
 
 // First lines of some text, for the Yes/No pop-up preview.
 const preview = (text, lines = 12) => {
@@ -167,6 +168,30 @@ const TOOLS = {
         (r.imageId ? `To change it again later, use from_image="${r.imageId}" (or "last"). ` : '') +
         'The picture is already shown to the user in the chat with Open / Folder / Copy buttons. ' +
         'Reply with ONE short in-character line about it; do not repeat the prompt or the file path.';
+    }
+  },
+
+  animate_image: {
+    service: 'images',
+    description:
+      'Make a short video (MP4 + looping animation, optionally a GIF) with the local Wan 2.2 model in ComfyUI. Use when the user asks ' +
+      'to animate a picture, make a video, clip, GIF or "make it move". To animate a picture set from_image (an attached id, or "last" ' +
+      'for the newest picture). The prompt describes the MOTION and the scene in English, like "the cat slowly waves its paw and blinks, ' +
+      'soft camera push-in, warm light". Takes a few minutes.',
+    parameters: { type: 'object', properties: {
+      prompt: { type: 'string', description: 'What happens: subject, motion, camera, style.' },
+      from_image: { type: 'string', description: 'Picture to start from: attached id like "img_1a2b", or "last". Leave out for a video from words only.' },
+      seconds: { type: 'integer', description: '1-5 seconds. Default from Settings (4).' },
+      shape: { type: 'string', enum: ['landscape', 'portrait', 'square'], description: 'Default: same as the picture, or landscape.' },
+      quality: { type: 'string', enum: ['fast', 'hd'], description: 'fast = 480p (default, a few minutes), hd = 720p (much slower).' },
+      gif: { type: 'boolean', description: 'Also make a .gif (for sharing). Default from Settings.' } }, required: ['prompt'] },
+    run: async (a) => {
+      if (!video.configured()) throw new Error('Videos are turned off in Settings → Services → 🎨 Images.');
+      const r = await video.animate(a);
+      const kinds = Object.entries(r.files).filter(([k]) => k !== 'gifError').map(([k]) => k.toUpperCase()).join(' + ');
+      return `Done: made a ${r.size}, ${Math.round(r.frames / 24)} s video (${kinds}) in ${Math.round(r.seconds / 60) || 1} min. ` +
+        (r.files.gifError ? `(The GIF couldn't be made: ${r.files.gifError}) ` : '') +
+        'It is already playing in the chat with Open / Folder buttons. Reply with ONE short in-character line; do not repeat the prompt or paths.';
     }
   },
 
@@ -866,6 +891,7 @@ const LABELS = {
   code_run_python: '🐍 Running your Python file',
   screen_look: '👀 Looking at your screen',
   math_calculate: '🧮 Calculating',
+  animate_image: '🎬 Making a video (a few minutes)',
   currency_convert: '💱 Checking exchange rates',
   flashcard_add: '🃏 Making a flashcard',
   flashcard_due: '🃏 Getting your flashcards',
