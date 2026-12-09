@@ -37,6 +37,7 @@ const search = require('./search');
 const runner = require('./local/runner');
 const github = require('./github');
 const desk = require('./local/desk');
+const learn = require('./learn');
 
 // First lines of some text, for the Yes/No pop-up preview.
 const preview = (text, lines = 12) => {
@@ -549,6 +550,53 @@ const TOOLS = {
     run: desk.reminderCancel
   },
 
+  // ---------- 🧮 Learn and calculate ----------
+  math_calculate: {
+    service: 'learn',
+    description:
+      'EXACT calculator. ALWAYS use it for any arithmetic, percentages, powers, roots, trig, unit conversions ("5 inch to cm", ' +
+      '"72 degF to degC", "60 mi/h to km/h") and for plugging numbers into a formula (put them in "variables"). Never do math in your head. ' +
+      'Syntax: + - * / ^ sqrt() sin(30 deg) log(x) log10() pi e  15% * 80  matrices [1,2;3,4].',
+    parameters: { type: 'object', properties: {
+      expression: { type: 'string', description: 'Like "sqrt(a^2 + b^2)" or "250 * 1.07^5".' },
+      variables: { type: 'object', description: 'Optional values for letters in the expression, like {"a": 3, "b": 4}.' } }, required: ['expression'] },
+    run: learn.calculate
+  },
+  currency_convert: {
+    service: 'learn',
+    description: 'Convert money between currencies with today\'s European Central Bank rate (USD, EUR, GBP, JPY, CAD, AUD, MXN, ...).',
+    parameters: { type: 'object', properties: {
+      amount: { type: 'number' }, from: { type: 'string', description: '3-letter code like USD.' }, to: { type: 'string' } }, required: ['from', 'to'] },
+    run: learn.convertCurrency
+  },
+  flashcard_add: {
+    service: 'learn',
+    description: 'Save a flashcard for spaced-repetition review (a formula, a word, a Python fact...). Keep the question short and the answer short.',
+    parameters: { type: 'object', properties: {
+      question: { type: 'string' }, answer: { type: 'string' },
+      deck: { type: 'string', description: 'Group, like "Math", "Physics", "Python". Default "General".' } }, required: ['question', 'answer'] },
+    run: learn.addCard
+  },
+  flashcard_due: {
+    service: 'learn',
+    description: 'Get the flashcards due for review today, to quiz the user (one question at a time).',
+    parameters: { type: 'object', properties: { count: { type: 'integer' }, deck: { type: 'string' } } },
+    run: learn.dueCards
+  },
+  flashcard_grade: {
+    service: 'learn',
+    description: 'After the user answers a flashcard: again = they forgot, hard = got it with effort, good = got it, easy = instantly. This schedules the next review.',
+    parameters: { type: 'object', properties: {
+      id: { type: 'string' }, grade: { type: 'string', enum: ['again', 'hard', 'good', 'easy'] } }, required: ['id', 'grade'] },
+    run: learn.gradeCard
+  },
+  flashcard_stats: {
+    service: 'learn',
+    description: 'How many flashcards there are per deck, how many are due today, how many are learned.',
+    parameters: { type: 'object', properties: {} },
+    run: learn.cardStats
+  },
+
   // ---------- PC ----------
   pc_allowed_folders: {
     service: 'pc',
@@ -817,6 +865,12 @@ const LABELS = {
   code_open_in_editor: 'Opening your code editor',
   code_run_python: '🐍 Running your Python file',
   screen_look: '👀 Looking at your screen',
+  math_calculate: '🧮 Calculating',
+  currency_convert: '💱 Checking exchange rates',
+  flashcard_add: '🃏 Making a flashcard',
+  flashcard_due: '🃏 Getting your flashcards',
+  flashcard_grade: '🃏 Scheduling the next review',
+  flashcard_stats: '🃏 Counting your cards',
   clipboard_read: '📋 Reading your clipboard',
   clipboard_write: '📋 Copying to your clipboard',
   app_open: '🚀 Opening an app',

@@ -38,6 +38,7 @@ Current version: **0.23.0**
 | 💻 | Look at files in folders you allow | "What's in my Downloads?" |
 | 🧑‍💻 | Create and edit code files, open them in VS Code or Zed | "Make an HTML page about my cat" |
 | 👀 | Look at your screen, clipboard, open apps, media keys/volume, ⏰ timers and reminders | "What's this error on my screen?" · "Remind me in 20 minutes to stretch" |
+| 🧮 | Exact calculator, units and currency, formula explainer, flashcards with spaced repetition | "Explain E = mc²" · "25 USD in EUR" · /quiz |
 | 🐍 | Run Python (asks first), explain errors, coach mode lessons, GitHub issues and PRs | "Run my game.py and explain the error" · /coach |
 | 🌐 | Read web pages you link | "Summarize https://…" |
 | 🎵 | YouTube Music with a player bar | "Play some lofi" / "next song" |
@@ -444,6 +445,58 @@ Good to know:
 
 ---
 
+## 🧮 Learn: calculator, formulas, flashcards (v0.26)
+
+**Quick tip:** after the cat explains a formula, say "make it a flashcard". Then type **/quiz** once a day and it comes back right before you'd forget it.
+
+Turn it on: ⚙ Settings → Services → **🧮 Learn** (on by default).
+
+| Say | Tool |
+|-----|------|
+| "What's 18% tip on 64.50?" / "sqrt(2) to 30 digits" | `math_calculate` (exact, 64-digit precision, never guessed) |
+| "5 inches in cm" / "72 °F in Celsius" / "60 mph in km/h" | `math_calculate` (units built in) |
+| "25 dollars in euros" | `currency_convert` (European Central Bank rate of the day, from frankfurter.dev, free, no key) |
+| "Explain the Pythagorean theorem" | the formula explainer (below) |
+| "Make a flashcard for that" | `flashcard_add` |
+| /quiz or "quiz me" | `flashcard_due` → one question at a time → `flashcard_grade` |
+| "How are my flashcards going?" | `flashcard_stats` |
+
+### The formula explainer
+
+Every formula is explained in the same 7 steps, so it becomes a habit to read:
+
+```
+ 1. the formula          a² + b² = c²
+ 2. symbol table         a, b = the short sides · c = the long side (hypotenuse)
+ 3. the idea             "the two small squares add up to the big square"
+ 4. worked example       a = 3, b = 4  ->  c = √(9 + 16) = 5   (calculated, not guessed)
+ 5. memory trick         3-4-5 triangle
+ 6. practice question    a = 6, b = 8, c = ?
+ 7. "Save as a flashcard?"
+```
+
+### How spaced repetition works
+
+```
+ new card -> tomorrow -> got it? -> 3 days -> 8 days -> 20 days -> 50 days ...
+                           |
+                           +-- forgot? -> back to tomorrow
+```
+
+After each answer you (or the cat) pick how it went: **again** (forgot), **hard**, **good**, **easy**. Good answers stretch the wait, so you spend time only on what you're about to forget. A card is "learned" once its wait is 3+ weeks.
+
+Cards live in **Flashcards.md** in the memory folder (your Obsidian vault's "Angry Blob Cat" folder, if you set one), grouped by `## Deck`. The format matches the Obsidian **Spaced Repetition** community plugin, so you can also review there:
+
+```
+## Math
+Pythagorean theorem: a² + b² = ?::c² (c = the long side)
+<!--SR:!2026-12-12,3,250-->
+```
+
+(`2026-12-12` = next review, `3` = days between reviews, `250` = ease. Don't worry about editing these; the cat updates them.)
+
+---
+
 ## Web: search, pages, weather, news
 
 **Quick tip:** set your **home town** in **Settings → Services → 🌐 Web**, then just ask "what's the weather?"
@@ -814,6 +867,7 @@ npm start
 | `src/search.js` | 🔎 Web search (DuckDuckGo/Brave/SearXNG), weather (Open-Meteo), news (RSS) |
 | `src/local/runner.js` | 🐍 Runs Python (asks first, time limit) and keeps Coding Progress.md |
 | `src/github.js` | 🐙 GitHub API with your encrypted token |
+| `src/learn.js` | 🧮 Calculator (mathjs), currency, 🃏 spaced-repetition flashcards |
 | `src/local/desk.js` | 👀 Screenshot → vision, clipboard, open apps, media keys, ⏰ PC reminders |
 | `src/discord.js` · `src/discord-presence.js` | 💬 Discord bot (DMs, servers, slash commands, alerts, reminders) and Rich Presence |
 | `src/local/system.js` | 🖥️ Hardware and 🌐 network checks (PowerShell, nvidia-smi, ping...) |
@@ -852,7 +906,7 @@ npm start
 | ✅ 12 | 🔎 Know things (v0.23) | Web search (private, local SearXNG or DuckDuckGo), weather, news/RSS |
 | ✅ 13 | 🧑‍💻 Coding coach (v0.24) | Run Python safely (asks first, time limit), explain errors, step-by-step lessons, quizzes, GitHub issues/PRs |
 | ✅ 14 | 👀 See and act (v0.25) | "Look at my screen" (screenshot → vision), clipboard read/write, open apps, media keys/volume, local reminders and timers |
-| 15 | 🧮 Learn and calculate | Exact calculator/units/currency, formula explainer, flashcards with spaced repetition in Obsidian |
+| ✅ 15 | 🧮 Learn and calculate (v0.26) | Exact calculator/units/currency, formula explainer, flashcards with spaced repetition in Obsidian |
 | 16 | 📄 Make documents | Create Word/Excel/PowerPoint/PDF files, read scanned PDFs (OCR via the vision model) |
 | 17 | ⏱️ Automations | Scheduled routines ("every Friday, summarize my week"), send email with approval |
 | 18 | 🗣️ Voice upgrade | Natural local voice (Piper/Kokoro), "Hey cat" wake word, Discord voice later |

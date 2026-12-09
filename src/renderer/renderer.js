@@ -170,6 +170,11 @@ async function send() {
     addBubble('assistant', cfg.focus ? '🎯 Focus mode on. I won\'t move a whisker. Type /focus again to let me wiggle.' : '😼 Focus mode off. Freedom!');
     return;
   }
+  // 🃏 "/quiz" = review the flashcards that are due today.
+  if (/^\/quiz$/i.test(text)) {
+    inputEl.value = 'Quiz me on my flashcards that are due today, one question at a time.';
+    return send();
+  }
   // 🧑‍🏫 "/coach" turns teaching mode on/off (hints first, lessons, quizzes, progress).
   if (/^\/coach$/i.test(text)) {
     inputEl.value = '';
@@ -366,6 +371,7 @@ async function openSettings() {
   $('codeEditor').value = s.codeEditor;
   $('svcGithub').checked = s.services.github;
   $('svcDesk').checked = s.services.desk;
+  $('svcLearn').checked = s.services.learn;
   $('coachPython').value = s.coach.python;
   $('coachTimeout').value = String(s.coach.timeout);
   $('coachEnabled').checked = s.coach.enabled;
@@ -552,7 +558,8 @@ async function saveSettings(event) {
       system: $('svcSystem').checked,
       images: $('svcImages').checked,
       github: $('svcGithub').checked,
-      desk: $('svcDesk').checked
+      desk: $('svcDesk').checked,
+      learn: $('svcLearn').checked
     },
     coach: {
       enabled: $('coachEnabled').checked,

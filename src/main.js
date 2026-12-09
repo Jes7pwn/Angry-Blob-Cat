@@ -47,6 +47,8 @@ search.configure({ settings });
 const runner = require('./local/runner');
 const github = require('./github');
 const desk = require('./local/desk');
+const learn = require('./learn');
+learn.configure({ memoryDir: () => memory.memoryDir() });
 runner.configure({ settings, memoryDir: () => memory.memoryDir() });
 github.configure({ settings });
 
@@ -514,6 +516,20 @@ const COACH_PROMPT = (level) =>
   '5. Use coach_get_progress to see what they know, and coach_log_progress to save a topic when they finish practicing it.\n' +
   '6. Repeat key ideas in later lessons (spaced repetition helps memory). Be encouraging: mistakes are how people learn.';
 
+// 🧮 Calculator, formula explainer and flashcards (src/learn.js)
+const LEARN_PROMPT =
+  '\n\nMATH: never calculate in your head. Use math_calculate for every number (and currency_convert for money).' +
+  '\nFORMULA EXPLAINER: when the user asks what a formula means or how to use it, answer in this order:\n' +
+  '1. The formula on its own line.\n' +
+  '2. A table: each symbol | what it means in plain words | its unit.\n' +
+  '3. One sentence: what the formula is really saying (the idea, not the letters).\n' +
+  '4. A worked example with real numbers, step by step, using math_calculate with "variables" for the result.\n' +
+  '5. A memory trick (a picture, rhyme, or why it has to be that way).\n' +
+  '6. One practice question for them to try (check their answer with math_calculate).\n' +
+  '7. Offer to save it as a flashcard (flashcard_add) so it comes back for review.\n' +
+  'QUIZ: for "quiz me" or /quiz, get cards with flashcard_due, ask ONE question, wait for the answer, show the right answer, ' +
+  'then flashcard_grade it (again/hard/good/easy) before the next question. Keep it encouraging.';
+
 function buildSystemPrompt(s, enabled) {
   const now = new Date();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -576,6 +592,7 @@ function buildSystemPrompt(s, enabled) {
       'reminder_set / reminder_list / reminder_cancel for timers and reminders on this PC (Windows notification). ' +
       'For "remind me" use reminder_set unless they say Discord or phone.';
   }
+  if (enabled.learn) text += LEARN_PROMPT;
   // ⚡ Reply style: shorter answers are generated faster.
   const style = REPLY_STYLES[s.speed.style];
   if (style) text += `\n\n${style}`;
@@ -611,6 +628,7 @@ function enabledServices(s, { guest = false, from = 'app' } = {}) {
     discord: discordBot.isOnline(),
     github: s.services.github && github.hasToken(),
     desk: s.services.desk,
+    learn: s.services.learn,
     memory: s.memory.enabled
   };
   // The code tools use pc_allowed_folders / pc_read_file too, so turn PC on with them.

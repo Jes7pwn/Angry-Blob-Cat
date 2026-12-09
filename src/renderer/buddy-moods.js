@@ -31,7 +31,9 @@
     [/^music_/, 'vibing'],
     [/^draw_image$/, 'painting'],
     [/^(image_look|screen_look)$/, 'detective'],   // 👀 looking at a picture or your screen
-    [/^code_run_/, 'typing'],                       // 🐍 running Python
+    [/^code_run_/, 'typing'],
+    [/^(math_calculate|currency_convert)$/, 'tinkering'],
+    [/^flashcard_/, 'reading'],                       // 🐍 running Python
     [/^(github_|coach_|clipboard_|app_open|reminder_)/, 'tinkering'],
     [/^(media_key|volume_set)$/, 'vibing'],
     [/^(memory_save|personality_learn|memory_forget)$/, 'noted'],
