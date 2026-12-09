@@ -711,6 +711,8 @@ npm start
 
 ## Roadmap
 
+**Done**
+
 1. ✅ Desktop chat window, tray, hotkey, installer and auto-updates
 2. ✅ Gmail, Google Calendar, Google Tasks and Google Drive
 3. ✅ Obsidian, PC files and code tools
@@ -718,9 +720,22 @@ npm start
 5. ✅ YouTube Music
 6. ✅ Image generation with ComfyUI
 7. ✅ Memory, personality and speed
-8. ✅ UI makeover
-9. ⬜ Coding coach mode
-10. ⬜ Maybe later: web search
+8. ✅ UI makeover, moods and animations, your own buddy design
+9. ✅ Attachments (code, PDF, Word, pictures) and picture remakes
+10. ✅ Hardware and network tools, short/caveman replies
+11. ✅ Discord (phone chat, alerts, reminders, server bot, Rich Presence)
+
+**Next (proposed)**
+
+| Phase | Theme | Tools |
+|-------|-------|-------|
+| 12 | 🔎 Know things | Web search (private, local SearXNG or DuckDuckGo), weather, news/RSS |
+| 13 | 🧑‍💻 Coding coach | Run Python safely (asks first, time limit), explain errors, step-by-step lessons, quizzes, GitHub issues/PRs |
+| 14 | 👀 See and act | "Look at my screen" (screenshot → vision), clipboard read/write, open apps, media keys/volume, local reminders and timers |
+| 15 | 🧮 Learn and calculate | Exact calculator/units/currency, formula explainer, flashcards with spaced repetition in Obsidian |
+| 16 | 📄 Make documents | Create Word/Excel/PowerPoint/PDF files, read scanned PDFs (OCR via the vision model) |
+| 17 | ⏱️ Automations | Scheduled routines ("every Friday, summarize my week"), send email with approval |
+| 18 | 🗣️ Voice upgrade | Natural local voice (Piper/Kokoro), "Hey cat" wake word, Discord voice later |
 
 ---
 
