@@ -31,6 +31,7 @@ const code = require('./local/code');
 const music = require('./music');
 const memory = require('./memory');
 const images = require('./images');
+const system = require('./local/system');
 
 // First lines of some text, for the Yes/No pop-up preview.
 const preview = (text, lines = 12) => {
@@ -39,6 +40,70 @@ const preview = (text, lines = 12) => {
 };
 
 const TOOLS = {
+  // ---------- 🖥️ Hardware & 🌐 network (look only) ----------
+  sys_hardware_status: {
+    service: 'system',
+    description: 'Check the PC\'s hardware right now: CPU load and temperature, RAM use, NVIDIA GPU temperature/load/VRAM/power/fan, uptime.',
+    parameters: { type: 'object', properties: {} },
+    run: system.hardwareStatus
+  },
+  sys_storage: {
+    service: 'system',
+    description: 'Check storage: free/used space on every drive, plus each physical disk\'s type (SSD/HDD/NVMe), health, temperature and wear.',
+    parameters: { type: 'object', properties: {} },
+    run: system.storage
+  },
+  sys_top_processes: {
+    service: 'system',
+    description: 'List the programs using the most memory (or CPU time) right now. Use when the PC feels slow.',
+    parameters: { type: 'object', properties: {
+      by: { type: 'string', enum: ['memory', 'cpu'], description: 'Default "memory".' },
+      count: { type: 'integer', description: '3 to 20, default 8.' } } },
+    run: system.topProcesses
+  },
+  net_info: {
+    service: 'system',
+    description: 'Network overview: adapters, local IP, gateway (router), DNS servers, Wi-Fi network name/signal/speed, and the public IP.',
+    parameters: { type: 'object', properties: { public_ip: { type: 'boolean', description: 'Also look up the public IP (default true).' } } },
+    run: system.networkInfo
+  },
+  net_ping: {
+    service: 'system',
+    description: 'Ping a host or IP to check if it answers and how fast (e.g. "google.com", "192.168.1.1" for the router).',
+    parameters: { type: 'object', properties: { host: { type: 'string' }, count: { type: 'integer', description: '1 to 10, default 4.' } }, required: ['host'] },
+    run: system.ping
+  },
+  net_dns_lookup: {
+    service: 'system',
+    description: 'Look up the IP addresses (and mail servers) of a domain name.',
+    parameters: { type: 'object', properties: { host: { type: 'string' } }, required: ['host'] },
+    run: system.dnsLookup
+  },
+  net_port_check: {
+    service: 'system',
+    description: 'Check whether a TCP port on a host is open (e.g. localhost 3000 to see if a dev server runs, or a game server port).',
+    parameters: { type: 'object', properties: { host: { type: 'string' }, port: { type: 'integer' } }, required: ['host', 'port'] },
+    run: system.portCheck
+  },
+  net_traceroute: {
+    service: 'system',
+    description: 'Trace the route to a host (each router hop and its delay). Slow: up to a minute. Use for "where is my connection slow".',
+    parameters: { type: 'object', properties: { host: { type: 'string' } }, required: ['host'] },
+    run: system.traceroute
+  },
+  net_speed_test: {
+    service: 'system',
+    description: 'Measure internet download speed and latency (downloads 25 MB from speed.cloudflare.com).',
+    parameters: { type: 'object', properties: {} },
+    run: system.speedTest
+  },
+  net_open_ports: {
+    service: 'system',
+    description: 'List the ports programs on this PC are listening on, with the program names.',
+    parameters: { type: 'object', properties: {} },
+    run: system.openPorts
+  },
+
   // ---------- Images (ComfyUI) ----------
   draw_image: {
     service: 'images',
@@ -472,6 +537,16 @@ const TOOLS = {
 
 // Friendly labels shown in the chat while a tool runs.
 const LABELS = {
+  sys_hardware_status: '🌡️ Checking the hardware',
+  sys_storage: '💽 Checking the drives',
+  sys_top_processes: '📊 Checking what\'s running',
+  net_info: '🌐 Checking the network',
+  net_ping: '📡 Pinging',
+  net_dns_lookup: '🔎 Looking up the address',
+  net_port_check: '🚪 Checking the port',
+  net_traceroute: '🛰️ Tracing the route',
+  net_speed_test: '⚡ Testing the internet speed',
+  net_open_ports: '🚪 Listing open ports',
   memory_save: '🧠 Remembering that',
   memory_search: '🧠 Searching my memory',
   memory_forget: '🧠 Forgetting that',

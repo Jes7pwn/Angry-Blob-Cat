@@ -54,13 +54,15 @@ contextBridge.exposeInMainWorld('assistant', {
 
   // Mini chat box and roaming (floating cat window)
   setMiniChat: (open) => ipcRenderer.invoke('mini:setChat', open),
-  miniSend: (text) => ipcRenderer.invoke('mini:send', text),
+  miniSend: (text, files) => ipcRenderer.invoke('mini:send', text, files),
   buddyTouched: () => ipcRenderer.invoke('buddy:touched'),
   setTalking: (on) => ipcRenderer.invoke('buddy:talking', on),
   onMiniStart: (callback) => ipcRenderer.on('mini:start', () => callback()),
   onMiniToken: (callback) => ipcRenderer.on('mini:token', (_event, piece) => callback(piece)),
   onMiniDone: (callback) => ipcRenderer.on('mini:done', (_event, result) => callback(result)),
-  onMiniAsk: (callback) => ipcRenderer.on('mini:ask', (_event, text) => callback(text)),
+  onMiniAsk: (callback) => ipcRenderer.on('mini:ask', (_event, data) => callback(data)),
+  onMiniClear: (callback) => ipcRenderer.on('mini:clear', () => callback()),
+  chatCleared: () => ipcRenderer.invoke('chat:cleared'),
   onScoot: (callback) => ipcRenderer.on('buddy:scoot', (_event, data) => callback(data)),
 
   // Obsidian and PC folders

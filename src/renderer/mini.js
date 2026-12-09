@@ -106,15 +106,35 @@ function setChatOpen(open) {
   if (open) setTimeout(() => askEl.focus(), 50);
 }
 
+// ---------- 📎 Attachments in the mini box (Settings → General, optional) ----------
+window.attach.setup({ trayEl: $('miniTray'), dropZone: chatEl, button: $('miniAttach'), pasteTarget: askEl });
+window.attach.onError = (msg) => { replyEl.textContent = `📎 ${msg}`; };
+async function showMiniAttach() {
+  const s = await window.assistant.getSettings();
+  $('miniAttach').hidden = !s.miniAttach;
+}
+showMiniAttach();
+window.assistant.onThemeChanged(showMiniAttach); // Settings were saved
+
+// "New" chat in the big window: forget the old answer here too.
+window.assistant.onMiniClear(() => {
+  reply = '';
+  replyEl.textContent = 'Ask me something!';
+  $('miniPic').hidden = true;
+  window.attach.take();
+});
+
 $('askForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const text = askEl.value.trim();
-  if (!text) return;
+  if (!text && !window.attach.count()) return;
+  if (window.attach.isBusy()) { replyEl.textContent = '📎 Still reading your file, one second…'; return; }
+  const files = window.attach.take();
   askEl.value = '';
   askEl.disabled = true;
   reply = '';
   replyEl.textContent = '…';
-  window.assistant.miniSend(text).then((r) => {
+  window.assistant.miniSend(text, files).then((r) => {
     if (!r.ok) {
       replyEl.textContent = `😾 ${r.error}`;
       askEl.disabled = false;

@@ -76,6 +76,10 @@
           <input type="checkbox" id="roam" />
           Let the cat roam (it scoots around when minimized and idle)
         </label>
+        <label class="check">
+          <input type="checkbox" id="miniAttach" />
+          📎 Attach button in the floating cat's mini chat (Ctrl+V pictures works there too)
+        </label>
         <fieldset class="moods-box">
           <legend>😺 Moods</legend>
           <label class="check">
@@ -171,6 +175,14 @@
             Unload the chat model while drawing (keep on: frees graphics memory)
           </label>
           <p class="note">🖼️ Changing a picture: attach it with 📎 (or paste it), then say "make a watercolor version" or "make it night time". It uses the same model.</p>
+        </div>
+
+        <div class="service">
+          <div class="service-head">
+            <strong>🖥️ System &amp; network</strong> <span class="badge ok">Ready</span>
+            <label class="switch"><input type="checkbox" id="svcSystem" /> On</label>
+          </div>
+          <p class="note">Ask "how hot is my GPU?", "what's filling my C drive?", "why is my PC slow?", "is my Wi-Fi OK?", "ping my router", "run a speed test". Look-only: nothing gets changed. For CPU temperatures, keep the free LibreHardwareMonitor running.</p>
         </div>
 
         <div class="service">
@@ -384,6 +396,13 @@
               <option value="30m">30 minutes</option>
               <option value="2h">2 hours</option>
               <option value="-1">Always (uses graphics memory)</option>
+            </select>
+          </label>
+          <label>Reply style (shorter = faster answers; also type /short, /caveman or /normal in the chat)
+            <select id="replyStyle">
+              <option value="normal">Normal</option>
+              <option value="short">Short: 1-3 sentences</option>
+              <option value="caveman">Caveman: "Me fix bug. Bug gone."</option>
             </select>
           </label>
           <label>Thinking (gpt-oss)

@@ -113,8 +113,8 @@ function createWindow() {
   win = new BrowserWindow({
     width: 480,
     height: 680,
-    minWidth: 360,
-    minHeight: 420,
+    minWidth: 340,
+    minHeight: 380,
     title: 'Angry Blob Cat',
     icon: path.join(__dirname, '..', 'assets', 'icon-256.png'),
     show: false, // shown once it's ready (or kept hidden when starting with Windows)
@@ -212,11 +212,15 @@ ipcMain.handle('mini:setChat', (_event, open) => {
 });
 
 // The mini box hands its question to the big chat window, so both share one conversation.
-ipcMain.handle('mini:send', (_event, text) => {
+// files = 📎 attachments added in the mini box (already read and stored by attachments.js).
+ipcMain.handle('mini:send', (_event, text, files = []) => {
   if (busy) return { ok: false, error: 'Hold on, I\'m still answering something else.' };
-  win.webContents.send('mini:ask', text);
+  win.webContents.send('mini:ask', { text, files });
   return { ok: true };
 });
+
+// "New" chat in the big window: the mini box forgets the old answer too.
+ipcMain.handle('chat:cleared', () => buddyWin?.webContents.send('mini:clear'));
 
 // ---------- Roaming: the cat scoots around when it's bored ----------
 //
@@ -468,6 +472,16 @@ const PERSONAS = {
 
 // The system prompt: the model's standing instructions, plus today's date
 // (models don't know the date unless we tell them).
+// ⚡ Reply styles (Settings → Memory & Speed, or type /short, /caveman, /normal).
+// Fewer words = the answer finishes sooner, because the model writes word by word.
+const REPLY_STYLES = {
+  normal: '',
+  short: 'REPLY STYLE: Be brief. Answer in 1-3 short sentences or a short list. No intro, no recap, no follow-up questions unless needed. ' +
+    'Code and exact data (paths, numbers, commands) stay complete.',
+  caveman: 'REPLY STYLE: CAVEMAN. Talk like caveman: very short sentences, small words, drop "the/a/is" when you can ' +
+    '(e.g. "File saved. Me fix bug. Bug was missing comma."). Keep meaning exact. Code, paths, numbers and commands stay complete and correct.'
+};
+
 function buildSystemPrompt(s, enabled) {
   const now = new Date();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -505,6 +519,14 @@ function buildSystemPrompt(s, enabled) {
       'image, drawing, wallpaper or art, call draw_image right away with a detailed English prompt (no need to ask first). ' +
       'Never say you can\'t make images. The picture appears in the chat by itself, so afterwards just say one short line.';
   }
+  if (enabled.system) {
+    text += '\n\nYou can check the PC\'s hardware (temperatures, CPU, RAM, GPU, drives, busy apps) with the sys_ tools and the ' +
+      'network (IP, Wi-Fi, ping, DNS, ports, speed) with the net_ tools. Use them instead of guessing, then explain the numbers simply ' +
+      '(for example, a GPU at 80 °C under load is normal; drives over 90% full slow down).';
+  }
+  // ⚡ Reply style: shorter answers are generated faster.
+  const style = REPLY_STYLES[s.speed.style];
+  if (style) text += `\n\n${style}`;
   if (enabled.web) {
     text += '\n\nYou can open and read web pages with the web_fetch tool. Use it when the user shares a link ' +
       'or asks about a specific website. Mention which page your answer came from.';
@@ -531,6 +553,7 @@ ipcMain.handle('chat:send', async (event, history) => {
     code: s.services.code && s.pcFolders.length > 0,
     music: s.services.music,
     images: s.services.images,
+    system: s.services.system,
     memory: s.memory.enabled
   };
   // The code tools use pc_allowed_folders / pc_read_file too, so turn PC on with them.
@@ -856,8 +879,10 @@ ipcMain.handle('avatar:reset', () => {
 attachments.configure({ dir: () => app.getPath('userData'), settings, ollamaChat: ollama.chat });
 setTimeout(() => { try { attachments.cleanOld(); } catch { /* not important */ } }, 30000);
 
-ipcMain.handle('attach:pick', async () => {
-  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+ipcMain.handle('attach:pick', async (event) => {
+  // Show the file picker over whichever window asked (big chat or mini box).
+  const parent = BrowserWindow.fromWebContents(event.sender) || win;
+  const { canceled, filePaths } = await dialog.showOpenDialog(parent, {
     title: 'Attach files',
     properties: ['openFile', 'multiSelections'],
     filters: [

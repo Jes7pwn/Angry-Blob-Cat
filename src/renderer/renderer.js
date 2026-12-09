@@ -160,7 +160,7 @@ function setBusy(on) {
 
 async function send() {
   const text = inputEl.value.trim();
-  if ((!text && !window.attach.count()) || busy) return;
+  if ((!text && !window.attach.count() && !miniFiles) || busy) return;
   if (window.attach.isBusy()) { addBubble('error', 'Still reading your attachment. One second, then send again.'); return; }
 
   // 🎯 "/focus" turns focus mode on/off (the cat holds perfectly still).
@@ -168,6 +168,16 @@ async function send() {
     inputEl.value = '';
     const cfg = await window.assistant.setFocusMode(!(await window.assistant.getSettings()).buddy.focus);
     addBubble('assistant', cfg.focus ? '🎯 Focus mode on. I won\'t move a whisker. Type /focus again to let me wiggle.' : '😼 Focus mode off. Freedom!');
+    return;
+  }
+  // ⚡ "/short", "/caveman", "/normal" switch the reply style.
+  const styleCmd = /^\/(short|caveman|normal)$/i.exec(text);
+  if (styleCmd) {
+    inputEl.value = '';
+    const style = styleCmd[1].toLowerCase();
+    const s = await window.assistant.getSettings();
+    await window.assistant.saveSettings({ speed: { ...s.speed, style } });
+    addBubble('assistant', { normal: '😼 Back to normal answers.', short: '⚡ Short answers from now on.', caveman: '🪨 Me talk short now. Me fast. Type /normal to stop.' }[style]);
     return;
   }
   // 😺 Did you say something the cat reacts to? (thanks, bad cat, treat, good night...)
@@ -186,7 +196,8 @@ async function send() {
 
   inputEl.value = '';
   window.voice.stopSpeaking(); // a new question interrupts the old answer
-  const files = window.attach.take(); // 📎 anything attached goes with this message
+  const files = miniFiles || window.attach.take(); // 📎 anything attached goes with this message
+  miniFiles = null;
   const userRow = addRow('user', text);
   if (files.length) window.attach.renderList(userRow.bubble, files);
   history.push(files.length
@@ -334,6 +345,7 @@ async function openSettings() {
   $('svcPc').checked = s.services.pc;
   $('svcCode').checked = s.services.code;
   $('svcMusic').checked = s.services.music;
+  $('svcSystem').checked = s.services.system;
   $('svcImages').checked = s.services.images;
   $('comfyUrl').value = s.images.comfyUrl;
   $('imagesFreeVram').checked = s.images.freeVram;
@@ -341,6 +353,7 @@ async function openSettings() {
   showImagesInfo(await window.assistant.imagesInfo());
   $('codeEditor').value = s.codeEditor;
   $('roam').checked = s.roam;
+  $('miniAttach').checked = s.miniAttach;
   fillVision(s.vision);
   $('buddyFocus').checked = s.buddy.focus;
   $('buddyIdleMoods').checked = s.buddy.idleMoods;
@@ -514,11 +527,13 @@ async function saveSettings(event) {
       pc: $('svcPc').checked,
       code: $('svcCode').checked,
       music: $('svcMusic').checked,
+      system: $('svcSystem').checked,
       images: $('svcImages').checked
     },
     images: { ...(({ folder, ...kept }) => kept)(await window.assistant.imagesInfo()), comfyUrl: $('comfyUrl').value.trim() || 'http://127.0.0.1:8000', freeVram: $('imagesFreeVram').checked },
     codeEditor: $('codeEditor').value,
     roam: $('roam').checked,
+    miniAttach: $('miniAttach').checked,
     vision: { ...s0Vision(), model: $('visionModel').value.trim() },
     buddy: { focus: $('buddyFocus').checked, idleMoods: $('buddyIdleMoods').checked, reactions: $('buddyReactions').checked, sleepAfter: Number($('buddySleepAfter').value) },
     obsidian: { ...(await window.assistant.getSettings()).obsidian, tasksNote: $('tasksNote').value.trim() || 'Tasks.md' },
@@ -545,7 +560,12 @@ async function saveSettings(event) {
 
 $('send').addEventListener('click', send);
 $('stop').addEventListener('click', () => { window.assistant.stop(); window.voice.stopSpeaking(); });
-$('newChat').addEventListener('click', () => { history = []; showEmpty(); inputEl.focus(); });
+$('newChat').addEventListener('click', () => {
+  history = [];
+  showEmpty();
+  window.assistant.chatCleared(); // the mini box forgets the old answer too
+  inputEl.focus();
+});
 $('openSettings').addEventListener('click', openSettings);
 $('saveSettings').addEventListener('click', saveSettings);
 modelEl.addEventListener('change', () => window.assistant.saveSettings({ model: modelEl.value }));
@@ -577,9 +597,13 @@ function fillVision(vision) {
 window.attach.setup({ trayEl: $('attachTray'), dropZone: document.body, button: $('attach'), pasteTarget: inputEl });
 window.attach.onError = (msg) => addBubble('error', `📎 ${msg}`);
 
-window.assistant.onMiniAsk((text) => {
+// A question typed in the mini box (maybe with 📎 files) is sent from here,
+// so both windows share one conversation.
+let miniFiles = null;
+window.assistant.onMiniAsk(({ text, files }) => {
   if (busy) return;
-  inputEl.value = text;
+  inputEl.value = text || '';
+  miniFiles = files?.length ? files : null;
   send();
 });
 
@@ -909,6 +933,7 @@ function fillMemoryTab(s) {
   $('memModel').value = s.memory.embedModel;
   $('keepAlive').value = String(s.speed.keepAlive);
   $('thinking').value = s.speed.thinking;
+  $('replyStyle').value = s.speed.style || 'normal';
   $('historyLimit').value = s.speed.historyLimit;
   $('warmUp').checked = s.speed.warmUp;
   showMemoryStatus();
@@ -927,6 +952,7 @@ function readMemoryTab() {
     speed: {
       keepAlive: $('keepAlive').value === '-1' ? -1 : $('keepAlive').value,
       thinking: $('thinking').value,
+      style: $('replyStyle').value,
       historyLimit: Math.max(6, Number($('historyLimit').value) || 30),
       warmUp: $('warmUp').checked
     }

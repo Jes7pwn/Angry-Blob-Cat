@@ -6,7 +6,7 @@ A grumpy-but-helpful chibi cat blob that lives on your Windows desktop. It's a p
 
 **Quick tip:** press **Ctrl + Shift + Space** anywhere in Windows to open the cat, or shrink it back to the floating buddy. Closing the window only hides it to the tray. To quit, right-click the tray icon and choose **Quit**.
 
-Current version: **0.20.0**
+Current version: **0.21.0**
 
 ---
 
@@ -40,7 +40,9 @@ Current version: **0.20.0**
 | 🌐 | Read web pages you link | "Summarize https://…" |
 | 🎵 | YouTube Music with a player bar | "Play some lofi" / "next song" |
 | 🎨 | Draw pictures with ComfyUI | "Draw a grumpy cat in a wizard hat" |
-| 📎 | Attach code, PDFs, Word files and pictures; make new versions of a picture | 📎 button, drag & drop, or Ctrl+V |
+| 📎 | Attach code, PDFs, Word files and pictures; make new versions of a picture | 📎 button, drag & drop, or Ctrl+V (big and mini chat) |
+| 🖥️ | Hardware and network checks: temps, drives, busy apps, Wi-Fi, ping, speed test | "How hot is my GPU?" · "Run a speed test" |
+| ⚡ | Short or caveman replies for faster answers | Type `/short`, `/caveman` or `/normal` |
 | 🔔 | Notifications and custom sounds (.mp3 / .wav) | (answer finished while you were away) |
 | 🗣️ | Animal-babble voice or real Windows voices | 🔇 / 🔊 button |
 | 🎤 | Talk instead of typing (Windows dictation) | 🎤 button |
@@ -108,7 +110,7 @@ Anything that changes something (drafts, events, files, notes) **asks Yes/No fir
 ```
 
 - The buddy **bobs, blinks and twitches its ears** when idle, shows **thinking dots** while it works, and **moves its mouth** while talking.
-- **Click** the floating cat for the mini chat (with 🎤 and the music player). **Drag** it to move it; it remembers the spot.
+- **Click** the floating cat for the mini chat (with 🎤, 📎 attachments and the music player). Clicking **New** in the big window clears it too. **Drag** it to move it; it remembers the spot.
 - **Roaming:** when it's idle, the cat **scoots** around in little hops. Touching it makes it sit still for 30 seconds. Turn it off in **Settings → General**.
 - **Your own picture:** **Settings → Theme → Choose avatar image** (PNG, GIF, JPG, WEBP or SVG; animated GIFs work).
 
@@ -267,6 +269,28 @@ every message the model gets ONE text:
    ```
    The index updates every 15 minutes (changed notes only). Without the embedding model, it falls back to word search.
 4. **Speed (Settings → Memory & Speed):** keep the model loaded (30 min), gpt-oss thinking **Low**, send only the newest 30 messages, and warm the model up at start.
+5. **Reply style:** *Normal*, *Short* (1-3 sentences) or *Caveman* ("Me fix bug. Bug gone."). Fewer words means the answer finishes sooner, because the model writes one word at a time. Code, paths and numbers stay complete. Switch it quickly by typing **`/short`**, **`/caveman`** or **`/normal`** in the chat.
+
+---
+
+## System & network (v0.21)
+
+**Setup:** nothing. It's on by default (**Settings → Services → 🖥️ System & network**). It only *looks*: nothing is changed, closed or installed.
+
+| Ask | Tool | What you get |
+|-----|------|--------------|
+| "How hot is my GPU?" / "Check my hardware" | `sys_hardware_status` | CPU load and temp, RAM, GPU temp/load/VRAM/power/fan (nvidia-smi), uptime |
+| "How full are my drives?" / "Is my SSD healthy?" | `sys_storage` | Free space per drive, disk type, health, temperature, wear |
+| "Why is my PC slow?" | `sys_top_processes` | Top apps by memory or CPU |
+| "What's my IP?" / "Is my Wi-Fi OK?" | `net_info` | Adapters, IP, router, DNS, Wi-Fi name/signal/speed, public IP |
+| "Ping my router" / "Is google up?" | `net_ping` | Replies and delay |
+| "Look up example.com" | `net_dns_lookup` | IP addresses and mail servers |
+| "Is localhost 3000 open?" | `net_port_check` | Open or closed |
+| "Where is my connection slow?" | `net_traceroute` | Every hop (takes up to a minute) |
+| "Run a speed test" | `net_speed_test` | Download speed and latency (25 MB from speed.cloudflare.com) |
+| "What ports are open on my PC?" | `net_open_ports` | Listening ports and their programs |
+
+**CPU temperature:** Windows has no simple built-in reading. Install the free **[LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)** and leave it running (Options → *Run On Windows Startup*), and the cat reads its sensors. GPU temperature works without it. Some disk temperatures need the app to run as admin.
 
 ---
 
@@ -430,7 +454,7 @@ Under each picture: **Open** (your photo viewer), **Folder** (shows the file), *
 
 ### Attach something
 
-1. Click **📎** (left of the typing box) and pick one or more files. Or **drag files** onto the window, or **Ctrl+V** a picture.
+1. Click **📎** (left of the typing box, or in the floating cat's mini chat) and pick one or more files. Or **drag files** onto the window, or **Ctrl+V** a picture.
 2. Each file shows as a chip above the typing box, like `🐍 game.py 2 KB ✕`. Click **✕** to remove one.
 3. Type your question (or nothing) and press **Send**.
 
@@ -630,6 +654,7 @@ npm start
 | `src/renderer/markdown.js` | Markdown + DOMPurify + code colors |
 | `src/renderer/buddy.js` · `buddy.css` | Characters (SVG), mood faces and props, and their animations |
 | `assets/templates/*.svg` · `docs/CUSTOM-DESIGN.md` | Templates and guide for drawing your own buddy |
+| `src/local/system.js` | 🖥️ Hardware and 🌐 network checks (PowerShell, nvidia-smi, ping...) |
 | `src/attachments.js` · `src/renderer/attach.js` | 📎 Reading attached files (pdf.js, mammoth), the vision model, and the attach chips |
 | `src/renderer/buddy-moods.js` | Picks the mood: sleep, idle moods, reactions, tool moods, focus mode |
 | `src/renderer/theme.js` · `look.js` | Colors, and fonts/bubbles/glass/background |

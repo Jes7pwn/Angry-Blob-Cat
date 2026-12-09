@@ -18,7 +18,7 @@ const DEFAULTS = {
   model: '',                            // empty = pick the first model Ollama has
   hotkey: 'Control+Shift+Space',        // shortcut that shows/hides the window
   startWithWindows: false,             // open quietly (as the buddy) when you log in
-  services: { google: true, web: true, obsidian: true, pc: true, code: true, music: true, images: false }, // the service linker: which services are on
+  services: { google: true, web: true, obsidian: true, pc: true, code: true, music: true, images: false, system: true }, // the service linker: which services are on
   obsidian: { vault: '', tasksNote: 'Tasks.md' }, // your vault folder, and where new to-dos go
   // 🎨 Images: ComfyUI on this PC draws pictures.
   //   comfyUrl   where ComfyUI listens (Desktop app 8000, portable 8188)
@@ -34,11 +34,12 @@ const DEFAULTS = {
   //   thinking     gpt-oss reasoning effort: 'low' is fastest
   //   historyLimit only send the newest N messages of a long chat
   //   warmUp       load the model when the app starts
-  speed: { keepAlive: '30m', thinking: 'low', historyLimit: 30, warmUp: true },
+  speed: { keepAlive: '30m', thinking: 'low', historyLimit: 30, warmUp: true, style: 'normal' }, // style: normal | short | caveman
   pcFolders: [],                        // folders the PC tools may look in (and code tools may write in)
   codeEditor: 'vscode',                 // 'vscode', 'zed' or 'system' (Windows' default app)
   roam: true,
   // 😺 Moods: focus = hold perfectly still; sleepAfter = minutes before napping (0 = never)
+  miniAttach: true,                     // 📎 button in the floating cat's mini chat
   buddy: { focus: false, sleepAfter: 3, idleMoods: true, reactions: true },
   // 👀 The model that looks at pictures you attach (gpt-oss can't see). '' = off
   vision: { model: 'qwen3-vl:8b', keepAlive: '5m' },                           // let the floating cat scoot around when idle

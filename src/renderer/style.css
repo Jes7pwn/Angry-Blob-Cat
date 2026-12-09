@@ -446,3 +446,51 @@ body.dropping::after {
   border: 3px dashed var(--accent); border-radius: 18px; pointer-events: none;
   background: color-mix(in srgb, var(--bg) 75%, transparent); color: var(--text);
 }
+
+/* =====================================================================
+   📐 RESIZING (v0.21)  —  everything shrinks to fit, nothing is cut off
+   ---------------------------------------------------------------------
+     wide window   [ model ▾ ............ ] [↻] [New] [🎵] [🔊] [⚙] [–]
+     narrow window [ model ▾ ] [↻][＋][🎵][🔊][⚙][–]   (smaller buttons)
+     very narrow   the buddy bar shrinks, Send becomes ➤
+   ===================================================================== */
+body { height: 100vh; overflow: hidden; }              /* only the messages scroll */
+header, footer { flex: none; min-width: 0; }
+header > *, footer > * { min-width: 0; }
+header select { flex: 1 1 80px; width: 0; min-width: 70px; text-overflow: ellipsis; }
+header button, footer button { flex: none; white-space: nowrap; }
+footer textarea { width: 0; min-width: 0; }            /* let it shrink instead of pushing buttons out */
+main { min-height: 0; min-width: 0; }
+.row.user, .row.assistant { min-width: 0; }
+.content { min-width: 0; max-width: 100%; }
+.msg { overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
+.msg pre { max-width: 100%; overflow-x: auto; }
+.msg img, .msg table { max-width: 100%; }
+.msg table { display: block; overflow-x: auto; }
+
+/* Settings: fits small windows, tabs scroll sideways instead of wrapping */
+dialog { width: min(680px, 94vw); max-width: 94vw; max-height: 92vh; padding: 14px; }
+.tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: thin; }
+.tab { flex: none; white-space: nowrap; }
+.look-grid, .row { flex-wrap: wrap; }
+
+/* Narrow window (under ~520 px wide) */
+@media (max-width: 520px) {
+  header, footer { gap: 5px; padding: 7px; }
+  header button, footer button { padding: 5px 8px; min-width: 30px; }
+  #newChat { font-size: 0; }                            /* hide the word "New"... */
+  #newChat::before { content: "＋"; font-size: 15px; }  /* ...show a plus instead */
+  #buddyBar { padding: 6px 10px; gap: 8px; }
+  #buddyBar #buddy { width: min(var(--buddy-size), 48px); height: min(var(--buddy-size), 48px); }
+  #buddyStatus { font-size: 0.92em; }
+  main { padding: 10px 8px; }
+}
+/* Very narrow / short window */
+@media (max-width: 400px) {
+  #send { font-size: 0; padding: 5px 10px; }
+  #send::before { content: "➤"; font-size: 15px; }
+  #stop { padding: 5px 8px; }
+}
+@media (max-height: 520px) {
+  #buddyBar { display: none; }                          /* make room for the conversation */
+}
