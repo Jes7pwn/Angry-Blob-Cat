@@ -2,7 +2,8 @@
 
 A grumpy-but-helpful chibi cat blob that lives on your Windows desktop. It's a personal assistant powered by a **free local AI model** through [Ollama](https://ollama.com), so your chats stay on your PC.
 
-<img width="480" height="680" alt="Angry Blob Cat chat window" src="https://github.com/user-attachments/assets/e634b339-90d2-4025-99b7-0b7234ffde59" />
+<img width="480" height="680" alt="Angry Blob Cat chat window" src="https://github.com/user-attachments/assets/e634b339-90d2-4025-99b7-0b7234ffde59" /><img width="317" height="317" alt="detective" src="https://github.com/user-attachments/assets/7356b879-2eff-4798-8b25-95e06b17600d" />
+
 
 **Quick tip:** press **Ctrl + Shift + Space** anywhere in Windows to open the cat, or shrink it back to the floating buddy. Closing the window only hides it to the tray. To quit, right-click the tray icon and choose **Quit**.
 
