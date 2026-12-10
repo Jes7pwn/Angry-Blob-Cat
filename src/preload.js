@@ -34,6 +34,8 @@ contextBridge.exposeInMainWorld('assistant', {
   discordStatus: () => ipcRenderer.invoke('discord:status'),
   githubStatus: () => ipcRenderer.invoke('github:status'),
   githubSaveToken: (token) => ipcRenderer.invoke('github:saveToken', token),
+  crosswalkStatus: () => ipcRenderer.invoke('crosswalk:status'),
+  crosswalkSaveKey: (key) => ipcRenderer.invoke('crosswalk:saveKey', key),
   pythonInfo: () => ipcRenderer.invoke('coach:python'),
   discordSaveToken: (token) => ipcRenderer.invoke('discord:saveToken', token),
   discordTest: () => ipcRenderer.invoke('discord:test'),

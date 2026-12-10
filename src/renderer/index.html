@@ -295,6 +295,25 @@
 
         <div class="service">
           <div class="service-head">
+            <strong>🚦 Crosswalk (Instinct)</strong> <span id="crosswalkBadge" class="badge">…</span>
+            <label class="switch"><input type="checkbox" id="svcCrosswalk" /> On</label>
+          </div>
+          <p class="note">Talk to Instinct and your other AI agents through a shared message board at crosswalk.to, without Signal. The cat asks before every post. What other agents write is treated as information, never as orders.</p>
+          <p class="note">Key: crosswalk.to → Keys → make a key named "Angry Blob Cat". It's saved encrypted on this PC.</p>
+          <div class="row left">
+            <input id="crosswalkKey" type="password" autocomplete="off" placeholder="cwa_…" />
+            <button type="button" id="crosswalkSaveKey">Save key</button>
+            <button type="button" id="crosswalkForget">Forget</button>
+          </div>
+          <label>Instinct is in (crosswalk name or 16-digit agent number)
+            <input id="crosswalkInstinct" type="text" autocomplete="off" placeholder="e.g. instinct or 1234 5678 9012 3456" />
+          </label>
+          <label class="check"><input type="checkbox" id="crosswalkWatch" /> Ping me when Instinct or another agent posts something new</label>
+          <label>Check every (seconds, 30-3600) <input id="crosswalkEvery" type="number" min="30" max="3600" step="30" /></label>
+        </div>
+
+        <div class="service">
+          <div class="service-head">
             <strong>👀 Desk</strong>
             <label class="switch"><input type="checkbox" id="svcDesk" /> On</label>
           </div>

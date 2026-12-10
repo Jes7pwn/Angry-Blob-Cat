@@ -412,6 +412,10 @@ async function openSettings() {
   $('svcGithub').checked = s.services.github;
   $('svcDesk').checked = s.services.desk;
   $('svcLearn').checked = s.services.learn;
+  $('svcCrosswalk').checked = s.services.crosswalk;
+  $('crosswalkInstinct').value = s.crosswalk.instinct;
+  $('crosswalkWatch').checked = s.crosswalk.watch;
+  $('crosswalkEvery').value = String(s.crosswalk.every);
   $('coachPython').value = s.coach.python;
   $('coachTimeout').value = String(s.coach.timeout);
   $('coachEnabled').checked = s.coach.enabled;
@@ -419,6 +423,7 @@ async function openSettings() {
   $('pythonInfo').textContent = 'checking…';
   window.assistant.pythonInfo().then((v) => { $('pythonInfo').textContent = v; });
   window.assistant.githubStatus().then(showGithubStatus);
+  window.assistant.crosswalkStatus().then(showCrosswalkStatus);
   $('roam').checked = s.roam;
   $('miniAttach').checked = s.miniAttach;
   fillVision(s.vision);
@@ -601,7 +606,13 @@ async function saveSettings(event) {
       images: $('svcImages').checked,
       github: $('svcGithub').checked,
       desk: $('svcDesk').checked,
-      learn: $('svcLearn').checked
+      learn: $('svcLearn').checked,
+      crosswalk: $('svcCrosswalk').checked
+    },
+    crosswalk: {
+      instinct: $('crosswalkInstinct').value.trim(),
+      watch: $('crosswalkWatch').checked,
+      every: Math.min(3600, Math.max(30, Number($('crosswalkEvery').value) || 60))
     },
     coach: {
       enabled: $('coachEnabled').checked,
@@ -1147,6 +1158,23 @@ function readDiscordTab() {
     }
   };
 }
+
+// 🚦 Crosswalk key (same idea as the GitHub token below)
+function showCrosswalkStatus(st) {
+  $('crosswalkBadge').textContent = st.connected ? `Connected as ${st.user}` : st.error ? 'Key problem' : 'Not connected';
+  $('crosswalkBadge').className = `badge ${st.connected ? 'ok' : 'warn'}`;
+  $('crosswalkBadge').title = st.error || '';
+}
+$('crosswalkSaveKey').addEventListener('click', async () => {
+  const key = $('crosswalkKey').value.trim();
+  if (!key) return;
+  $('crosswalkBadge').textContent = 'Checking…';
+  showCrosswalkStatus(await window.assistant.crosswalkSaveKey(key));
+  $('crosswalkKey').value = '';
+});
+$('crosswalkForget').addEventListener('click', async () => {
+  showCrosswalkStatus(await window.assistant.crosswalkSaveKey(''));
+});
 
 // 🐙 GitHub token
 function showGithubStatus(st) {

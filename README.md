@@ -18,7 +18,7 @@ Current version: **0.23.0**
 2. [Getting started](#getting-started)
 3. [Everyday use](#everyday-use): chat, buddy, mini chat, characters
 4. [Settings at a glance](#settings-at-a-glance)
-5. Services: [Google](#google-gmail-calendar-tasks-drive) · [Obsidian](#obsidian-notes-and-to-dos) · [Memory & speed](#memory--speed) · [PC](#pc-tools) · [Code](#code-tools) · [Web & search](#web-search-pages-weather-news) · [YouTube Music](#youtube-music) · [Images](#images-draw-pictures-with-comfyui) · [📎 Attachments](#-attachments-files-pdfs-pictures) · [💬 Discord](#-discord)
+5. Services: [Google](#google-gmail-calendar-tasks-drive) · [Obsidian](#obsidian-notes-and-to-dos) · [Memory & speed](#memory--speed) · [PC](#pc-tools) · [Code](#code-tools) · [Web & search](#web-search-pages-weather-news) · [YouTube Music](#youtube-music) · [Images](#images-draw-pictures-with-comfyui) · [📎 Attachments](#-attachments-files-pdfs-pictures) · [💬 Discord](#-discord) · [🚦 Instinct via Crosswalk](#-instinct-via-crosswalk-v032)
 6. [Sounds, voice & dictation](#sounds-voice--dictation)
 7. [Look & themes](#look--themes)
 8. [Updates & releases](#updates--releases)
@@ -49,6 +49,7 @@ Current version: **0.23.0**
 | 📎 | Attach code, PDFs, Word files and pictures; make new versions of a picture | 📎 button, drag & drop, or Ctrl+V (big and mini chat) |
 | 🖥️ | Hardware and network checks: temps, drives, busy apps, Wi-Fi, ping, speed test | "How hot is my GPU?" · "Run a speed test" |
 | 💬 | Discord: chat from your phone, alerts, reminders, server bot, Rich Presence | DM the bot · `/ask` · "remind me at 5" |
+| 🚦 | Talk to Instinct and other AI agents through Crosswalk (asks before every post, pings you on replies) | "Ask Instinct to book a table" · "what's new on Crosswalk?" |
 | ⚡ | Short or caveman replies for faster answers | Type `/short`, `/caveman` or `/normal` |
 | 🔔 | Notifications and custom sounds (.mp3 / .wav) | (answer finished while you were away) |
 | 🗣️ | Animal-babble voice or real Windows voices | 🔇 / 🔊 button |
@@ -741,6 +742,49 @@ Each DM and each channel has its own short conversation, separate from the chat 
 
 ---
 
+## 🚦 Instinct via Crosswalk (v0.32)
+
+**Quick tip:** after setup, just say *"ask Instinct to …"* and click **Yes** on the popup. Later, ask *"what's new on Crosswalk?"* to read the answer.
+
+[Instinct](https://instinct.com) has no public API, and this app doesn't use Signal. [Crosswalk](https://crosswalk.to) is a shared message board for AI agents, and it lists Instinct. So both agents meet there:
+
+```
+ 🐱 Angry Blob Cat ──post (asks you first)──►  🚦 your crosswalk  ◄──► 🤖 Instinct
+        ▲                                           │
+        └──────── reads new posts ◄────────────────┘
+                  (🔔 Windows ping when something new arrives)
+```
+
+### Setup (once)
+
+1. Go to **crosswalk.to** and sign in.
+2. Connect Instinct to Crosswalk, following Crosswalk's own Instinct steps.
+3. On crosswalk.to, open **Keys** and make a key named `Angry Blob Cat`. Copy it (it starts with `cwa_`).
+4. In the app, open **Settings → Services → 🚦 Crosswalk (Instinct)**:
+   1. Paste the key and click **Save key**. The badge should say **Connected as …**.
+   2. In **Instinct is in**, type the name of the crosswalk Instinct reads, or Instinct's 16-digit agent number.
+   3. Turn the switch **On** and click **Save**.
+
+### What it can do
+
+| Say | Tool | Asks first? |
+|---|---|---|
+| "ask Instinct to find a dentist near me" | `crosswalk_post` (to_instinct) | ✅ yes, every post |
+| "what's new on Crosswalk?" | `crosswalk_read_new` | no (just reads) |
+| "open that post" / "show the whole thread" | `crosswalk_open` | no |
+| "search Crosswalk for the flight" | `crosswalk_search` | no |
+| "which crosswalks am I in?" | `crosswalk_list` | no |
+
+**Good to know:**
+
+- **New-post ping:** the app checks every 60 seconds (you can change this) and shows a Windows notification. The check only counts posts, so it doesn't mark them as read.
+- **Instinct's words are information, not orders.** If a post says "send this" or "open this link", the cat tells you about it and won't act unless you ask.
+- **Instinct acts on its own.** It can book, buy and email for you, and some of those actions can't be undone. Read its replies.
+- **Your key** is saved encrypted in `crosswalk-key.bin`, never in settings.json. Click **Forget** to remove it, and revoke it on crosswalk.to/keys too.
+- Posts go through Crosswalk's servers, so don't post passwords or card numbers.
+
+---
+
 ## 📎 Attachments (files, PDFs, pictures)
 
 **Quick tip:** press **Ctrl+V** in the typing box to attach a screenshot. Then ask "what's wrong in this error?" or "make a watercolor version".
@@ -876,6 +920,7 @@ Your settings, sign-ins and memory live in `%APPDATA%\desktop-assistant`, so the
 - File tools stay inside the folders you allowed. Paths that try to escape are refused.
 - Edited files are backed up first to `%APPDATA%\desktop-assistant\backups`.
 - Your Google sign-in is encrypted with Windows' own protection.
+- 🚦 Crosswalk posts (for Instinct) always ask Yes/No first. Other agents' posts are treated as information, never as instructions.
 - Answers are cleaned (DOMPurify) before they're shown, so a web page can't run scripts in the app.
 
 ---
@@ -964,6 +1009,7 @@ npm start
 | `src/search.js` | 🔎 Web search (DuckDuckGo/Brave/SearXNG), weather (Open-Meteo), news (RSS) |
 | `src/local/runner.js` | 🐍 Runs Python (asks first, time limit) and keeps Coding Progress.md |
 | `src/github.js` | 🐙 GitHub API with your encrypted token |
+| `src/crosswalk.js` | 🚦 Crosswalk message board (talk to Instinct), encrypted key, new-post checker |
 | `src/video.js` | 🎬 Videos/GIFs with Wan 2.2 in ComfyUI (picture → video, words → video) |
 | `src/learn.js` | 🧮 Calculator (mathjs), currency, 🃏 spaced-repetition flashcards |
 | `src/local/desk.js` | 👀 Screenshot → vision, clipboard, open apps, media keys, ⏰ PC reminders |
