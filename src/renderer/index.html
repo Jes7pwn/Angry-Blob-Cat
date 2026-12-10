@@ -116,6 +116,19 @@
         <label>Personality (system prompt)
           <textarea id="systemPrompt" rows="6"></textarea>
         </label>
+        <fieldset class="moods-box">
+          <legend>🌐 Browser dashboard</legend>
+          <p class="note">Open the cat in Chrome, Edge or Firefox: the same chat (with Yes/No approvals) plus status cards. It runs on your PC only. A secret link logs your browser in.</p>
+          <label class="check"><input type="checkbox" id="dashEnabled" /> Turn on the browser dashboard</label>
+          <label>Port (1024-65535) <input id="dashPort" type="number" min="1024" max="65535" /></label>
+          <label class="check"><input type="checkbox" id="dashLan" /> Also let my phone / other PCs on my Wi-Fi open it (only on a home network you trust)</label>
+          <div class="row left">
+            <button type="button" id="dashOpen">🌐 Open in browser</button>
+            <button type="button" id="dashCopy">Copy secret link</button>
+            <button type="button" id="dashNewLink" title="Old links and logged-in tabs stop working">Make a new link</button>
+          </div>
+          <p class="note" id="dashStatus"></p>
+        </fieldset>
       </section>
 
       <!-- ===== Services: the "service linker" ===== -->

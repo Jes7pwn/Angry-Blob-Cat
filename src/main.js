@@ -47,6 +47,7 @@ search.configure({ settings });
 const runner = require('./local/runner');
 const github = require('./github');
 const crosswalk = require('./crosswalk');
+const dashboard = require('./dashboard');
 const desk = require('./local/desk');
 const learn = require('./learn');
 const video = require('./video');
@@ -458,6 +459,7 @@ function createTray() {
     Menu.buildFromTemplate([
       { label: 'Show Angry Blob Cat', click: showWindow },
       { label: '🎯 Focus mode (hold still)', type: 'checkbox', checked: !!settings.load().buddy.focus, click: (item) => setFocusMode(item.checked) },
+      ...(dashboard.info().running ? [{ label: '🌐 Open in browser', click: () => shell.openExternal(dashboard.link()) }] : []),
       { type: 'separator' },
       { label: 'Quit', click: () => { quitting = true; app.quit(); } }
     ])
@@ -504,6 +506,10 @@ ipcMain.handle('settings:save', (_event, changes) => {
   }
   if ('theme' in changes) {
     for (const w of [win, buddyWin]) w?.webContents.send('theme:changed', next.theme);
+  }
+  // 🌐 Restart the browser dashboard if its settings changed.
+  if ('dashboard' in changes && JSON.stringify(before.dashboard) !== JSON.stringify(next.dashboard)) {
+    dashboard.start().then(() => createTray.refresh?.()).catch(() => {});
   }
   // 🚦 Restart the Crosswalk checker if its switch or settings changed.
   if ('crosswalk' in changes || 'services' in changes) {
@@ -1362,6 +1368,50 @@ ipcMain.handle('chat:stop', () => {
   if (currentChat) currentChat.abort();
 });
 
+// ---------- 🌐 Browser dashboard (src/dashboard.js) ----------
+// What the status cards in the browser show.
+const SERVICE_LABELS = {
+  google: 'Google', web: 'Web & search', obsidian: 'Obsidian', pc: 'PC files', code: 'Code & Python', music: 'YouTube Music',
+  images: 'Pictures & videos', system: 'System info', github: 'GitHub', desk: 'Desk', learn: 'Learn', crosswalk: 'Crosswalk (Instinct)', memory: 'Memory'
+};
+async function dashboardStatus() {
+  const s = settings.load();
+  const enabled = enabledServices(s);
+  let online = false;
+  try { online = (await fetch(`${s.ollamaUrl}/api/version`, { signal: AbortSignal.timeout(2000) })).ok; } catch { /* offline */ }
+  let reminders = [];
+  try {
+    reminders = String(await desk.reminderList()).split('\n').filter((l) => l.startsWith('#'))
+      .map((l) => { const [, when, ...text] = l.split(' · '); return { when, text: text.join(' · ') }; });
+  } catch { /* none */ }
+  const up = updater.status();
+  const updateText = { none: 'up to date ✅', checking: 'checking…', downloading: `downloading ${up.version} (${up.percent ?? 0}%)`,
+    ready: `${up.version} ready to install`, error: `check failed: ${up.message}`, dev: 'only in the installed app' }[up.state] || 'not checked yet';
+  return {
+    name: (PERSONAS[s.character] || PERSONAS.cat).name,
+    character: s.character,
+    version: app.getVersion(),
+    model: s.model,
+    ollama: { online },
+    device: { gpu: 'Graphics card (GPU)', ram: 'Memory (RAM)', auto: 'Auto' }[s.speed.device] || s.speed.device,
+    busy,
+    services: Object.keys(SERVICE_LABELS).filter((k) => k in enabled).map((k) => ({ key: k, label: SERVICE_LABELS[k], on: !!enabled[k] })),
+    connections: [
+      { label: 'Google', value: google.status().connected ? 'signed in' : 'not signed in', ok: google.status().connected },
+      { label: 'GitHub', value: github.hasToken() ? 'token saved' : 'not connected', ok: github.hasToken() },
+      { label: 'Crosswalk', value: crosswalk.hasKey() ? 'key saved' : 'not connected', ok: crosswalk.hasKey() },
+      { label: 'Discord bot', value: discordBot.isOnline() ? 'online' : 'off', ok: discordBot.isOnline() }
+    ],
+    reminders,
+    videos: video.status(),
+    update: updateText
+  };
+}
+ipcMain.handle('dashboard:info', () => dashboard.info());
+ipcMain.handle('dashboard:open', () => { const l = dashboard.link(); if (l) shell.openExternal(l); return dashboard.info(); });
+ipcMain.handle('dashboard:copyLink', () => { const l = dashboard.link(); if (l) clipboard.writeText(l); return !!l; });
+ipcMain.handle('dashboard:newLink', () => { dashboard.newSecret(); return dashboard.info(); });
+
 // ---------- Start-up and shut-down ----------
 app.whenReady().then(() => {
   // 🧠 Memory: where to keep files, then build the meaning-search index in the
@@ -1426,6 +1476,20 @@ app.whenReady().then(() => {
     }
   });
   safely('crosswalk', () => crosswalk.start());
+
+  // 🌐 Browser dashboard (only if you turned it on in Settings → General).
+  dashboard.configure({
+    settings,
+    userData: app.getPath('userData'),
+    appRoot: path.join(__dirname, '..'),
+    runChat: (history, io) => runChat(history, io),
+    isBusy: () => busy,
+    stopChat: () => currentChat?.abort(),
+    getStatus: dashboardStatus,
+    isOurPicture: (f) => images.isOurPicture(f),
+    onState: (st) => win?.webContents.send('dashboard:state', { ...st, link: dashboard.link() })
+  });
+  safely('dashboard', () => dashboard.start().then(() => createTray.refresh?.()).catch((e) => console.error('[dashboard]', e)));
 
   // 💬 Discord bot and 🎮 Rich Presence (only if you turned them on).
   setTimeout(() => {

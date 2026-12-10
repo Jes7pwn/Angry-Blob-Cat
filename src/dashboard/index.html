@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<!--
+  🌐 Browser dashboard page (served by src/dashboard.js on http://127.0.0.1:4815).
+  Layout:
+    ┌──────────────── header: cat · name · status dot · New · Open app ─────────────┐
+    │ status cards (left)       │  chat (right): messages, Yes/No cards, input box  │
+    └───────────────────────────┴───────────────────────────────────────────────────┘
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Angry Blob Cat · Dashboard</title>
+  <link rel="icon" href="/icon.png" />
+  <link rel="stylesheet" href="/lib/buddy.css" />
+  <link rel="stylesheet" href="/lib/markdown.css" />
+  <link rel="stylesheet" href="/dashboard.css" />
+</head>
+<body>
+  <header>
+    <div id="cat" class="cat"></div>
+    <div class="title">
+      <strong id="name">Angry Blob Cat</strong>
+      <span id="live" class="live off">connecting…</span>
+    </div>
+    <div class="spacer"></div>
+    <button type="button" id="refresh" title="Refresh the status cards">↻ Status</button>
+    <button type="button" id="newChat" title="Start a new conversation">＋ New</button>
+  </header>
+
+  <main>
+    <aside id="cards" aria-label="Status">
+      <!-- Filled in by dashboard.js from /api/status -->
+    </aside>
+
+    <section class="chat" aria-label="Chat">
+      <div id="messages" aria-live="polite"></div>
+      <form id="form">
+        <textarea id="input" rows="2" placeholder="Ask me anything… (Enter to send, Shift+Enter for a new line)"></textarea>
+        <button type="button" id="stop" hidden>■ Stop</button>
+        <button type="submit" id="send">Send</button>
+      </form>
+    </section>
+  </main>
+
+  <!-- Libraries first, then a tiny stand-in for the app's window.assistant (only the Copy button uses it). -->
+  <script src="/lib/marked.js"></script>
+  <script src="/lib/purify.js"></script>
+  <script src="/lib/highlight.js"></script>
+  <script src="/dashboard.js"></script>
+  <script src="/lib/markdown.js"></script>
+  <script src="/lib/buddy.js"></script>
+</body>
+</html>

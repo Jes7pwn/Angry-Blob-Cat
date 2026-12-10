@@ -413,6 +413,10 @@ async function openSettings() {
   $('svcDesk').checked = s.services.desk;
   $('svcLearn').checked = s.services.learn;
   $('svcCrosswalk').checked = s.services.crosswalk;
+  $('dashEnabled').checked = s.dashboard.enabled;
+  $('dashPort').value = String(s.dashboard.port);
+  $('dashLan').checked = s.dashboard.lan;
+  window.assistant.dashboardInfo().then(showDashboard);
   $('crosswalkInstinct').value = s.crosswalk.instinct;
   $('crosswalkWatch').checked = s.crosswalk.watch;
   $('crosswalkEvery').value = String(s.crosswalk.every);
@@ -608,6 +612,11 @@ async function saveSettings(event) {
       desk: $('svcDesk').checked,
       learn: $('svcLearn').checked,
       crosswalk: $('svcCrosswalk').checked
+    },
+    dashboard: {
+      enabled: $('dashEnabled').checked,
+      port: Math.min(65535, Math.max(1024, Number($('dashPort').value) || 4815)),
+      lan: $('dashLan').checked
     },
     crosswalk: {
       instinct: $('crosswalkInstinct').value.trim(),
@@ -1158,6 +1167,22 @@ function readDiscordTab() {
     }
   };
 }
+
+// 🌐 Browser dashboard
+function showDashboard(st) {
+  const lan = st.lan?.length ? ` On your Wi-Fi: ${st.lan.join(' or ')} (open the secret link once on each device).` : '';
+  $('dashStatus').textContent = st.running ? `Running at ${st.url}.${lan}` : st.error ? `😾 ${st.error}` : 'Off. Tick the box and click Save to start it.';
+  for (const id of ['dashOpen', 'dashCopy', 'dashNewLink']) $(id).disabled = !st.running;
+}
+window.assistant.onDashboardState(showDashboard);
+$('dashOpen').addEventListener('click', async () => showDashboard(await window.assistant.dashboardOpen()));
+$('dashCopy').addEventListener('click', async () => {
+  if (await window.assistant.dashboardCopyLink()) $('dashStatus').textContent = 'Secret link copied. Paste it into your browser. Keep it private!';
+});
+$('dashNewLink').addEventListener('click', async () => {
+  showDashboard(await window.assistant.dashboardNewLink());
+  $('dashStatus').textContent += ' New link made: old links no longer work.';
+});
 
 // 🚦 Crosswalk key (same idea as the GitHub token below)
 function showCrosswalkStatus(st) {

@@ -18,7 +18,7 @@ Current version: **0.23.0**
 2. [Getting started](#getting-started)
 3. [Everyday use](#everyday-use): chat, buddy, mini chat, characters
 4. [Settings at a glance](#settings-at-a-glance)
-5. Services: [Google](#google-gmail-calendar-tasks-drive) · [Obsidian](#obsidian-notes-and-to-dos) · [Memory & speed](#memory--speed) · [PC](#pc-tools) · [Code](#code-tools) · [Web & search](#web-search-pages-weather-news) · [YouTube Music](#youtube-music) · [Images](#images-draw-pictures-with-comfyui) · [📎 Attachments](#-attachments-files-pdfs-pictures) · [💬 Discord](#-discord) · [🚦 Instinct via Crosswalk](#-instinct-via-crosswalk-v032)
+5. Services: [Google](#google-gmail-calendar-tasks-drive) · [Obsidian](#obsidian-notes-and-to-dos) · [Memory & speed](#memory--speed) · [PC](#pc-tools) · [Code](#code-tools) · [Web & search](#web-search-pages-weather-news) · [YouTube Music](#youtube-music) · [Images](#images-draw-pictures-with-comfyui) · [📎 Attachments](#-attachments-files-pdfs-pictures) · [💬 Discord](#-discord) · [🚦 Instinct via Crosswalk](#-instinct-via-crosswalk-v032) · [🌐 Browser dashboard](#-browser-dashboard-v033)
 6. [Sounds, voice & dictation](#sounds-voice--dictation)
 7. [Look & themes](#look--themes)
 8. [Updates & releases](#updates--releases)
@@ -50,6 +50,7 @@ Current version: **0.23.0**
 | 🖥️ | Hardware and network checks: temps, drives, busy apps, Wi-Fi, ping, speed test | "How hot is my GPU?" · "Run a speed test" |
 | 💬 | Discord: chat from your phone, alerts, reminders, server bot, Rich Presence | DM the bot · `/ask` · "remind me at 5" |
 | 🚦 | Talk to Instinct and other AI agents through Crosswalk (asks before every post, pings you on replies) | "Ask Instinct to book a table" · "what's new on Crosswalk?" |
+| 🌐 | Browser dashboard: chat with the cat in Chrome/Edge/Firefox, with status cards | Settings → General → 🌐 Browser dashboard |
 | ⚡ | Short or caveman replies for faster answers | Type `/short`, `/caveman` or `/normal` |
 | 🔔 | Notifications and custom sounds (.mp3 / .wav) | (answer finished while you were away) |
 | 🗣️ | Animal-babble voice or real Windows voices | 🔇 / 🔊 button |
@@ -785,6 +786,49 @@ Each DM and each channel has its own short conversation, separate from the chat 
 
 ---
 
+## 🌐 Browser dashboard (v0.33)
+
+**Quick tip:** right-click the tray icon and pick **🌐 Open in browser**. It works once you've turned the dashboard on (steps below).
+
+```
+ 🖥️ Angry Blob Cat ── tiny private web server ── http://127.0.0.1:4815
+                                                     │  (only this PC)
+                                                     ▼
+ 🌐 browser tab:  ┌ status cards ┐┌ chat (live) ─────────────────┐
+                  │ 🧠 model     ││ you: hello                   │
+                  │ 🔌 services  ││ 🐱: Hmph. Fine…              │
+                  │ ⏰ reminders ││ [✅ Yes] [❌ No]  approvals    │
+                  └──────────────┘└──────────────────────────────┘
+```
+
+### Turn it on
+
+1. Open **Settings → General → 🌐 Browser dashboard**.
+2. Tick **Turn on the browser dashboard** and click **Save**. The note should say **Running at http://127.0.0.1:4815/**.
+3. Click **🌐 Open in browser**. Your default browser opens and logs in by itself.
+4. Bookmark **http://127.0.0.1:4815/**. Your browser stays logged in for 30 days.
+
+### What's on it
+
+| Part | What it shows |
+|---|---|
+| 💬 Chat | The same cat, tools and memory. Answers stream in live. Risky actions show a **✅ Yes / ❌ No** card, just like the app. |
+| 🧠 Brain | Model, whether Ollama is running, GPU/RAM, idle or thinking |
+| 🔌 Services | Which services are on |
+| 🔗 Connections | Google, GitHub, Crosswalk, Discord |
+| ⏰ Reminders · 🎬 Videos | Reminders you've set, and videos rendering now |
+| ℹ️ App | Version and update status |
+
+**Good to know:**
+
+- The browser has **its own conversation**, the way Discord does. Click **＋ New** to start fresh.
+- **Only this PC** can open it. The server listens on `127.0.0.1` only.
+- **The secret link** (`…/?key=…`) logs a browser in. Don't share it. If it ever leaks, click **Make a new link**, and every old link and logged-in tab stops working.
+- **Phone on your Wi-Fi:** tick **Also let my phone / other PCs on my Wi-Fi open it**. Then use **Copy secret link**, swap `127.0.0.1` for your PC's address shown in Settings, and open it on the phone. Only do this on a home network you trust, because the connection is plain http. Windows may ask to allow the app through the firewall.
+- **Port already used?** Pick another port (for example 4816) and click Save.
+
+---
+
 ## 📎 Attachments (files, PDFs, pictures)
 
 **Quick tip:** press **Ctrl+V** in the typing box to attach a screenshot. Then ask "what's wrong in this error?" or "make a watercolor version".
@@ -1009,6 +1053,7 @@ npm start
 | `src/search.js` | 🔎 Web search (DuckDuckGo/Brave/SearXNG), weather (Open-Meteo), news (RSS) |
 | `src/local/runner.js` | 🐍 Runs Python (asks first, time limit) and keeps Coding Progress.md |
 | `src/github.js` | 🐙 GitHub API with your encrypted token |
+| `src/dashboard.js` + `src/dashboard/` | 🌐 Browser dashboard: private local web server (secret link, cookie, host/origin checks) and the page |
 | `src/crosswalk.js` | 🚦 Crosswalk message board (talk to Instinct), encrypted key, new-post checker |
 | `src/video.js` | 🎬 Videos/GIFs with Wan 2.2 in ComfyUI (picture → video, words → video) |
 | `src/learn.js` | 🧮 Calculator (mathjs), currency, 🃏 spaced-repetition flashcards |

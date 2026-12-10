@@ -49,6 +49,9 @@ const DEFAULTS = {
   // 🚦 Crosswalk (src/crosswalk.js): instinct = the crosswalk name (or 16-digit agent number) where Instinct reads,
   //    watch = check for new posts every `every` seconds and ping you
   crosswalk: { instinct: '', watch: true, every: 60 },
+  // 🌐 Browser dashboard (src/dashboard.js): a private web page at http://127.0.0.1:<port>.
+  //    lan = also let phones/PCs on your Wi-Fi open it (off: only this PC)
+  dashboard: { enabled: false, port: 4815, lan: false },
   // 🔎 Web search, weather and news (src/search.js)
   search: {
     engine: 'duckduckgo',                 // duckduckgo | searxng | brave
@@ -132,6 +135,7 @@ function load() {
       search: { ...DEFAULTS.search, ...(saved.search || {}) },
       coach: { ...DEFAULTS.coach, ...(saved.coach || {}) },
       crosswalk: { ...DEFAULTS.crosswalk, ...(saved.crosswalk || {}) },
+      dashboard: { ...DEFAULTS.dashboard, ...(saved.dashboard || {}) },
       discord: { ...DEFAULTS.discord, ...(saved.discord || {}),
         alerts: { ...DEFAULTS.discord.alerts, ...(saved.discord?.alerts || {}) },
         presence: { ...DEFAULTS.discord.presence, ...(saved.discord?.presence || {}) } },
