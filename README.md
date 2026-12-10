@@ -180,6 +180,8 @@ Replace the drawn cat completely with your own character: **one animated GIF / W
 
 Full list of moods, when each shows, drawing rules and naming tips: **[docs/CHARACTER-PACK.md](docs/CHARACTER-PACK.md)**.
 
+**Only still pictures?** (v0.30) **🪄 Animate my still pictures…** gives each one a fitting motion (breathing, hops, shaking, talking mouth, Zzz…) and loads it.
+
 ### Characters
 
 | Character | Look | Personality | Starting colors |
@@ -953,6 +955,7 @@ npm start
 | `src/renderer/markdown.js` | Markdown + DOMPurify + code colors |
 | `src/renderer/buddy.js` · `buddy.css` | Characters (SVG), mood faces and props, and their animations |
 | `assets/templates/*.svg` · `docs/CUSTOM-DESIGN.md` | Templates and guide for drawing your own buddy |
+| `src/pack-animate.js` · `scripts/make-pack-from-stills.js` | 🪄 Still pictures → animated pack (sharp) |
 | `assets/templates/character-pack/` · `docs/CHARACTER-PACK.md` · `scripts/make-pack-template.js` | 🎞️ Animated character pack template, guide, and the placeholder maker |
 | `src/search.js` | 🔎 Web search (DuckDuckGo/Brave/SearXNG), weather (Open-Meteo), news (RSS) |
 | `src/local/runner.js` | 🐍 Runs Python (asks first, time limit) and keeps Coding Progress.md |

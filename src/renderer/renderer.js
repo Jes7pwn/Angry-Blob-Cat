@@ -776,6 +776,13 @@ $('choosePack').addEventListener('click', async () => {
   if (r.error) $('packStatus').textContent = `😾 ${r.error}`;
 });
 $('resetPack').addEventListener('click', () => window.assistant.resetPack());
+window.assistant.onPackProgress((text) => { $('packStatus').textContent = text; });
+$('animatePack').addEventListener('click', async () => {
+  $('packStatus').textContent = '🪄 Animating… (about 15 seconds)';
+  const r = await window.assistant.animatePack();
+  if (r.error) $('packStatus').textContent = `😾 ${r.error}`;
+  else if (r.ok) setTimeout(() => { $('packStatus').textContent += ` Animated copies saved in: ${r.folder}`; }, 300);
+});
 $('resetAvatar').addEventListener('click', () => window.assistant.resetAvatar());
 $('minimize').addEventListener('click', () => window.assistant.minimize());
 

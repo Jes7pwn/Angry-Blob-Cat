@@ -1170,13 +1170,14 @@ ipcMain.handle('design:reset', () => {
 //                  ─► we copy the files we know into  %APPDATA%\desktop-assistant\character-pack
 //                  ─► both windows show your character instead of the drawn cat
 //   Remove pack    ─► deletes that copy (back to the drawing)
-const PACK_NAMES = ['idle', 'thinking', 'talking', 'walk', 'sleep', 'waking', 'yawn', 'grabbed', 'angry', 'dizzy', 'happy',
+const PACK_NAMES = ['idle', 'thinking', 'talking', 'walk', 'walk-left', 'sleep', 'waking', 'yawn', 'grabbed', 'angry', 'dizzy', 'happy',
   'love', 'purr', 'startled', 'reading', 'detective', 'typing', 'tinkering', 'vibing', 'painting', 'noted', 'plotting',
   'stare', 'lookaround', 'grooming', 'focus', 'avatar'];
 const PACK_TYPES = { gif: 'image/gif', webp: 'image/webp', png: 'image/png', apng: 'image/apng', jpg: 'image/jpeg', jpeg: 'image/jpeg' };
 const PACK_MAX_FILE = 15 * 1024 * 1024;
 const PACK_MAX_TOTAL = 120 * 1024 * 1024;
 const packDir = () => path.join(app.getPath('userData'), 'character-pack');
+const packAnimate = require('./pack-animate');
 
 // Which files in a folder are pack pictures? { idle: 'C:\\...\\Idle.GIF', ... }
 function scanPack(dir) {
@@ -1184,7 +1185,7 @@ function scanPack(dir) {
   for (const f of fs.readdirSync(dir)) {
     const m = /^(.+)\.([a-z0-9]+)$/i.exec(f);
     if (!m || !PACK_TYPES[m[2].toLowerCase()]) continue;
-    const key = m[1].toLowerCase().trim().replace(/[\s_]+/g, '-').replace(/^\d+-/, ''); // "01_Idle.gif" -> idle
+    const key = packAnimate.normalName(f); // "01_Idle.gif" -> idle, "scoot-left.png" -> walk-left
     if (PACK_NAMES.includes(key) && !found[key]) found[key] = path.join(dir, f);
   }
   return found;
@@ -1241,6 +1242,31 @@ ipcMain.handle('pack:reset', () => {
   fs.rmSync(packDir(), { recursive: true, force: true });
   packCache = null;
   avatarChanged();
+});
+
+// 🪄 Still pictures ─► animated pack: pick a folder of PNGs (idle.png, angry.png…),
+// we make "<folder> (animated)" next to it with looping .webp files, then load it.
+ipcMain.handle('pack:animate', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: 'Choose the folder with your STILL pictures (idle.png, angry.png, …)',
+    properties: ['openDirectory']
+  });
+  if (canceled || !filePaths[0]) return { ok: false };
+  const out = `${filePaths[0].replace(/[\\/]+$/, '')} (animated)`;
+  try {
+    const r = await packAnimate.animateFolder(filePaths[0], out, {
+      name: path.basename(filePaths[0]).replace(/pack|pictures|images/ig, '').trim() || 'My character',
+      onProgress: (i, n, key) => win?.webContents.send('pack:progress', `🪄 Animating ${key} (${i} of ${n})…`)
+    });
+    fs.rmSync(packDir(), { recursive: true, force: true });
+    fs.mkdirSync(packDir(), { recursive: true });
+    for (const f of fs.readdirSync(out)) fs.copyFileSync(path.join(out, f), path.join(packDir(), f));
+    packCache = null;
+    avatarChanged();
+    return { ok: true, folder: out, made: r.made, skipped: r.skipped };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
 });
 
 // Copies the template pack (placeholder pictures + pack.json + READ ME) to a folder you pick.

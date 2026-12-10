@@ -49,6 +49,8 @@ contextBridge.exposeInMainWorld('assistant', {
   choosePack: () => ipcRenderer.invoke('pack:choose'),
   resetPack: () => ipcRenderer.invoke('pack:reset'),
   savePackTemplate: () => ipcRenderer.invoke('pack:saveTemplate'),
+  animatePack: () => ipcRenderer.invoke('pack:animate'),
+  onPackProgress: (callback) => ipcRenderer.on('pack:progress', (_e, text) => callback(text)),
   chooseDesign: () => ipcRenderer.invoke('design:choose'),
   resetDesign: () => ipcRenderer.invoke('design:reset'),
   saveDesignTemplate: (animal) => ipcRenderer.invoke('design:saveTemplate', animal),

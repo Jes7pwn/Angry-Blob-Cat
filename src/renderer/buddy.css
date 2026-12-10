@@ -310,5 +310,4 @@
 
 /* 🎞️ Character pack: your own animated pictures do the moving. */
 .buddy .pack-img { width: 100%; height: 100%; display: block; object-fit: contain; user-select: none; pointer-events: none; }
-.buddy.pack.scooting.left .pack-img { transform: scaleX(-1); }   /* draw "walk" facing right; flipped for left */
-.buddy.pack.pack-noflip.scooting.left .pack-img { transform: none; }
+.buddy.pack.pack-mirror .pack-img { transform: scaleX(-1); }   /* "walk" faces right; mirrored for left unless you drew walk-left */

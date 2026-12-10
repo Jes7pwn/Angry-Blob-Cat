@@ -355,13 +355,13 @@ function setCustomDesign(text) {
 //   love ─► happy ─► (the current state: idle / thinking / talking)
 //
 // Full list and guide: docs/CHARACTER-PACK.md
-const PACK_STATES = ['idle', 'thinking', 'talking', 'walk', 'sleep', 'waking', 'yawn',
+const PACK_STATES = ['idle', 'thinking', 'talking', 'walk', 'walk-left', 'sleep', 'waking', 'yawn',
   'grabbed', 'angry', 'dizzy', 'happy', 'love', 'purr', 'startled',
   'reading', 'detective', 'typing', 'tinkering', 'vibing', 'painting', 'noted', 'plotting',
   'stare', 'lookaround', 'grooming', 'focus', 'avatar'];
 // Where each one falls back to. "base" = the current idle / thinking / talking picture.
 const PACK_FALLBACK = {
-  thinking: 'idle', talking: 'idle', walk: 'base', avatar: 'idle',
+  thinking: 'idle', talking: 'idle', walk: 'base', 'walk-left': 'walk', avatar: 'idle',
   sleep: 'base', waking: 'base', yawn: 'sleep',
   grabbed: 'startled', angry: 'base', dizzy: 'grabbed', happy: 'base', love: 'happy', purr: 'happy', startled: 'base',
   reading: 'base', detective: 'reading', typing: 'base', tinkering: 'typing', vibing: 'happy', painting: 'tinkering',
@@ -399,8 +399,11 @@ function packView(container, pack) {
     const cls = container.classList;
     const base = cls.contains('talking') ? 'talking' : cls.contains('thinking') ? 'thinking' : 'idle';
     const mood = [...cls].find((c) => c.startsWith('mood-'))?.slice(5);
-    const want = container.classList.contains('static') ? 'avatar' : mood || (cls.contains('scooting') ? 'walk' : base);
+    const walking = cls.contains('scooting') ? (cls.contains('left') ? 'walk-left' : 'walk') : '';
+    const want = container.classList.contains('static') ? 'avatar' : mood || walking || base;
     const hit = resolvePack(want, base, pack);
+    // Mirror only when walking left with the right-facing "walk" picture (not your own walk-left).
+    container.classList.toggle('pack-mirror', want === 'walk-left' && hit.key === 'walk' && pack.flip !== false);
     if (img.dataset.key !== hit.key) { img.dataset.key = hit.key; img.src = hit.src; } // same file = keep its animation running
   };
   update();

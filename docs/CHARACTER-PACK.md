@@ -16,6 +16,26 @@ My Character Pack/
 └── pack.json       ← { "name": "Your character", "flip": true }
 ```
 
+## 🪄 Only have still pictures? (v0.30)
+
+Drew one **still** PNG per mood? Settings → Theme → **🪄 Animate my still pictures…** → pick that folder. In about 15 seconds every picture gets a fitting motion and the pack loads by itself:
+
+| Moods | Motion |
+|-------|--------|
+| idle, reading, stare | gentle breathing |
+| talking | switches between `talking.png` (mouth open) and `idle.png` (closed) |
+| sleep | slow breathing + rising z z Z |
+| happy | little hops · love: bounce · startled, noted: one jump |
+| angry, grabbed | shaking · dizzy: wobble |
+| thinking, grooming | head tilt · purr, vibing, painting: sway · plotting: lean |
+| typing, tinkering | small taps · detective, lookaround: peeking side to side |
+| walk / walk-left | bouncy run cycle · focus: perfectly still |
+
+The animated copies are saved as looping `.webp` files in a new folder next to yours, named `<your folder> (animated)`. An `avatar.png` (head and shoulders of idle) is made too. Names like `scooting.png`, `scoot-left.png` and `scoot-right.png` are understood as `walk-left` / `walk`.
+
+Tune the motions in `src/pack-animate.js` (the `MOTIONS` list), or run it without the app:
+`node scripts/make-pack-from-stills.js "<stills folder>" "<output folder>" "Name"`
+
 ## Steps
 
 1. ⚙ Settings → **Theme** → **🎞️ Your own animated character** → **Save template folder…**
@@ -48,7 +68,8 @@ To change a picture later: edit it in your folder, then click **Load my pack…*
 | `thinking` | Waiting for the model to answer | idle |
 | `talking` | The answer is being written | idle |
 | `sleep` | After 3 quiet minutes (eyes closed, Zzz) | base |
-| `walk` | Roaming around the desktop | base |
+| `walk` | Roaming around the desktop (facing right) | base |
+| `walk-left` | Roaming to the left, if you drew that direction yourself | walk (mirrored) |
 
 ### Reactions (a few seconds)
 | File | When | If missing, uses |

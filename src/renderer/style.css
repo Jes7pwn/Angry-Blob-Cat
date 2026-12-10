@@ -509,3 +509,8 @@ details.steps a, #settings .note a { color: var(--accent); }
 .pack-tile img { width: 56px; height: 56px; object-fit: contain; }
 .pack-tile figcaption { font-size: 10px; text-align: center; word-break: break-word; opacity: 0.85; }
 .pack-tile.borrowed { opacity: 0.45; border-style: dashed; }
+
+/* 🎞️ Character packs in the small header box: zoom to head-and-shoulders so a tall character isn't tiny. */
+#buddy.pack { overflow: hidden; border-radius: 12px; }
+#buddy.pack .pack-img { transform: scale(1.9); transform-origin: 50% 14%; }
+#buddy.pack.pack-mirror .pack-img { transform: scale(1.9) scaleX(-1); }
