@@ -273,6 +273,10 @@ function createBuddyWindow() {
 const chatSize = () => ({ width: Math.max(300, buddySize().width), height: 400 + Math.round(120 * (buddyScale() - 1)) });
 let miniChatOpen = false;
 
+// 📐 A whole-pixel number Electron accepts. Math.round(-0.4) gives "-0", and Electron's
+// setPosition/setBounds crash on -0, NaN and decimals ("conversion failure"). `|| 0` turns -0/NaN into 0.
+const px = (v) => Math.round(Number(v)) || 0;
+
 function resizeBuddy(size) {
   const b = buddyWin.getBounds();
   const centerX = b.x + b.width / 2;
@@ -280,7 +284,7 @@ function resizeBuddy(size) {
   const { workArea } = screen.getDisplayMatching(b);
   const x = Math.min(Math.max(Math.round(centerX - size.width / 2), workArea.x), workArea.x + workArea.width - size.width);
   const y = Math.min(Math.max(bottom - size.height, workArea.y), workArea.y + workArea.height - size.height);
-  buddyWin.setBounds({ x, y, ...size });
+  buddyWin.setBounds({ x: px(x), y: px(y), width: px(size.width), height: px(size.height) });
 }
 
 ipcMain.handle('mini:setChat', (_event, open) => {
@@ -352,11 +356,11 @@ function roamOnce() {
     if (hopping) {
       const step = (ROAM_SPEED * 16) / 1000;
       x += dir === 'left' ? -step : step;
-      buddyWin.setPosition(Math.round(x), b.y);
+      buddyWin.setPosition(px(x), px(b.y));
     }
     if ((dir === 'left' && x <= targetX) || (dir === 'right' && x >= targetX)) {
       stopRoaming();
-      settings.save({ buddyPosition: { x: Math.round(x), y: b.y } });
+      settings.save({ buddyPosition: { x: px(x), y: px(b.y) } });
     }
   }, 16);
 }
@@ -1024,7 +1028,7 @@ ipcMain.handle('buddy:expand', () => showWindow());
 // Move the floating buddy by (dx, dy) pixels while you drag it.
 ipcMain.handle('buddy:move', (_event, dx, dy) => {
   const [x, y] = buddyWin.getPosition();
-  buddyWin.setPosition(Math.round(x + dx), Math.round(y + dy));
+  buddyWin.setPosition(px(x + dx), px(y + dy));
   // Remember the spot, but only save once you stop dragging for half a second.
   clearTimeout(savePositionTimer);
   savePositionTimer = setTimeout(() => {
