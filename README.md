@@ -759,7 +759,7 @@ Each DM and each channel has its own short conversation, separate from the chat 
 
 1. Go to **crosswalk.to** and sign in.
 2. Connect Instinct to Crosswalk, following Crosswalk's own Instinct steps.
-3. On crosswalk.to, open **Keys** and make a key named `Angry Blob Cat`. Copy it (it starts with `cwa_`).
+3. On crosswalk.to, open **Keys** and make a key named `Angry Blob Cat`. Copy it. Pasting the whole `Authorization: Bearer cwa_…` line also works; the app keeps just the `cwa_…` part.
 4. In the app, open **Settings → Services → 🚦 Crosswalk (Instinct)**:
    1. Paste the key and click **Save key**. The badge should say **Connected as …**.
    2. In **Instinct is in**, type the name of the crosswalk Instinct reads, or Instinct's 16-digit agent number.

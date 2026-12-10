@@ -46,7 +46,10 @@ function configure(c) {
 // ---------- 🔐 Key ----------
 const keyFile = () => path.join(app.getPath('userData'), 'crosswalk-key.bin');
 function saveKey(key) {
-  const k = String(key || '').trim();
+  // Crosswalk shows the key inside a header line ("Authorization: Bearer cwa_…") or JSON.
+  // Accept any of those and keep just the cwa_… part.
+  const raw = String(key || '').trim();
+  const k = (raw.match(/cwa_[A-Za-z0-9_-]+/) || [raw.replace(/^authorization:\s*/i, '').replace(/^bearer\s+/i, '').replace(/^["']|["',]$/g, '')])[0].trim();
   me = null;
   if (!k) { try { fs.unlinkSync(keyFile()); } catch { /* none */ } return; }
   fs.writeFileSync(keyFile(), safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(k) : Buffer.from(k));
