@@ -231,16 +231,20 @@ function createWindow() {
 //
 // The buddy is a second window with no frame and a see-through background,
 // so only the buddy shows. It stays on top of other windows.
-const BUDDY_SIZE = { width: 140, height: 150 };
+// 📏 Size of the floating buddy (Settings → General, or Ctrl + mouse wheel on it).
+// 1 = 140×150 window with a 120 px buddy. 2 = twice as big, and so on.
+const BUDDY_BASE = { width: 140, height: 150 };
+const buddyScale = () => Math.min(4, Math.max(0.75, Number(settings.load().buddy.size) || 1));
+const buddySize = () => ({ width: Math.round(BUDDY_BASE.width * buddyScale()), height: Math.round(BUDDY_BASE.height * buddyScale()) });
 
 function createBuddyWindow() {
   const { workArea } = screen.getPrimaryDisplay();
   const saved = settings.load().buddyPosition;
   buddyWin = new BrowserWindow({
-    ...BUDDY_SIZE,
+    ...buddySize(),
     // Start where you last left it, or bottom-right of the screen.
-    x: saved?.x ?? workArea.x + workArea.width - BUDDY_SIZE.width - 20,
-    y: saved?.y ?? workArea.y + workArea.height - BUDDY_SIZE.height - 20,
+    x: saved?.x ?? workArea.x + workArea.width - buddySize().width - 20,
+    y: saved?.y ?? workArea.y + workArea.height - buddySize().height - 20,
     frame: false,
     transparent: true,
     resizable: false,
@@ -264,7 +268,8 @@ function createBuddyWindow() {
 // ---------- Mini chat box on the floating cat ----------
 // Opening it makes the window taller. We keep the cat's bottom-center in
 // the same spot, so the box grows up and out from the cat.
-const CHAT_SIZE = { width: 300, height: 400 };
+// The chat box sits under the buddy, so a bigger buddy needs a taller (and wider) window.
+const chatSize = () => ({ width: Math.max(300, buddySize().width), height: 400 + Math.round(120 * (buddyScale() - 1)) });
 let miniChatOpen = false;
 
 function resizeBuddy(size) {
@@ -280,7 +285,7 @@ function resizeBuddy(size) {
 ipcMain.handle('mini:setChat', (_event, open) => {
   miniChatOpen = !!open;
   stopRoaming();
-  resizeBuddy(open ? CHAT_SIZE : BUDDY_SIZE);
+  resizeBuddy(open ? chatSize() : buddySize());
   if (open) buddyWin.focus(); // so you can type right away
 });
 
@@ -390,6 +395,16 @@ function setFocusMode(on) {
 }
 ipcMain.handle('buddy:focus', (_e, on) => setFocusMode(on));
 
+// Ctrl + mouse wheel on the floating buddy: bigger / smaller in 10% steps.
+ipcMain.handle('buddy:resize', (_e, step) => {
+  const now = settings.load().buddy;
+  const size = Math.round(Math.min(4, Math.max(0.75, (Number(now.size) || 1) + (step > 0 ? 0.1 : -0.1))) * 100) / 100;
+  const next = settings.save({ buddy: { ...now, size } });
+  for (const w of [win, buddyWin]) w?.webContents.send('buddy:config', next.buddy);
+  resizeBuddy(miniChatOpen ? chatSize() : buddySize());
+  return size;
+});
+
 function minimizeToBuddy() {
   win.hide();
   buddyWin.showInactive(); // show without stealing focus from what you're doing
@@ -411,7 +426,7 @@ function showWindow() {
   if (buddyWin && buddyWin.isVisible()) buddyWin.hide();
   if (miniChatOpen) {
     miniChatOpen = false;
-    resizeBuddy(BUDDY_SIZE);
+    resizeBuddy(buddySize());
   }
   if (win.isMinimized()) win.restore();
   win.show();
@@ -467,6 +482,7 @@ ipcMain.handle('settings:save', (_event, changes) => {
   }
   if ('buddy' in changes) {
     for (const w of [win, buddyWin]) w?.webContents.send('buddy:config', next.buddy);
+    if (before.buddy.size !== next.buddy.size && buddyWin) resizeBuddy(miniChatOpen ? chatSize() : buddySize());
     createTray.refresh?.();
   }
   if ('discord' in changes) {

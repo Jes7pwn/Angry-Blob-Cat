@@ -35,9 +35,20 @@ async function start() {
   // 😺 Moods (sleeping, plotting, staring at your mouse...). See buddy-moods.js.
   if (!moods) moods = window.createMoods(buddyEl, { onSleepChange: (on) => window.assistant.setBuddyAsleep(on) });
   moods.configure(s.buddy);
+  applySize(s.buddy);
 }
 window.assistant.onBuddyReact((name) => moods?.react(name));
-window.assistant.onBuddyConfig((cfg) => moods?.configure(cfg));
+window.assistant.onBuddyConfig((cfg) => { moods?.configure(cfg); applySize(cfg); });
+
+// 📏 Buddy size (Settings → General, or Ctrl + mouse wheel right here).
+function applySize(cfg) {
+  document.documentElement.style.setProperty('--buddy-scale', String(Math.min(4, Math.max(0.75, Number(cfg?.size) || 1))));
+}
+buddyEl.addEventListener('wheel', (e) => {
+  if (!e.ctrlKey) return;
+  e.preventDefault();
+  window.assistant.resizeBuddy(e.deltaY < 0 ? 1 : -1);
+}, { passive: false });
 
 // ---------- Following what the assistant does ----------
 

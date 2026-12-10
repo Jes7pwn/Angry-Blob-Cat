@@ -21,7 +21,7 @@ html, body {
 body { display: flex; flex-direction: column; justify-content: flex-end; }
 
 #buddyWrap { flex: none; }
-#buddy { width: 120px; height: 120px; margin: 0 auto; cursor: pointer; }
+#buddy { width: calc(120px * var(--buddy-scale, 1)); height: calc(120px * var(--buddy-scale, 1)); margin: 0 auto; cursor: pointer; flex: none; }
 #label {
   text-align: center;
   background: color-mix(in srgb, var(--bg, #15151c) 88%, transparent);

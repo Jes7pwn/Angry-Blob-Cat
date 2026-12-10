@@ -1,6 +1,6 @@
 {
   "name": "angry-blob-cat",
-  "version": "0.30.0",
+  "version": "0.31.0",
   "description": "Angry Blob Cat: a grumpy-but-helpful chibi desktop assistant that runs on a local Ollama model.",
   "main": "src/main.js",
   "scripts": {

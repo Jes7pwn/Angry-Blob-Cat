@@ -73,7 +73,7 @@ const DEFAULTS = {
     alerts: { actions: true, onlyAway: true, gpuTemp: 85, diskFree: 10, briefing: '' },
     presence: { enabled: false, appId: '', imageKey: 'cat', stateText: 'Grumpy but helpful' }
   },                     // 📎 button in the floating cat's mini chat
-  buddy: { focus: false, sleepAfter: 3, idleMoods: true, reactions: true },
+  buddy: { focus: false, sleepAfter: 3, idleMoods: true, reactions: true, size: 1 }, // size: floating buddy scale, 0.75-4
   // 👀 The model that looks at pictures you attach (gpt-oss can't see). '' = off
   vision: { model: 'qwen3-vl:8b', keepAlive: '5m' },                           // let the floating cat scoot around when idle
   // Notifications and sounds

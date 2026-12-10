@@ -426,6 +426,8 @@ async function openSettings() {
   $('buddyIdleMoods').checked = s.buddy.idleMoods;
   $('buddyReactions').checked = s.buddy.reactions;
   $('buddySleepAfter').value = String(s.buddy.sleepAfter);
+  $('buddySize').value = String(s.buddy.size || 1);
+  $('buddySizeLabel').textContent = `${Math.round((s.buddy.size || 1) * 100)}%`;
   $('tasksNote').value = s.obsidian.tasksNote;
   showVault(s.obsidian);
   showPcFolders(s.pcFolders);
@@ -615,7 +617,7 @@ async function saveSettings(event) {
     miniAttach: $('miniAttach').checked,
     search: readSearch(),
     vision: { ...s0Vision(), model: $('visionModel').value.trim() },
-    buddy: { focus: $('buddyFocus').checked, idleMoods: $('buddyIdleMoods').checked, reactions: $('buddyReactions').checked, sleepAfter: Number($('buddySleepAfter').value) },
+    buddy: { focus: $('buddyFocus').checked, idleMoods: $('buddyIdleMoods').checked, reactions: $('buddyReactions').checked, sleepAfter: Number($('buddySleepAfter').value), size: Number($('buddySize').value) || 1 },
     obsidian: { ...(await window.assistant.getSettings()).obsidian, tasksNote: $('tasksNote').value.trim() || 'Tasks.md' },
     theme: editedTheme,
     look: editedLook,
@@ -776,6 +778,7 @@ $('choosePack').addEventListener('click', async () => {
   if (r.error) $('packStatus').textContent = `😾 ${r.error}`;
 });
 $('resetPack').addEventListener('click', () => window.assistant.resetPack());
+$('buddySize').addEventListener('input', () => { $('buddySizeLabel').textContent = `${Math.round(Number($('buddySize').value) * 100)}%`; });
 window.assistant.onPackProgress((text) => { $('packStatus').textContent = text; });
 $('animatePack').addEventListener('click', async () => {
   $('packStatus').textContent = '🪄 Animating… (about 15 seconds)';

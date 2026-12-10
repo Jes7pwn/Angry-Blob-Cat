@@ -180,6 +180,8 @@ Replace the drawn cat completely with your own character: **one animated GIF / W
 
 Full list of moods, when each shows, drawing rules and naming tips: **[docs/CHARACTER-PACK.md](docs/CHARACTER-PACK.md)**.
 
+**Too small?** (v0.31) Settings → General → **Floating buddy size** (75% to 400%), or hold **Ctrl** and scroll the mouse wheel over the floating buddy. For sizes over 200%, draw at 512 px so it stays sharp.
+
 **Only still pictures?** (v0.30) **🪄 Animate my still pictures…** gives each one a fitting motion (breathing, hops, shaking, talking mouth, Zzz…) and loads it.
 
 ### Characters

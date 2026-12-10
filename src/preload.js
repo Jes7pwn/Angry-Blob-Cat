@@ -46,6 +46,7 @@ contextBridge.exposeInMainWorld('assistant', {
   // 🎨 Your own buddy design (SVG)
   getDesign: () => ipcRenderer.invoke('design:get'),
   getPack: () => ipcRenderer.invoke('pack:get'),
+  resizeBuddy: (step) => ipcRenderer.invoke('buddy:resize', step),
   choosePack: () => ipcRenderer.invoke('pack:choose'),
   resetPack: () => ipcRenderer.invoke('pack:reset'),
   savePackTemplate: () => ipcRenderer.invoke('pack:saveTemplate'),
