@@ -30,7 +30,8 @@ let ctx = {
   unloadChatModel: async () => {},// makes Ollama let go of the graphics card
   getSignal: () => null,          // the Stop button
   onImages: () => {},             // shows finished pictures in the chat
-  resolveImage: () => null        // attachment id / "last" -> { path, width, height }
+  resolveImage: () => null,       // attachment id / "last" -> { path, width, height }
+  jobState: () => {}              // (true) when ComfyUI starts a job, (false) when it ends
 };
 function configure(options) { ctx = { ...ctx, ...options }; }
 
@@ -271,7 +272,13 @@ function isOurPicture(file) {
 // Returns { files: [saved paths], dataUrls: [...], seconds }
 // from_image: an attached picture's id (like "img_1a2b"), or "last" = the
 // newest picture you sent or I drew. strength: 0.1-1 (see above).
-async function generate({ prompt, size = 'square', count = 1, from_image: fromImage, strength }, onProgress = () => {}) {
+// Tell main.js while ComfyUI is busy (so the chat model can move to RAM in "auto" mode).
+async function generate(...args) {
+  ctx.jobState(true);
+  try { return await generateNow(...args); } finally { ctx.jobState(false); }
+}
+
+async function generateNow({ prompt, size = 'square', count = 1, from_image: fromImage, strength }, onProgress = () => {}) {
   prompt = String(prompt || '').trim();
   if (!prompt) throw new Error('Say what to draw.');
   let [width, height] = SIZES[size] || SIZES.square;

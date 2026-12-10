@@ -275,6 +275,28 @@ every message the model gets ONE text:
    The index updates every 15 minutes (changed notes only). Without the embedding model, it falls back to word search.
 4. **Speed (Settings → Memory & Speed):** keep the model loaded (30 min), gpt-oss thinking **Low**, send only the newest 30 messages, and warm the model up at start.
 5. **Reply style:** *Normal*, *Short* (1-3 sentences) or *Caveman* ("Me fix bug. Bug gone."). Fewer words means the answer finishes sooner, because the model writes one word at a time. Code, paths and numbers stay complete. Switch it quickly by typing **`/short`**, **`/caveman`** or **`/normal`** in the chat.
+6. **Run the chat model on (v0.28):** where gpt-oss lives while it answers.
+
+   | Choice | Where | Speed with gpt-oss:20b (rough guess) | Good for |
+   |--------|-------|--------------------------------------|----------|
+   | **Auto** (default) | Graphics card, but **RAM** while ComfyUI draws or renders a video | Fast normally, slower during renders | Chatting while a video renders |
+   | Graphics card only | GPU (24 GB VRAM) | ~80-120+ words/s | Fastest answers |
+   | RAM only | System RAM, on the CPU | ~10-25 words/s | Keeping the GPU 100% free (games, ComfyUI) |
+
+   ```
+   you: /animate the cat waves
+      |
+      v
+   video starts rendering on the GPU (in the background, the chat stays free)
+      |
+      v
+   you keep chatting -> gpt-oss runs from RAM meanwhile ("Thinking (in RAM)…")
+      |
+      v
+   video pops into the chat -> next answer is back on the GPU
+   ```
+
+   Behind the scenes this is Ollama's `num_gpu` option (how many model layers go on the graphics card; `0` = all in RAM). Switching makes Ollama reload the model once, which takes a few seconds. gpt-oss:20b runs fairly well on a CPU because it only uses about 3.6 billion of its 20 billion parameters per word. With 128 GB of RAM, even bigger models fit in RAM (slowly).
 
 ---
 
@@ -647,6 +669,7 @@ Under each picture: **Open** (your photo viewer), **Folder** (shows the file), *
 ```
 
 Good to know:
+- **Videos render in the background** (v0.28): the cat answers right away, you keep chatting, and the video pops in as its own message when it's done. Say "is my video done?" or "cancel the video" anytime.
 - **Time on a 3090** (a guess until you try it): "fast" 480p, 4 s is roughly 2 to 4 minutes; "hd" 720p, 5 s can be 10+ minutes. The first video is slower because the model loads.
 - **Describe the motion**, not just the scene: "slowly turns its head and smiles, gentle wind, camera pushes in".
 - **Max 5 seconds** per clip (121 frames at 24 fps). That's what Wan 2.2 is trained for.

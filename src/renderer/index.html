@@ -484,6 +484,13 @@
               <option value="default">Model's default</option>
             </select>
           </label>
+          <label>Run the chat model on
+            <select id="modelDevice">
+              <option value="auto">Auto: graphics card, but RAM while drawing or animating (recommended)</option>
+              <option value="gpu">Graphics card only: fastest</option>
+              <option value="ram">RAM only (CPU): slower, keeps the graphics card free</option>
+            </select>
+          </label>
           <label>Send only the newest <input id="historyLimit" type="number" min="6" max="200" step="2" /> messages of a long chat</label>
           <label class="check"><input type="checkbox" id="warmUp" /> Load the model when the app starts</label>
         </fieldset>

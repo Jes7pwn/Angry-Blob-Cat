@@ -61,10 +61,28 @@ code.configure(() => settings.load().codeEditor);
 // 🎨 Images: before drawing, ask Ollama to unload every model it has on the
 // graphics card (keep_alive: 0). gpt-oss:20b (~13 GB) + Z-Image (~12-19 GB)
 // don't fit in 24 GB together. Ollama loads gpt-oss again for the next answer.
+// 🧠 Where the chat model runs (Settings → Memory & Speed → "Run the chat model on"):
+//
+//   gpu   graphics card only      fastest
+//   ram   system RAM, on the CPU  slower, the graphics card stays 100% free
+//   auto  graphics card, but RAM while ComfyUI is drawing/animating
+//
+// Ollama's "num_gpu" = how many model layers go on the graphics card. 0 = none (all in RAM).
+// Changing it makes Ollama reload the model once (a few seconds).
+let comfyBusy = 0;
+const comfyJob = (on) => { comfyBusy = Math.max(0, comfyBusy + (on ? 1 : -1)); };
+function inRam(s = settings.load()) {
+  return s.speed.device === 'ram' || (s.speed.device === 'auto' && comfyBusy > 0);
+}
+const modelOptions = (s = settings.load()) => (inRam(s) ? { num_gpu: 0 } : {});
+
 async function unloadOllamaModels() {
+  // Already in RAM mode? Then it isn't using the graphics card: nothing to unload.
+  if (settings.load().speed.device === 'ram') return;
   const base = settings.load().ollamaUrl;
   const { models = [] } = await (await fetch(`${base}/api/ps`, { signal: AbortSignal.timeout(4000) })).json();
-  await Promise.all(models.map((m) => fetch(`${base}/api/generate`, {
+  // Only models that sit on the graphics card (size_vram > 0). One already in RAM can stay.
+  await Promise.all(models.filter((m) => (m.size_vram ?? 1) > 0).map((m) => fetch(`${base}/api/generate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ model: m.name, keep_alive: 0 }),
@@ -75,6 +93,7 @@ images.configure({
   settings,
   picturesPath: () => app.getPath('pictures'),
   unloadChatModel: unloadOllamaModels,
+  jobState: comfyJob,
   getSignal: () => currentChat?.signal,
   // A finished picture goes to the big chat window (as an image card)
   // and to the floating cat's mini chat (as a small preview).
@@ -102,21 +121,31 @@ images.configure({
 video.configure({
   settings,
   unloadChatModel: unloadOllamaModels,
+  jobState: comfyJob,
   getSignal: () => currentChat?.signal,
-  onVideo: ({ files, prompt }) => {
+  captureIo: () => currentIo,
+  // ❌ A background video failed: say so in the chat (or Discord).
+  onVideoError: (err, { prompt, io }) => {
+    if (err.name === 'AbortError') return;
+    alerts.failed();
+    if (io?.from === 'discord') { io.onVideoError?.(err.message); return; }
+    if (win && !win.isDestroyed()) win.webContents.send('chat:media', { prompt, error: err.message });
+  },
+  onVideo: ({ files, prompt, io, seconds }) => {
     const main = files.mp4 || files.webm || files.webp || files.gif;
     const mime = { mp4: 'video/mp4', webm: 'video/webm', webp: 'image/webp', gif: 'image/gif' }[path.extname(main).slice(1)];
     const isVideo = /^video/.test(mime);
     const dataUrl = `data:${mime};base64,${fs.readFileSync(main).toString('base64')}`;
-    if (win && !win.isDestroyed()) win.webContents.send('chat:image', { prompt, pics: [{ file: main, dataUrl, video: isVideo, gif: files.gif || '' }] });
+    // Background job: it arrives as its own new message (the chat may have moved on).
+    if (io?.from !== 'discord' && win && !win.isDestroyed()) win.webContents.send('chat:media', { prompt, seconds, pics: [{ file: main, dataUrl, video: isVideo, gif: files.gif || '' }] });
     // The mini chat shows the looping .webp/.gif (an <img> plays those like a GIF).
     const loop = files.gif || files.webp;
     if (loop && buddyWin && !buddyWin.isDestroyed()) {
       buddyWin.webContents.send('mini:image', { pic: { file: loop, dataUrl: `data:image/${path.extname(loop).slice(1)};base64,${fs.readFileSync(loop).toString('base64')}` } });
     }
     alerts.actionFinished('🎬 Video ready', main);
-    currentIo?.onImages?.([files.mp4 || files.gif || files.webp].filter(Boolean)); // Discord sends it back
-    if (currentIo?.from !== 'discord') discordBot.alert('picture', '🎬 Your video is ready.', files.gif || files.mp4 || main);
+    if (io?.from === 'discord') io.onBackgroundFiles?.([files.mp4 || files.gif || files.webp].filter(Boolean)); // Discord sends it back
+    if (io?.from !== 'discord') discordBot.alert('picture', '🎬 Your video is ready.', files.gif || files.mp4 || main);
   },
   resolveImage: (ref) => {
     if (ref === 'last') return attachments.lastImage();
@@ -478,7 +507,7 @@ async function checkOllamaNow() {
     ollamaUp = up;
     win?.webContents.send('ollama:status', { up, models });
     if (up) {
-      if (s.speed.warmUp) ollama.warmUp(s.ollamaUrl, s.model || models[0], s.speed.keepAlive);
+      if (s.speed.warmUp) ollama.warmUp(s.ollamaUrl, s.model || models[0], s.speed.keepAlive, modelOptions(s));
       memory.scheduleIndex(2000);
     }
   }
@@ -707,7 +736,7 @@ async function runChat(history, io) {
   for (const m of recent) delete m.original;
   const system = buildSystemPrompt(s, enabled) + (io.extraSystem ? `\n\n${io.extraSystem}` : '');
   const messages = [{ role: 'system', content: system }, ...recent];
-  setBuddyState('thinking', 'Thinking…');
+  setBuddyState('thinking', inRam(s) ? 'Thinking (in RAM)…' : 'Thinking…');
   busy = true;
   stopRoaming();
   buddyWin?.webContents.send('mini:start');
@@ -724,6 +753,7 @@ async function runChat(history, io) {
         signal: currentChat.signal,
         keepAlive: s.speed.keepAlive,
         think: s.speed.thinking,
+        options: modelOptions(s),
         onToken: (piece) => {
           if (!talking) { talking = true; setBuddyState('talking', 'Answering…'); }
           io.onToken?.(piece);
@@ -1045,7 +1075,8 @@ ipcMain.handle('discord:test', () => discordBot.sendTest());
 ipcMain.handle('discord:presenceRestart', () => presence.restart());
 
 // ---------- 📎 Attachments (see attachments.js) ----------
-attachments.configure({ dir: () => app.getPath('userData'), settings, ollamaChat: ollama.chat });
+// The vision model follows the same GPU/RAM choice as the chat model.
+attachments.configure({ dir: () => app.getPath('userData'), settings, ollamaChat: (o) => ollama.chat({ ...o, options: modelOptions() }) });
 setTimeout(() => { try { attachments.cleanOld(); } catch { /* not important */ } }, 30000);
 
 ipcMain.handle('attach:pick', async (event) => {

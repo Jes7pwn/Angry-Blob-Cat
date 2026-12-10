@@ -121,6 +121,7 @@ contextBridge.exposeInMainWorld('assistant', {
     ipcRenderer.on('chat:image', listener);
     return () => ipcRenderer.removeListener('chat:image', listener);
   },
+  onMedia: (callback) => ipcRenderer.on('chat:media', (_event, data) => callback(data)),
   onMiniImage: (callback) => ipcRenderer.on('mini:image', (_event, data) => callback(data)),
 
   copyText: (text) => ipcRenderer.invoke('clipboard:write', text),

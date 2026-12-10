@@ -35,7 +35,10 @@ let ctx = {
   unloadChatModel: async () => {},
   getSignal: () => null,
   onVideo: () => {},          // shows the finished video in the chat
-  resolveImage: () => null    // "last" / attachment id -> { path, width, height }
+  resolveImage: () => null,   // "last" / attachment id -> { path, width, height }
+  jobState: () => {},         // (true) while ComfyUI is rendering, then (false)
+  captureIo: () => null,      // who asked (chat window or Discord), so the result goes back there
+  onVideoError: () => {}      // a background video failed
 };
 function configure(c) { ctx = { ...ctx, ...c }; }
 
@@ -168,13 +171,56 @@ async function submit(build) {
 const saveDir = () => images.saveDir();
 
 // Returns { files: { mp4, webp, gif }, seconds }
-async function animate({ prompt, from_image: fromImage, seconds, shape, quality, gif } = {}, onProgress = () => {}) {
+async function animate(...args) {
+  ctx.jobState(true);
+  try { return await animateNow(...args); } finally { ctx.jobState(false); }
+}
+
+// ⏳ Videos take minutes, so they render in the BACKGROUND: the tool answers
+// right away, you keep chatting (in "auto" mode the chat model moves to RAM
+// meanwhile), and the video pops into the chat when it's done.
+//
+//   animate_image ─► start() ─► "rendering…" (tool answers now)
+//                       │
+//                       └─(minutes later)─► onVideo ─► new chat message with the video
+const background = { signal: null };
+const jobs = new Map(); // id -> { prompt, controller, started }
+let nextJob = 1;
+
+function start(args) {
+  if (jobs.size >= 2) throw new Error('Two videos are already rendering. Wait for one to finish (or cancel with video_cancel).');
+  const id = nextJob++;
+  const controller = new AbortController();
+  const io = ctx.captureIo();
+  const prompt = String(args.prompt || '').trim();
+  jobs.set(id, { prompt, controller, started: Date.now() });
+  // The signal is read once, synchronously, at the start of animateNow.
+  background.signal = controller.signal;
+  const run = animate(args);
+  background.signal = null;
+  run.then((r) => ctx.onVideo({ ...r, prompt, io, job: id }))
+    .catch((err) => ctx.onVideoError(err, { prompt, io, job: id }))
+    .finally(() => jobs.delete(id));
+  return id;
+}
+
+function status() {
+  return [...jobs].map(([id, j]) => ({ job: id, prompt: j.prompt, runningFor: `${Math.round((Date.now() - j.started) / 1000)} s` }));
+}
+function cancel({ job } = {}) {
+  const list = job ? [...jobs].filter(([id]) => String(id) === String(job)) : [...jobs];
+  if (!list.length) return 'No video is rendering.';
+  for (const [, j] of list) j.controller.abort();
+  return `Cancelled ${list.length} video${list.length === 1 ? '' : 's'}.`;
+}
+
+async function animateNow({ prompt, from_image: fromImage, seconds, shape, quality, gif } = {}, onProgress = () => {}) {
   prompt = String(prompt || '').trim();
   if (!prompt) throw new Error('Say what should happen in the video.');
   const v = cfg();
   const q = SIZES[quality] ? quality : v.quality in SIZES ? v.quality : 'fast';
   const length = framesFor(Number(seconds) || v.seconds || 4);
-  const signal = ctx.getSignal();
+  const signal = background.signal || ctx.getSignal();
 
   let source = null;
   if (fromImage) {
@@ -245,7 +291,6 @@ async function animate({ prompt, from_image: fromImage, seconds, shape, quality,
       body: JSON.stringify({ unload_models: true, free_memory: true }) }).catch(() => {});
   }
   const result = { files, seconds: Math.round((Date.now() - started) / 1000), frames: length, size: `${width}×${height}` };
-  ctx.onVideo({ ...result, prompt });
   return result;
 }
 
@@ -274,4 +319,4 @@ async function checkModels(base) {
 
 const configured = () => !!ctx.settings && cfg().enabled !== false;
 
-module.exports = { configure, configured, animate, wanWorkflow, customWorkflow, framesFor, shapeOf, webpToGif, checkModels, WAN, SIZES };
+module.exports = { configure, configured, animate, start, status, cancel, wanWorkflow, customWorkflow, framesFor, shapeOf, webpToGif, checkModels, WAN, SIZES };

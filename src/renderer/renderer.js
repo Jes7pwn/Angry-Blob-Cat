@@ -152,6 +152,22 @@ function addPictures(row, { prompt, pics }) {
   scrollToBottom();
 }
 
+// 🎬 A video finished in the background: it arrives as its own message,
+// even if you've been chatting about other things meanwhile.
+let pendingNotes = [];
+window.assistant.onMedia(({ prompt, pics, error, seconds }) => {
+  if (error) {
+    addBubble('error', `🎬 The video "${prompt.slice(0, 60)}" failed: ${error}`);
+    return;
+  }
+  const { row, bubble } = addRow('assistant', '');
+  window.renderMarkdown(bubble, `🎬 Hmph. Your video is ready${seconds ? ` (took ${seconds < 90 ? `${seconds} s` : `${Math.round(seconds / 60)} min`})` : ''}.`);
+  addPictures(row, { prompt, pics });
+  // Let the model know it finished (added after the current answer, if one is streaming).
+  pendingNotes.push({ role: 'assistant', content: `(The video "${prompt}" finished rendering and is now shown in the chat.)` });
+  if (!busy) { history.push(...pendingNotes); pendingNotes = []; }
+});
+
 // Errors use the same row style as you, but in red.
 function addBubble(role, text) {
   return addRow(role, text).bubble;
@@ -293,6 +309,7 @@ async function send() {
     if (reply) addActions(row, reply);
     if (reply && !result.stopped) window.voice.speak(reply); // only if "Read answers aloud" is on
     history.push({ role: 'assistant', content: reply });
+    if (pendingNotes.length) { history.push(...pendingNotes); pendingNotes = []; }
   } else {
     row.remove();
     history.pop(); // forget the message that failed, so you can retry
@@ -1124,6 +1141,7 @@ function fillMemoryTab(s) {
   $('replyStyle').value = s.speed.style || 'normal';
   $('historyLimit').value = s.speed.historyLimit;
   $('warmUp').checked = s.speed.warmUp;
+  $('modelDevice').value = s.speed.device || 'auto';
   showMemoryStatus();
 }
 
@@ -1142,7 +1160,8 @@ function readMemoryTab() {
       thinking: $('thinking').value,
       style: $('replyStyle').value,
       historyLimit: Math.max(6, Number($('historyLimit').value) || 30),
-      warmUp: $('warmUp').checked
+      warmUp: $('warmUp').checked,
+      device: $('modelDevice').value
     }
   };
 }

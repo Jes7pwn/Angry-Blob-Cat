@@ -179,6 +179,10 @@ async function answer({ key, channel, userText, files = [], guest, where, replyT
           status = status ? await status.edit(text).catch(() => status) : await channel.send(text).catch(() => null);
         },
         onImages: (filesDrawn) => pictures.push(...filesDrawn),
+        // 🎬 Videos finish later (in the background): post them to this channel when ready.
+        onBackgroundFiles: (files) => channel.send({ content: '🎬 Hmph. Your video is ready.', files: files.slice(0, 2).map((f) => new D.AttachmentBuilder(f)) })
+          .catch(() => channel.send('🎬 The video is ready, but it was too big for Discord. It\'s saved on the PC.').catch(() => {})),
+        onVideoError: (msg) => channel.send(`😾 The video failed: ${msg}`).catch(() => {}),
         extraSystem: `You are replying on Discord (${where}). Keep answers short and chat-like; Discord shows Markdown. ` +
           (guest ? 'This person is a GUEST, not your owner: be friendly, but you have no access to the owner\'s PC, files, email or calendar, and must never share private info about the owner.'
             : 'This is your owner, from their phone.')

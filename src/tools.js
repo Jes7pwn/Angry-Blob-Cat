@@ -187,12 +187,22 @@ const TOOLS = {
       gif: { type: 'boolean', description: 'Also make a .gif (for sharing). Default from Settings.' } }, required: ['prompt'] },
     run: async (a) => {
       if (!video.configured()) throw new Error('Videos are turned off in Settings → Services → 🎨 Images.');
-      const r = await video.animate(a);
-      const kinds = Object.entries(r.files).filter(([k]) => k !== 'gifError').map(([k]) => k.toUpperCase()).join(' + ');
-      return `Done: made a ${r.size}, ${Math.round(r.frames / 24)} s video (${kinds}) in ${Math.round(r.seconds / 60) || 1} min. ` +
-        (r.files.gifError ? `(The GIF couldn't be made: ${r.files.gifError}) ` : '') +
-        'It is already playing in the chat with Open / Folder buttons. Reply with ONE short in-character line; do not repeat the prompt or paths.';
+      const job = video.start(a);
+      return `Started rendering video #${job} in the background. It takes a few minutes and will pop up in the chat by itself when ready. ` +
+        'Tell the user in ONE short in-character line that it is rendering and they can keep chatting meanwhile. Do not say it is done.';
     }
+  },
+  video_status: {
+    service: 'images',
+    description: 'Check which videos are still rendering in the background.',
+    parameters: { type: 'object', properties: {} },
+    run: async () => { const list = video.status(); return list.length ? list : 'No video is rendering right now.'; }
+  },
+  video_cancel: {
+    service: 'images',
+    description: 'Cancel a video that is rendering (or all of them).',
+    parameters: { type: 'object', properties: { job: { type: 'integer', description: 'Video number; leave out to cancel all.' } } },
+    run: video.cancel
   },
 
   // ---------- Memory ----------
@@ -891,7 +901,9 @@ const LABELS = {
   code_run_python: '🐍 Running your Python file',
   screen_look: '👀 Looking at your screen',
   math_calculate: '🧮 Calculating',
-  animate_image: '🎬 Making a video (a few minutes)',
+  animate_image: '🎬 Starting a video',
+  video_status: '🎬 Checking the video',
+  video_cancel: '🎬 Cancelling the video',
   currency_convert: '💱 Checking exchange rates',
   flashcard_add: '🃏 Making a flashcard',
   flashcard_due: '🃏 Getting your flashcards',
