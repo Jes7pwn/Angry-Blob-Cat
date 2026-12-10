@@ -1,0 +1,20 @@
+ANGRY BLOB CAT - CHARACTER PACK TEMPLATE
+========================================
+
+Quick tip: start with just 4 pictures: idle, thinking, talking, sleep.
+Delete the rest. Missing moods borrow a close picture automatically.
+
+1. Replace each placeholder with your own picture. KEEP THE FILE NAME
+   (idle.gif, angry.webp ...). Any of .gif .webp .png .apng .jpg works.
+2. Size: square, 256 to 512 pixels, transparent background.
+   Keep the character in the same spot in every file, so switching
+   moods doesn't make it jump.
+3. Loops: animations should loop smoothly (last frame -> first frame).
+4. "walk" faces RIGHT. The app flips it when walking left.
+   (Set "flip": false in pack.json if you drew both directions yourself.)
+5. pack.json: "name" = your character's name.
+6. In the app: Settings -> Theme -> Your own animated character ->
+   Load my pack... and pick THIS folder.
+
+Full guide with the list of moods and when each one shows:
+https://github.com/Jes7pwn/Angry-Blob-Cat/blob/main/docs/CHARACTER-PACK.md

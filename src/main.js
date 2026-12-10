@@ -1164,6 +1164,103 @@ ipcMain.handle('design:reset', () => {
   avatarChanged();
 });
 
+// ---------- 🎞️ Animated character pack (guide: docs/CHARACTER-PACK.md) ----------
+//
+//   Load my pack…  ─► you pick a FOLDER with idle.gif, thinking.webp, angry.png …
+//                  ─► we copy the files we know into  %APPDATA%\desktop-assistant\character-pack
+//                  ─► both windows show your character instead of the drawn cat
+//   Remove pack    ─► deletes that copy (back to the drawing)
+const PACK_NAMES = ['idle', 'thinking', 'talking', 'walk', 'sleep', 'waking', 'yawn', 'grabbed', 'angry', 'dizzy', 'happy',
+  'love', 'purr', 'startled', 'reading', 'detective', 'typing', 'tinkering', 'vibing', 'painting', 'noted', 'plotting',
+  'stare', 'lookaround', 'grooming', 'focus', 'avatar'];
+const PACK_TYPES = { gif: 'image/gif', webp: 'image/webp', png: 'image/png', apng: 'image/apng', jpg: 'image/jpeg', jpeg: 'image/jpeg' };
+const PACK_MAX_FILE = 15 * 1024 * 1024;
+const PACK_MAX_TOTAL = 120 * 1024 * 1024;
+const packDir = () => path.join(app.getPath('userData'), 'character-pack');
+
+// Which files in a folder are pack pictures? { idle: 'C:\\...\\Idle.GIF', ... }
+function scanPack(dir) {
+  const found = {};
+  for (const f of fs.readdirSync(dir)) {
+    const m = /^(.+)\.([a-z0-9]+)$/i.exec(f);
+    if (!m || !PACK_TYPES[m[2].toLowerCase()]) continue;
+    const key = m[1].toLowerCase().trim().replace(/[\s_]+/g, '-').replace(/^\d+-/, ''); // "01_Idle.gif" -> idle
+    if (PACK_NAMES.includes(key) && !found[key]) found[key] = path.join(dir, f);
+  }
+  return found;
+}
+function readPackInfo(dir) {
+  try { return JSON.parse(fs.readFileSync(path.join(dir, 'pack.json'), 'utf8')); } catch { return {}; }
+}
+
+let packCache = null;
+ipcMain.handle('pack:get', () => {
+  if (packCache) return packCache;
+  const dir = packDir();
+  if (!fs.existsSync(dir)) return null;
+  const files = {};
+  for (const [key, file] of Object.entries(scanPack(dir))) {
+    files[key] = `data:${PACK_TYPES[path.extname(file).slice(1).toLowerCase()]};base64,${fs.readFileSync(file).toString('base64')}`;
+  }
+  if (!files.idle) return null;
+  const info = readPackInfo(dir);
+  packCache = { name: String(info.name || 'My character').slice(0, 60), flip: info.flip !== false, files };
+  return packCache;
+});
+
+ipcMain.handle('pack:choose', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: 'Choose your character pack FOLDER (idle.gif, thinking.gif, …)',
+    properties: ['openDirectory']
+  });
+  if (canceled || !filePaths[0]) return { ok: false };
+  const found = scanPack(filePaths[0]);
+  if (!found.idle) {
+    return { ok: false, error: 'No "idle" picture in that folder. It needs at least idle.gif (or .webp / .png). File names must match the list, like thinking.gif or angry.webp.' };
+  }
+  let total = 0;
+  for (const file of Object.values(found)) {
+    const size = fs.statSync(file).size;
+    if (size > PACK_MAX_FILE) return { ok: false, error: `${path.basename(file)} is over 15 MB. Make it smaller (fewer frames, or 256-512 px wide).` };
+    total += size;
+    if (total > PACK_MAX_TOTAL) return { ok: false, error: 'The pack is over 120 MB in total. Shrink the pictures (256-512 px wide is plenty).' };
+  }
+  // Fresh copy: clear the old pack, then copy only the files we know (plus pack.json).
+  fs.rmSync(packDir(), { recursive: true, force: true });
+  fs.mkdirSync(packDir(), { recursive: true });
+  for (const file of Object.values(found)) fs.copyFileSync(file, path.join(packDir(), path.basename(file)));
+  const info = path.join(filePaths[0], 'pack.json');
+  if (fs.existsSync(info)) fs.copyFileSync(info, path.join(packDir(), 'pack.json'));
+  packCache = null;
+  avatarChanged();
+  const missing = PACK_NAMES.filter((n) => !found[n]);
+  return { ok: true, folder: filePaths[0], found: Object.keys(found), missing };
+});
+
+ipcMain.handle('pack:reset', () => {
+  fs.rmSync(packDir(), { recursive: true, force: true });
+  packCache = null;
+  avatarChanged();
+});
+
+// Copies the template pack (placeholder pictures + pack.json + READ ME) to a folder you pick.
+ipcMain.handle('pack:saveTemplate', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: 'Where should I put the template folder?',
+    defaultPath: app.getPath('documents'),
+    properties: ['openDirectory', 'createDirectory']
+  });
+  if (canceled || !filePaths[0]) return { ok: false };
+  const from = path.join(__dirname, '..', 'assets', 'templates', 'character-pack');
+  let to = path.join(filePaths[0], 'My Character Pack');
+  for (let n = 2; fs.existsSync(to); n++) to = path.join(filePaths[0], `My Character Pack ${n}`);
+  fs.mkdirSync(to, { recursive: true });
+  // read + write (not copy) so it also works from inside the packed app.asar
+  for (const f of fs.readdirSync(from)) fs.writeFileSync(path.join(to, f), fs.readFileSync(path.join(from, f)));
+  shell.openPath(to);
+  return { ok: true, folder: to };
+});
+
 // ---------- IPC: Google connection (Settings panel) ----------
 ipcMain.handle('google:status', () => google.status());
 

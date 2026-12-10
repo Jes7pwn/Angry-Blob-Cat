@@ -45,6 +45,10 @@ contextBridge.exposeInMainWorld('assistant', {
   pathForFile: (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } },
   // 🎨 Your own buddy design (SVG)
   getDesign: () => ipcRenderer.invoke('design:get'),
+  getPack: () => ipcRenderer.invoke('pack:get'),
+  choosePack: () => ipcRenderer.invoke('pack:choose'),
+  resetPack: () => ipcRenderer.invoke('pack:reset'),
+  savePackTemplate: () => ipcRenderer.invoke('pack:saveTemplate'),
   chooseDesign: () => ipcRenderer.invoke('design:choose'),
   resetDesign: () => ipcRenderer.invoke('design:reset'),
   saveDesignTemplate: (animal) => ipcRenderer.invoke('design:saveTemplate', animal),

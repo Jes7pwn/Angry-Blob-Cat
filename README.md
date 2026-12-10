@@ -163,6 +163,23 @@ Want your own design that still blinks, talks, sleeps and makes the >.< face? Us
 
 Full step-by-step guide: **[docs/CUSTOM-DESIGN.md](docs/CUSTOM-DESIGN.md)**. The templates are in `assets/templates/`.
 
+### Your own animated character (v0.29)
+
+**Quick tip:** draw just `idle`, `thinking`, `talking` and `sleep` first. Every other mood borrows a close picture until you add it.
+
+Replace the drawn cat completely with your own character: **one animated GIF / WebP / PNG per mood** in a folder.
+
+1. ⚙ Settings → Theme → **🎞️ Your own animated character** → **Save template folder…** (placeholder GIFs with each mood's name).
+2. Replace the pictures with yours, keeping the names (`idle.gif`, `angry.webp`…). Only `idle` is required.
+3. **Load my pack…** → pick the folder. The preview grid shows all 27 moods (dimmed = borrowed).
+
+```
+ mood changes (sleep, angry, typing…) ─► the app picks that file
+                                          missing? ─► love → happy → idle
+```
+
+Full list of moods, when each shows, drawing rules and naming tips: **[docs/CHARACTER-PACK.md](docs/CHARACTER-PACK.md)**.
+
 ### Characters
 
 | Character | Look | Personality | Starting colors |
@@ -936,6 +953,7 @@ npm start
 | `src/renderer/markdown.js` | Markdown + DOMPurify + code colors |
 | `src/renderer/buddy.js` · `buddy.css` | Characters (SVG), mood faces and props, and their animations |
 | `assets/templates/*.svg` · `docs/CUSTOM-DESIGN.md` | Templates and guide for drawing your own buddy |
+| `assets/templates/character-pack/` · `docs/CHARACTER-PACK.md` · `scripts/make-pack-template.js` | 🎞️ Animated character pack template, guide, and the placeholder maker |
 | `src/search.js` | 🔎 Web search (DuckDuckGo/Brave/SearXNG), weather (Open-Meteo), news (RSS) |
 | `src/local/runner.js` | 🐍 Runs Python (asks first, time limit) and keeps Coding Progress.md |
 | `src/github.js` | 🐙 GitHub API with your encrypted token |

@@ -307,3 +307,8 @@
 /* Your own picture: simple versions */
 .buddy.mood-sleep .buddy-img { filter: brightness(0.7); animation: breathe 4s ease-in-out infinite; }
 .buddy.mood-angry .buddy-img, .buddy.mood-grabbed .buddy-img { animation: shake 0.35s infinite; }
+
+/* 🎞️ Character pack: your own animated pictures do the moving. */
+.buddy .pack-img { width: 100%; height: 100%; display: block; object-fit: contain; user-select: none; pointer-events: none; }
+.buddy.pack.scooting.left .pack-img { transform: scaleX(-1); }   /* draw "walk" facing right; flipped for left */
+.buddy.pack.pack-noflip.scooting.left .pack-img { transform: none; }

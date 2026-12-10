@@ -700,6 +700,7 @@ async function loadBuddy() {
   avatarImage = await window.assistant.getAvatar();
   const design = window.setCustomDesign(await window.assistant.getDesign()); // your own SVG, if any
   showDesignStatus(design);
+  showPack(window.setCharacterPack(await window.assistant.getPack())); // 🎞️ your animated character, if any
   buddy = window.createBuddy($('buddy'), avatarImage, s.character);
   $('buddyStatus').textContent = greeting();
   // The moods live on the container, so they survive re-drawing the buddy.
@@ -740,6 +741,41 @@ $('chooseDesign').addEventListener('click', async () => {
   if (r.error) $('designStatus').textContent = `😾 ${r.error}`;
 });
 $('resetDesign').addEventListener('click', () => window.assistant.resetDesign());
+
+// ---------- 🎞️ Animated character pack — guide: docs/CHARACTER-PACK.md ----------
+// The preview grid shows every state: your file, or (dimmed) what it falls back to.
+function showPack(pack, note = '') {
+  const grid = $('packGrid');
+  grid.replaceChildren();
+  if (!pack) {
+    $('packStatus').textContent = note || 'No character pack loaded. Using the drawing.';
+    return;
+  }
+  $('designStatus').textContent = '🎞️ Your animated character pack is in use, so the drawing (and any SVG design) is hidden. Remove the pack to see it again.';
+  const own = window.PACK_STATES.filter((k) => pack.files[k]);
+  $('packStatus').textContent = note || `✅ Using "${pack.name}": ${own.length} of ${window.PACK_STATES.length} pictures. Dimmed tiles borrow another picture.`;
+  for (const key of window.PACK_STATES) {
+    const hit = window.resolvePack(key, 'idle', pack);
+    const tile = document.createElement('figure');
+    tile.className = `pack-tile${hit.key === key ? '' : ' borrowed'}`;
+    const img = document.createElement('img');
+    img.src = hit.src;
+    img.alt = key;
+    const cap = document.createElement('figcaption');
+    cap.textContent = hit.key === key ? key : `${key} → ${hit.key}`;
+    tile.append(img, cap);
+    grid.append(tile);
+  }
+}
+$('savePackTemplate').addEventListener('click', async () => {
+  const r = await window.assistant.savePackTemplate();
+  if (r.ok) $('packStatus').textContent = `📁 Template folder made: ${r.folder}. Replace the pictures with yours (same names), then click "Load my pack…".`;
+});
+$('choosePack').addEventListener('click', async () => {
+  const r = await window.assistant.choosePack();
+  if (r.error) $('packStatus').textContent = `😾 ${r.error}`;
+});
+$('resetPack').addEventListener('click', () => window.assistant.resetPack());
 $('resetAvatar').addEventListener('click', () => window.assistant.resetAvatar());
 $('minimize').addEventListener('click', () => window.assistant.minimize());
 

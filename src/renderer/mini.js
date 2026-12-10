@@ -30,6 +30,7 @@ let moods = null;
 async function start() {
   const s = await window.assistant.getSettings();
   window.setCustomDesign(await window.assistant.getDesign()); // your own SVG, if you loaded one
+  window.setCharacterPack(await window.assistant.getPack()); // 🎞️ your animated character, if you loaded one
   buddy = window.createBuddy(buddyEl, await window.assistant.getAvatar(), s.character);
   // 😺 Moods (sleeping, plotting, staring at your mouse...). See buddy-moods.js.
   if (!moods) moods = window.createMoods(buddyEl, { onSleepChange: (on) => window.assistant.setBuddyAsleep(on) });

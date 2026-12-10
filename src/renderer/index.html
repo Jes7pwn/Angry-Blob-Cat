@@ -367,6 +367,18 @@
         </fieldset>
 
         <fieldset>
+          <legend>🎞️ Your own animated character (GIF / WebP / PNG per mood)</legend>
+          <div class="row left">
+            <button type="button" id="savePackTemplate">Save template folder…</button>
+            <button type="button" id="choosePack">Load my pack…</button>
+            <button type="button" id="resetPack">Remove pack</button>
+          </div>
+          <p class="note">1. Save the template folder (one placeholder picture per mood). 2. Replace the pictures with your own, keeping the names (idle.gif, thinking.gif, angry.webp…). Only idle is required. 3. Load the folder here. <a href="https://github.com/Jes7pwn/Angry-Blob-Cat/blob/main/docs/CHARACTER-PACK.md">Open the guide</a></p>
+          <p class="note" id="packStatus"></p>
+          <div id="packGrid" class="pack-grid"></div>
+        </fieldset>
+
+        <fieldset>
           <legend>🎨 Your own design (keeps all the animations)</legend>
           <div class="row left">
             <button type="button" id="saveDesignTemplate">Save template…</button>

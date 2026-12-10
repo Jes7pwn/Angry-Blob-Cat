@@ -343,13 +343,84 @@ function setCustomDesign(text) {
   }
 }
 
+// ---------- 🎞️ Animated character pack (your own GIF / WebP / PNG per state) ----------
+//
+//   a folder:  idle.gif  thinking.webp  talking.gif  sleep.png  angry.gif  ...
+//
+// The buddy shows ONE picture at a time. Which one? The same rules as the
+// built-in cat: buddy-moods.js puts one "mood-..." class on the buddy, and
+// main.js sets idle / thinking / talking. We watch those classes and swap
+// the picture. A missing file falls back to a close one:
+//
+//   love ─► happy ─► (the current state: idle / thinking / talking)
+//
+// Full list and guide: docs/CHARACTER-PACK.md
+const PACK_STATES = ['idle', 'thinking', 'talking', 'walk', 'sleep', 'waking', 'yawn',
+  'grabbed', 'angry', 'dizzy', 'happy', 'love', 'purr', 'startled',
+  'reading', 'detective', 'typing', 'tinkering', 'vibing', 'painting', 'noted', 'plotting',
+  'stare', 'lookaround', 'grooming', 'focus', 'avatar'];
+// Where each one falls back to. "base" = the current idle / thinking / talking picture.
+const PACK_FALLBACK = {
+  thinking: 'idle', talking: 'idle', walk: 'base', avatar: 'idle',
+  sleep: 'base', waking: 'base', yawn: 'sleep',
+  grabbed: 'startled', angry: 'base', dizzy: 'grabbed', happy: 'base', love: 'happy', purr: 'happy', startled: 'base',
+  reading: 'base', detective: 'reading', typing: 'base', tinkering: 'typing', vibing: 'happy', painting: 'tinkering',
+  noted: 'base', plotting: 'base', stare: 'base', lookaround: 'base', grooming: 'base', focus: 'base'
+};
+let characterPack = null; // { name, flip, files: { idle: dataUrl, ... } } or null
+
+function setCharacterPack(pack) {
+  characterPack = pack && pack.files && pack.files.idle ? pack : null;
+  return characterPack;
+}
+
+// Which file shows for this state/mood? Returns { key, src } (key = the file actually used).
+function resolvePack(want, base = 'idle', pack = characterPack) {
+  if (!pack) return null;
+  let key = want;
+  for (let hops = 0; hops < 8 && key; hops++) {
+    if (pack.files[key]) return { key, src: pack.files[key] };
+    const next = PACK_FALLBACK[key];
+    key = next === 'base' ? (base !== want ? base : 'idle') : next;
+  }
+  return { key: 'idle', src: pack.files.idle };
+}
+
+function packView(container, pack) {
+  const img = document.createElement('img');
+  img.className = 'pack-img';
+  img.alt = pack.name || 'buddy';
+  img.draggable = false;
+  container.replaceChildren(img);
+  container.classList.add('pack');
+  container.classList.toggle('pack-walk', !!pack.files.walk);
+  container.classList.toggle('pack-noflip', pack.flip === false);
+  const update = () => {
+    const cls = container.classList;
+    const base = cls.contains('talking') ? 'talking' : cls.contains('thinking') ? 'thinking' : 'idle';
+    const mood = [...cls].find((c) => c.startsWith('mood-'))?.slice(5);
+    const want = container.classList.contains('static') ? 'avatar' : mood || (cls.contains('scooting') ? 'walk' : base);
+    const hit = resolvePack(want, base, pack);
+    if (img.dataset.key !== hit.key) { img.dataset.key = hit.key; img.src = hit.src; } // same file = keep its animation running
+  };
+  update();
+  const watcher = new MutationObserver(update);
+  watcher.observe(container, { attributes: true, attributeFilter: ['class'] });
+  container._packWatcher = watcher;
+}
+
 // Put a buddy into `container`. `image` is an optional data URL of your own picture.
 // Returns an object with setState('idle' | 'thinking' | 'talking').
 function createBuddy(container, image, character = 'cat') {
   const ch = CHARACTERS[character] || CHARACTERS.cat;
   container.classList.remove(...Object.keys(CHARACTERS));
   container.classList.add('buddy', 'idle', character);
-  if (image) {
+  container._packWatcher?.disconnect();
+  container.classList.remove('pack', 'pack-walk', 'pack-noflip');
+  if (characterPack) {
+    // 🎞️ Your animated character pack wins over everything else.
+    packView(container, characterPack);
+  } else if (image) {
     const img = document.createElement('img');
     img.src = image;
     img.alt = ch.name;
@@ -371,5 +442,8 @@ function createBuddy(container, image, character = 'cat') {
 
 window.createBuddy = createBuddy;
 window.setCustomDesign = setCustomDesign;
+window.setCharacterPack = setCharacterPack;
+window.resolvePack = resolvePack;
+window.PACK_STATES = PACK_STATES;
 window.prepareDesign = prepareDesign;
 window.CHARACTERS = CHARACTERS;
