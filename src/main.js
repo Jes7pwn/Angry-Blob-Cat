@@ -277,6 +277,12 @@ let miniChatOpen = false;
 // setPosition/setBounds crash on -0, NaN and decimals ("conversion failure"). `|| 0` turns -0/NaN into 0.
 const px = (v) => Math.round(Number(v)) || 0;
 
+// 🛟 Start one optional feature. If it breaks, log it and keep starting the rest
+// (one broken feature must never stop the tray, hotkey or updater from starting).
+function safely(name, fn) {
+  try { return fn(); } catch (e) { console.error(`[startup] ${name} failed:`, e); return undefined; }
+}
+
 function resizeBuddy(size) {
   const b = buddyWin.getBounds();
   const centerX = b.x + b.width / 2;
@@ -1407,7 +1413,7 @@ app.whenReady().then(() => {
     notify: (title, body) => alerts.notify(title, body),
     onReminder: () => { alerts.play('notify'); reactBuddy('startled'); }
   });
-  desk.start();
+  safely('desk', () => desk.start());
 
   // 🚦 Crosswalk: ping you when Instinct (or another agent) posts something new.
   crosswalk.configure({
@@ -1419,7 +1425,7 @@ app.whenReady().then(() => {
       reactBuddy('startled');
     }
   });
-  crosswalk.start();
+  safely('crosswalk', () => crosswalk.start());
 
   // 💬 Discord bot and 🎮 Rich Presence (only if you turned them on).
   setTimeout(() => {
@@ -1432,9 +1438,9 @@ app.whenReady().then(() => {
   applyStartWithWindows(settings.load().startWithWindows);
 
   // Tell the chat window whenever the update status changes.
-  updater.init((status) => {
+  safely('updater', () => updater.init((status) => {
     if (win && !win.isDestroyed()) win.webContents.send('update:status', { ...status, appVersion: app.getVersion() });
-  });
+  }));
 });
 
 app.on('before-quit', () => { quitting = true; music.setQuitting(); });
