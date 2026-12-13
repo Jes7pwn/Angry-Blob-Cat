@@ -514,3 +514,6 @@ details.steps a, #settings .note a { color: var(--accent); }
 #buddy.pack { overflow: hidden; border-radius: 12px; }
 #buddy.pack .pack-img { transform: scale(1.9); transform-origin: 50% 14%; }
 #buddy.pack.pack-mirror .pack-img { transform: scale(1.9) scaleX(-1); }
+
+/* 🔧 The picked model can't use tools: a warning-colored outline on the drop-down. */
+#model.no-tools { outline: 2px solid #e0a030; outline-offset: -2px; }

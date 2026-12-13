@@ -331,24 +331,60 @@ function friendlyError(message) {
 
 // ---------- Models ----------
 
+// Each model is marked with what it can do (from Ollama's /api/show):
+//   🔧 tools   👀 vision   💭 thinking   ⚠️ no tools   🧠 memory only (embedding model)
+function modelLabel({ id, name, capabilities: caps, cloud, provider }) {
+  const shown = provider === 'openai' ? `${name} (server)` : (id || name);
+  name = cloud ? `☁️ ${name}` : shown;
+  if (!caps) return name; // older Ollama or another server: we don't know, so no marks
+  if (caps.includes('embedding') && !caps.includes('completion')) return `${name}  🧠 memory only`;
+  const marks = [caps.includes('tools') ? '🔧' : '⚠️ no tools', caps.includes('vision') ? '👀' : '', caps.includes('thinking') ? '💭' : ''];
+  return `${name}  ${marks.filter(Boolean).join(' ')}`;
+}
+let modelCaps = {}; // id -> capabilities (or null)
+let modelInfos = []; // everything the drop-down lists (also fills the quick/backup model pickers)
+
 async function loadModels() {
   const s = await window.assistant.getSettings();
   modelEl.replaceChildren();
   try {
-    const models = await window.assistant.listModels();
-    if (models.length === 0) {
+    const infos = await window.assistant.modelInfo();
+    if (infos.length === 0) {
       modelEl.add(new Option('No models yet: run "ollama pull llama3.2"', ''));
       return;
     }
-    models.forEach((name) => modelEl.add(new Option(name, name)));
-    // Use the saved model if it still exists, otherwise the first one.
-    modelEl.value = models.includes(s.model) ? s.model : models[0];
+    modelCaps = Object.fromEntries(infos.map((m) => [m.id, m.capabilities]));
+    modelInfos = infos;
+    // Chat models first; embedding-only models can't chat, so they go last and can't be picked.
+    const chatty = (m) => !(m.capabilities && m.capabilities.includes('embedding') && !m.capabilities.includes('completion'));
+    for (const m of [...infos.filter(chatty), ...infos.filter((m) => !chatty(m))]) {
+      const opt = new Option(modelLabel(m), m.id);
+      if (!chatty(m)) opt.disabled = true;
+      opt.title = m.capabilities ? `Can do: ${m.capabilities.join(', ')}` : 'Ollama did not say what this model can do';
+      modelEl.add(opt);
+    }
+    const names = infos.filter(chatty).map((m) => m.id);
+    // Use the saved model if it still exists, otherwise the first LOCAL chat model
+    // (preferring one that can use tools). A cloud model is never picked for you.
+    const local = infos.filter((m) => chatty(m) && !m.cloud);
+    const toolModel = (local.find((m) => m.capabilities?.includes('tools')) || local[0])?.id;
+    modelEl.value = names.includes(s.model) ? s.model : (toolModel || '');
     if (modelEl.value !== s.model) await window.assistant.saveSettings({ model: modelEl.value });
+    showModelWarning();
   } catch (err) {
     // Not an error bubble: Ollama is often just still starting. main.js keeps
     // checking and tells us the moment it answers (onOllamaStatus below).
     modelEl.add(new Option('⏳ Waiting for Ollama…', ''));
   }
+}
+
+// Under the drop-down's tooltip: say plainly when the picked model can't use tools.
+function showModelWarning() {
+  const caps = modelCaps[modelEl.value];
+  modelEl.title = !caps ? 'Pick a model'
+    : caps.includes('tools') ? `Can do: ${caps.join(', ')}`
+    : 'This model can\'t use tools, so Gmail, files, search and the rest are off while it\'s picked. It will still chat.';
+  modelEl.classList.toggle('no-tools', !!caps && !caps.includes('tools'));
 }
 
 // main.js keeps checking Ollama and tells us when it comes up or goes away.
@@ -362,9 +398,8 @@ $('refreshModels').addEventListener('click', async () => {
   const btn = $('refreshModels');
   btn.classList.add('spinning');
   modelEl.replaceChildren(new Option('Checking Ollama…', ''));
-  const { up } = await window.assistant.checkOllama();
-  if (up) await loadModels();
-  else modelEl.replaceChildren(new Option('⏳ Waiting for Ollama…', ''));
+  await window.assistant.checkOllama();
+  await loadModels(); // other servers or Claude may answer even while Ollama is off
   setTimeout(() => btn.classList.remove('spinning'), 400);
 });
 
@@ -413,6 +448,9 @@ async function openSettings() {
   $('svcDesk').checked = s.services.desk;
   $('svcLearn').checked = s.services.learn;
   $('svcCrosswalk').checked = s.services.crosswalk;
+  $('svcMcp').checked = !!s.services.mcp;
+  $('svcControl').checked = !!s.services.control;
+  window.assistant.mcpStatus().then(showMcpStatus);
   $('dashEnabled').checked = s.dashboard.enabled;
   $('dashPort').value = String(s.dashboard.port);
   $('dashLan').checked = s.dashboard.lan;
@@ -611,7 +649,9 @@ async function saveSettings(event) {
       github: $('svcGithub').checked,
       desk: $('svcDesk').checked,
       learn: $('svcLearn').checked,
-      crosswalk: $('svcCrosswalk').checked
+      crosswalk: $('svcCrosswalk').checked,
+      mcp: $('svcMcp').checked,
+      control: $('svcControl').checked
     },
     dashboard: {
       enabled: $('dashEnabled').checked,
@@ -671,7 +711,7 @@ $('newChat').addEventListener('click', () => {
 });
 $('openSettings').addEventListener('click', openSettings);
 $('saveSettings').addEventListener('click', saveSettings);
-modelEl.addEventListener('change', () => window.assistant.saveSettings({ model: modelEl.value }));
+modelEl.addEventListener('change', () => { showModelWarning(); window.assistant.saveSettings({ model: modelEl.value }); });
 
 inputEl.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) {
@@ -1240,12 +1280,77 @@ function fillMemoryTab(s) {
   $('replyStyle').value = s.speed.style || 'normal';
   $('historyLimit').value = s.speed.historyLimit;
   $('warmUp').checked = s.speed.warmUp;
+  $('toolPicking').checked = s.speed.toolPicking !== false;
+  fillModelsTab(s);
   $('modelDevice').value = s.speed.device || 'auto';
   showMemoryStatus();
 }
 
+// ---------- 🧩 Models (quick model, backup model, other servers, optional Claude) ----------
+function fillModelPicker(el, value, offText) {
+  el.replaceChildren(new Option(offText, ''));
+  for (const m of modelInfos) {
+    if (m.capabilities && m.capabilities.includes('embedding') && !m.capabilities.includes('completion')) continue;
+    el.add(new Option(modelLabel(m), m.id));
+  }
+  if (value && ![...el.options].some((o) => o.value === value)) el.add(new Option(`${value} (not available now)`, value));
+  el.value = value || '';
+}
+async function showProviderKeys() {
+  const st = await window.assistant.providersStatus();
+  $('claudeBadge').textContent = st.claudeKey ? 'Key saved' : 'No key';
+  $('claudeBadge').className = `badge ${st.claudeKey ? 'ok' : ''}`;
+  $('openaiKey').placeholder = st.openaiKey ? 'Key saved (type a new one to replace it)' : 'API key (most local servers don\'t need one)';
+}
+function fillModelsTab(s) {
+  fillModelPicker($('quickModel'), s.routing?.quickModel, 'Off: always use the model at the top');
+  fillModelPicker($('fallbackModel'), s.routing?.fallbackModel, 'Off');
+  $('openaiOn').checked = !!s.providers?.openai?.enabled;
+  $('openaiUrl').value = s.providers?.openai?.baseUrl || '';
+  $('claudeOn').checked = !!s.providers?.claude?.enabled;
+  $('claudeEffort').value = s.providers?.claude?.effort || 'medium';
+  showProviderKeys();
+}
+for (const [kind, input, save, forget] of [['claude', 'claudeKey', 'claudeSaveKey', 'claudeForget'], ['openai', 'openaiKey', 'openaiSaveKey', 'openaiForget']]) {
+  $(save).addEventListener('click', async () => {
+    const key = $(input).value.trim();
+    if (!key) return;
+    await window.assistant.providersSaveKey(kind, key);
+    $(input).value = '';
+    showProviderKeys();
+  });
+  $(forget).addEventListener('click', async () => { await window.assistant.providersSaveKey(kind, ''); showProviderKeys(); });
+}
+
+// ---------- 🧩 Outside tools (MCP) ----------
+function showMcpStatus(st) {
+  const list = $('mcpList');
+  list.replaceChildren();
+  const servers = st?.servers || [];
+  const ok = servers.filter((x) => !x.error);
+  $('mcpBadge').textContent = !servers.length ? 'Off' : `${ok.length} connected`;
+  $('mcpBadge').className = `badge ${ok.length ? 'ok' : servers.length ? 'warn' : ''}`;
+  for (const x of servers) {
+    const li = document.createElement('li');
+    li.textContent = x.error ? `❌ ${x.name}: ${x.error}` : `✅ ${x.name}: ${x.tools} tool${x.tools === 1 ? '' : 's'}`;
+    list.append(li);
+  }
+}
+window.assistant.onMcpStatus(showMcpStatus);
+$('controlOpenLog').addEventListener('click', () => window.assistant.controlOpenLog());
+$('mcpOpenConfig').addEventListener('click', () => window.assistant.mcpOpenConfig());
+$('mcpReload').addEventListener('click', async () => {
+  $('mcpBadge').textContent = 'Connecting…';
+  showMcpStatus(await window.assistant.mcpReload());
+});
+
 function readMemoryTab() {
   return {
+    providers: {
+      openai: { enabled: $('openaiOn').checked, baseUrl: $('openaiUrl').value.trim() || 'http://127.0.0.1:1234/v1' },
+      claude: { enabled: $('claudeOn').checked, effort: $('claudeEffort').value }
+    },
+    routing: { quickModel: $('quickModel').value, fallbackModel: $('fallbackModel').value, quickMaxChars: 160 },
     memory: {
       enabled: $('memOn').checked,
       autoRecall: $('memRecall').checked,
@@ -1260,6 +1365,7 @@ function readMemoryTab() {
       style: $('replyStyle').value,
       historyLimit: Math.max(6, Number($('historyLimit').value) || 30),
       warmUp: $('warmUp').checked,
+      toolPicking: $('toolPicking').checked,
       device: $('modelDevice').value
     }
   };

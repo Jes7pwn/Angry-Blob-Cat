@@ -97,4 +97,50 @@ async function warmUp(baseUrl, model, keepAlive = '30m', options) {
   }).catch(() => {});
 }
 
-module.exports = { listModels, chat, warmUp };
+// ---------- What can each model do? ----------
+// Ollama's /api/show tells us a model's "capabilities", for example:
+//   ["completion", "tools", "thinking"]   gpt-oss:20b
+//   ["completion", "vision"]              a picture model
+//   ["embedding"]                         embeddinggemma (memory search only)
+// Older Ollama versions don't send this list; then we say "unknown" and let you try.
+//
+//   drop-down opens ─► list models ─► /api/show for each (cached) ─► mark them:
+//        🔧 tools   👀 vision   💭 thinking   (no tools) / (memory only)
+const capsCache = new Map(); // "name@modified_at" -> capabilities array (or null = unknown)
+
+async function showModel(baseUrl, name) {
+  const res = await fetch(`${baseUrl}/api/show`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: name }),
+    signal: AbortSignal.timeout(5000)
+  });
+  if (!res.ok) throw new Error(`Ollama answered ${res.status}`);
+  const data = await res.json();
+  return Array.isArray(data.capabilities) ? data.capabilities : null;
+}
+
+// Every downloaded model with what it can do: [{ name, capabilities: [...] | null }]
+async function listModelInfo(baseUrl) {
+  const res = await fetch(`${baseUrl}/api/tags`, { signal: AbortSignal.timeout(5000) });
+  if (!res.ok) throw new Error(`Ollama answered ${res.status}`);
+  const { models = [] } = await res.json();
+  return Promise.all(models.map(async (m) => {
+    const key = `${m.name}@${m.modified_at || ''}`;
+    if (!capsCache.has(key)) {
+      try { capsCache.set(key, await showModel(baseUrl, m.name)); } catch { return { name: m.name, capabilities: null }; }
+    }
+    return { name: m.name, capabilities: capsCache.get(key) };
+  }));
+}
+
+// Can this model use tools? true / false / null (don't know: older Ollama).
+async function canUseTools(baseUrl, name) {
+  try {
+    const info = (await listModelInfo(baseUrl)).find((m) => m.name === name);
+    if (!info || !info.capabilities) return null;
+    return info.capabilities.includes('tools');
+  } catch { return null; }
+}
+
+module.exports = { listModels, listModelInfo, showModel, canUseTools, chat, warmUp };

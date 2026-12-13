@@ -308,6 +308,32 @@
 
         <div class="service">
           <div class="service-head">
+            <strong>🖱️ Computer control</strong>
+            <label class="switch"><input type="checkbox" id="svcControl" /> On</label>
+          </div>
+          <p class="note"><strong>Quick tip:</strong> press <strong>Ctrl + Shift + Backspace</strong> any time to stop it at once.</p>
+          <p class="note">Lets the cat see your open apps, find their buttons and boxes, and (it asks Yes/No every time) click, type and press keys there. A red bar shows at the top of the screen while it acts. It never types passwords, never controls its own windows, and only works from this PC (not Discord or the browser). Windows only.</p>
+          <div class="row left">
+            <button type="button" id="controlOpenLog">Open the action log</button>
+          </div>
+        </div>
+
+        <div class="service">
+          <div class="service-head">
+            <strong>🧩 Outside tools (MCP)</strong> <span id="mcpBadge" class="badge">Off</span>
+            <label class="switch"><input type="checkbox" id="svcMcp" /> On</label>
+          </div>
+          <p class="note"><strong>Quick tip:</strong> copy a server's setup from its README into mcp.json, save, then click Reconnect.</p>
+          <p class="note">Plug in ready-made MCP tool servers (files, databases, notes apps…). Their tools ask Yes/No first unless the server marks them read-only. Add <code>"askEveryTime": true</code> to a server to always ask.</p>
+          <div class="row left">
+            <button type="button" id="mcpOpenConfig">Open mcp.json</button>
+            <button type="button" id="mcpReload">Reconnect</button>
+          </div>
+          <ul id="mcpList" class="note"></ul>
+        </div>
+
+        <div class="service">
+          <div class="service-head">
             <strong>🚦 Crosswalk (Instinct)</strong> <span id="crosswalkBadge" class="badge">…</span>
             <label class="switch"><input type="checkbox" id="svcCrosswalk" /> On</label>
           </div>
@@ -545,6 +571,42 @@
           </label>
           <label>Send only the newest <input id="historyLimit" type="number" min="6" max="200" step="2" /> messages of a long chat</label>
           <label class="check"><input type="checkbox" id="warmUp" /> Load the model when the app starts</label>
+          <label class="check" title="Faster answers on local models. The cat can still ask for the other tools when it needs them."><input type="checkbox" id="toolPicking" /> Send only the tools a message needs</label>
+        </fieldset>
+        <fieldset>
+          <legend>🧩 Models</legend>
+          <p class="note"><strong>Quick tip:</strong> the cat always starts on a model on this PC. Everything here is optional.</p>
+          <p class="note">The drop-down marks each model: 🔧 can use tools · 👀 can see pictures · 💭 thinks first · ⚠️ no tools · ☁️ cloud.</p>
+          <label>Quick model for short everyday messages
+            <select id="quickModel"><option value="">Off: always use the model at the top</option></select>
+          </label>
+          <label>Backup model if the main one fails
+            <select id="fallbackModel"><option value="">Off</option></select>
+          </label>
+          <label class="check"><input type="checkbox" id="openaiOn" /> Also use an OpenAI-compatible server on this PC (LM Studio, llama.cpp, vLLM)</label>
+          <label>Server address <input id="openaiUrl" type="text" autocomplete="off" placeholder="http://127.0.0.1:1234/v1" /></label>
+          <div class="row left">
+            <input id="openaiKey" type="password" autocomplete="off" placeholder="API key (most local servers don't need one)" />
+            <button type="button" id="openaiSaveKey">Save key</button>
+            <button type="button" id="openaiForget">Forget</button>
+          </div>
+          <label class="check"><input type="checkbox" id="claudeOn" /> ☁️ Allow Claude (cloud) as an extra choice</label>
+          <p class="note">Off by default. When a Claude model answers, your message, the matching memories, tool results and picture descriptions are sent to Anthropic. The key is saved encrypted on this PC. Get one at platform.claude.com → API keys.</p>
+          <div class="row left">
+            <input id="claudeKey" type="password" autocomplete="off" placeholder="sk-ant-…" />
+            <button type="button" id="claudeSaveKey">Save key</button>
+            <button type="button" id="claudeForget">Forget</button>
+            <span id="claudeBadge" class="badge">No key</span>
+          </div>
+          <label>Claude effort (how hard it thinks)
+            <select id="claudeEffort">
+              <option value="low">Low: fastest, cheapest</option>
+              <option value="medium">Medium (recommended)</option>
+              <option value="high">High</option>
+              <option value="xhigh">Extra high</option>
+              <option value="max">Max: slowest, most careful</option>
+            </select>
+          </label>
         </fieldset>
       </section>
 

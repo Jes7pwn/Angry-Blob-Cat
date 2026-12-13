@@ -18,7 +18,7 @@ const DEFAULTS = {
   model: '',                            // empty = pick the first model Ollama has
   hotkey: 'Control+Shift+Space',        // shortcut that shows/hides the window
   startWithWindows: false,             // open quietly (as the buddy) when you log in
-  services: { google: true, web: true, obsidian: true, pc: true, code: true, music: true, images: false, system: true, github: false, desk: true, learn: true, crosswalk: false }, // the service linker: which services are on
+  services: { google: true, web: true, obsidian: true, pc: true, code: true, music: true, images: false, system: true, github: false, desk: true, learn: true, crosswalk: false, mcp: false, control: false }, // the service linker: which services are on
   obsidian: { vault: '', tasksNote: 'Tasks.md' }, // your vault folder, and where new to-dos go
   // 🎨 Images: ComfyUI on this PC draws pictures.
   //   comfyUrl   where ComfyUI listens (Desktop app 8000, portable 8188)
@@ -36,9 +36,21 @@ const DEFAULTS = {
   //   thinking     gpt-oss reasoning effort: 'low' is fastest
   //   historyLimit only send the newest N messages of a long chat
   //   warmUp       load the model when the app starts
-  speed: { keepAlive: '30m', thinking: 'low', historyLimit: 30, warmUp: true, style: 'normal', device: 'auto' }, // style: normal | short | caveman
+  speed: { keepAlive: '30m', thinking: 'low', historyLimit: 30, warmUp: true, style: 'normal', device: 'auto', toolPicking: true }, // style: normal | short | caveman; toolPicking: send only the tools a message needs (src/toolpick.js)
   // device: where the chat model runs. gpu = graphics card (fastest), ram = system RAM on the CPU (slower,
   // leaves the graphics card free), auto = graphics card, but RAM while ComfyUI is drawing or animating.
+  // 🧩 Models (src/providers.js). The default is ALWAYS a local Ollama model.
+  //   openai  an OpenAI-compatible server on this PC (LM Studio :1234, llama.cpp :8080, vLLM :8000)
+  //   claude  ☁️ optional cloud model; off until you turn it on and save a key (encrypted in claude-key.bin)
+  providers: {
+    openai: { enabled: false, baseUrl: 'http://127.0.0.1:1234/v1' },
+    claude: { enabled: false, effort: 'medium' }   // effort: low | medium | high | xhigh | max
+  },
+  // 🚦 Routing: quickModel answers short everyday messages; fallbackModel is tried when a model fails.
+  //   '' = off. Values are model ids as in the drop-down ("qwen3:4b", "openai:…", "claude:…").
+  routing: { quickModel: '', fallbackModel: '', quickMaxChars: 160 },
+  // 🖱️ Computer control (src/local/control.js): the hotkey that stops it at once.
+  control: { stopHotkey: 'Control+Shift+Backspace' },
   pcFolders: [],                        // folders the PC tools may look in (and code tools may write in)
   codeEditor: 'vscode',                 // 'vscode', 'zed' or 'system' (Windows' default app)
   roam: true,
@@ -136,6 +148,12 @@ function load() {
       coach: { ...DEFAULTS.coach, ...(saved.coach || {}) },
       crosswalk: { ...DEFAULTS.crosswalk, ...(saved.crosswalk || {}) },
       dashboard: { ...DEFAULTS.dashboard, ...(saved.dashboard || {}) },
+      providers: {
+        openai: { ...DEFAULTS.providers.openai, ...(saved.providers?.openai || {}) },
+        claude: { ...DEFAULTS.providers.claude, ...(saved.providers?.claude || {}) }
+      },
+      routing: { ...DEFAULTS.routing, ...(saved.routing || {}) },
+      control: { ...DEFAULTS.control, ...(saved.control || {}) },
       discord: { ...DEFAULTS.discord, ...(saved.discord || {}),
         alerts: { ...DEFAULTS.discord.alerts, ...(saved.discord?.alerts || {}) },
         presence: { ...DEFAULTS.discord.presence, ...(saved.discord?.presence || {}) } },

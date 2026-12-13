@@ -51,6 +51,9 @@ Current version: **0.23.0**
 | 💬 | Discord: chat from your phone, alerts, reminders, server bot, Rich Presence | DM the bot · `/ask` · "remind me at 5" |
 | 🚦 | Talk to Instinct and other AI agents through Crosswalk (asks before every post, pings you on replies) | "Ask Instinct to book a table" · "what's new on Crosswalk?" |
 | 🌐 | Browser dashboard: chat with the cat in Chrome/Edge/Firefox, with status cards | Settings → General → 🌐 Browser dashboard |
+| 🧩 | Models marked by what they can do, a quick model and a backup model, LM Studio / llama.cpp / vLLM, and optional ☁️ Claude | Settings → Memory & Speed → 🧩 Models |
+| 🧩 | Outside tools from MCP servers (files, databases, notes apps…) | Settings → Services → 🧩 Outside tools |
+| 🖱️ | Computer control: look at one app, then click, type and press keys there (asks every time, Ctrl+Shift+Backspace stops it) | "Click Save in Notepad" |
 | ⚡ | Short or caveman replies for faster answers | Type `/short`, `/caveman` or `/normal` |
 | 🔔 | Notifications and custom sounds (.mp3 / .wav) | (answer finished while you were away) |
 | 🗣️ | Animal-babble voice or real Windows voices | 🔇 / 🔊 button |
@@ -866,6 +869,75 @@ Each DM and each channel has its own short conversation, separate from the chat 
 
 ---
 
+## 🧩 Models: abilities, quick and backup models, other servers (v0.34)
+
+**Quick tip:** the cat always starts on a model on your PC. Everything below is optional.
+
+1. **Marks in the drop-down.** The app asks Ollama what each model can do: 🔧 tools · 👀 pictures · 💭 thinks first · ⚠️ no tools · 🧠 memory only (can't be picked). A model without 🔧 still chats; it just can't use Gmail, files, search and the rest.
+2. **Fewer tools per message.** Only the tools a message is about are sent (words like "calendar", "song", "GPU" wake them). The cat can ask for the rest with `tools_enable`. Turn it off with **Send only the tools a message needs**.
+3. **Quick model.** A small fast model answers short everyday messages (no attachment, no special tools). Everything else goes to the model at the top.
+4. **Backup model.** If the main model fails (missing, crashed, server off), the backup finishes the answer.
+5. **Other servers.** Tick **Also use an OpenAI-compatible server** and enter its address: LM Studio `http://127.0.0.1:1234/v1`, llama.cpp `http://127.0.0.1:8080/v1`, vLLM `http://127.0.0.1:8000/v1`. Its models show as `name (server)`.
+6. **☁️ Claude (optional).** Off by default. Tick **Allow Claude**, save a key from platform.claude.com, and Claude models appear with ☁️. They're never picked for you. When one answers, your message, matching memories, tool results and picture descriptions go to Anthropic.
+
+```
+ your message ─► short and plain? ── yes ─► quick model (if set)
+                      │ no
+                      ▼
+                the model at the top ── fails? ─► backup model (if set)
+```
+
+---
+
+## 🧩 Outside tools (MCP) (v0.34)
+
+**Quick tip:** most MCP servers' READMEs show a `"mcpServers"` block. Paste it into **mcp.json** and click **Reconnect**.
+
+1. **⚙ Settings → Services → 🧩 Outside tools (MCP)** → turn it **On**.
+2. Click **Open mcp.json**. It's in `%APPDATA%\desktop-assistant\mcp.json`:
+   ```json
+   {
+     "mcpServers": {
+       "files": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:\\Users\\you\\Notes"] },
+       "remote": { "url": "https://example.com/mcp", "headers": { "Authorization": "Bearer …" } }
+     }
+   }
+   ```
+3. Save it, then click **Reconnect**. Each server shows ✅ with its tool count, or ❌ with the problem.
+
+- Tools ask **Yes/No** first unless the server marks them read-only. Add `"askEveryTime": true` to a server to always ask, or `"disabled": true` to skip it.
+- A server's tools are sent when you mention its name ("search my **files**…"); otherwise the cat can ask for them.
+- What a tool returns is treated as information, never as orders.
+
+---
+
+## 🖱️ Computer control (v0.34)
+
+**Quick tip:** press **Ctrl + Shift + Backspace** any time to stop it at once (or tray → **🛑 Stop computer control**).
+
+Off by default: **⚙ Settings → Services → 🖱️ Computer control**. Windows only, and only from this PC (never from Discord or the browser dashboard).
+
+| Tool | What it does | Asks first? |
+|------|--------------|-------------|
+| `window_list` | Which apps are open | No |
+| `window_look` | Screenshot of ONE app, described by the vision model | No |
+| `window_elements` | That app's buttons, boxes and menus, by name (Windows UI Automation) | No |
+| `window_focus` | Bring an app to the front | No |
+| `ui_click` | Click a button by name (or a spot) | **Yes, every time** |
+| `ui_type` | Type text, optionally into a named box | **Yes, every time** |
+| `ui_key` | Press a shortcut like Ctrl+S | **Yes, every time** |
+
+**How "click Save in Notepad" works:**
+1. `window_list` finds Notepad.
+2. `window_elements` finds a button named "Save".
+3. The pop-up asks: *Click "Save" (Button) in "notes.txt - Notepad"?*
+4. **Yes** → a red bar appears at the top of the screen → Notepad comes to the front → click.
+5. The action is written to `control-log.txt` (**Open the action log** in Settings).
+
+It never types into password boxes and never controls its own windows.
+
+---
+
 ## 📎 Attachments (files, PDFs, pictures)
 
 **Quick tip:** press **Ctrl+V** in the typing box to attach a screenshot. Then ask "what's wrong in this error?" or "make a watercolor version".
@@ -1033,6 +1105,7 @@ npm start
 ```
 
 - `npm run check` checks every JS file for syntax errors.
+- `npm test` runs the smoke tests (every tool, the folder fence, tool picking, providers, MCP, computer control helpers).
 - `npm run dist` builds the installer into `dist` (needs Windows).
 
 ### How it works
@@ -1097,6 +1170,11 @@ npm start
 | `src/local/desk.js` | 👀 Screenshot → vision, clipboard, open apps, media keys, ⏰ PC reminders |
 | `src/discord.js` · `src/discord-presence.js` | 💬 Discord bot (DMs, servers, slash commands, alerts, reminders) and Rich Presence |
 | `src/local/system.js` | 🖥️ Hardware and 🌐 network checks (PowerShell, nvidia-smi, ping...) |
+| `src/providers.js` | 🧩 One interface for Ollama, OpenAI-compatible servers and optional ☁️ Claude; quick model routing |
+| `src/toolpick.js` | ⚡ Picks which services' tools to send with each message (`tools_enable` for the rest) |
+| `src/mcp.js` | 🧩 MCP client: connects the servers in mcp.json and turns their tools into `mcp_<server>_<tool>` |
+| `src/local/control.js` | 🖱️ Computer control: windows, UI Automation elements, click/type/keys, Stop, action log |
+| `test/` | Smoke tests (`npm test`, Node's built-in test runner) |
 | `src/attachments.js` · `src/renderer/attach.js` | 📎 Reading attached files (pdf.js, mammoth), the vision model, and the attach chips |
 | `src/renderer/buddy-moods.js` | Picks the mood: sleep, idle moods, reactions, tool moods, focus mode |
 | `src/renderer/theme.js` · `look.js` | Colors, and fonts/bubbles/glass/background |
