@@ -1034,4 +1034,4 @@ async function runTool(name, args, askUser, enabled) {
 // When one succeeds, you get a notification and the "action" sound.
 const isAction = (name) => !!TOOLS[name]?.confirm;
 
-module.exports = { definitions, runTool, LABELS, isAction };
+module.exports = { definitions, runTool, LABELS, isAction, TOOLS, serviceOf };

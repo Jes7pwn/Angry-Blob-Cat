@@ -1,0 +1,23 @@
+# Runs the syntax check and the smoke tests on every pull request and push,
+# so a broken tool or folder fence is caught before it reaches the installer.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main] # main already runs them in "Build Windows installer"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1' # the tests don't open windows, so skip the big Electron download
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
