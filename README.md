@@ -330,7 +330,7 @@ every message the model gets ONE text:
 
 ## System & network (v0.21)
 
-**Setup:** nothing. It's on by default (**Settings → Services → 🖥️ System & network**). It only *looks*: nothing is changed, closed or installed.
+**Setup:** nothing. It's on by default (**Settings → Services → 🖥️ System & network**). It only *looks*: nothing is changed, closed or installed. The one exception is the NVIDIA driver reset, which always asks first.
 
 | Ask | Tool | What you get |
 |-----|------|--------------|
@@ -344,8 +344,45 @@ every message the model gets ONE text:
 | "Where is my connection slow?" | `net_traceroute` | Every hop (takes up to a minute) |
 | "Run a speed test" | `net_speed_test` | Download speed and latency (25 MB from speed.cloudflare.com) |
 | "What ports are open on my PC?" | `net_open_ports` | Listening ports and their programs |
+| "Reset my NVIDIA driver" | `gpu_reset_driver` | Restarts the graphics driver and Ollama (asks Yes/No and admin first; see below) |
 
 **CPU temperature:** Windows has no simple built-in reading. Install the free **[LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)** and leave it running (Options → *Run On Windows Startup*), and the cat reads its sensors. GPU temperature works without it. Some disk temperatures need the app to run as admin.
+
+### 🛠️ When the NVIDIA driver crashes
+
+**Quick tip:** press **Win + Ctrl + Shift + B** first. That's Windows' own graphics-driver reset (the screen blinks and you hear a beep). If the screen comes back but models are slow, stuck on the CPU, or `nvidia-smi` says *No devices were found*, use the full reset below.
+
+**Three ways to run the full reset** (pick whichever still works):
+
+1. **Tray icon** → **🛠️ GPU** → **Reset NVIDIA driver…** (works even if the model can't answer).
+2. **Ask the cat:** "reset my NVIDIA driver" (tool `gpu_reset_driver`, asks Yes/No first).
+3. **Double-click `reset-nvidia-driver.cmd`** on your Desktop. Put it there once with tray → **🛠️ GPU** → **Copy reset script to Desktop**. This one works even when the app is frozen.
+
+**What happens:**
+
+```
+ you click Reset
+      │
+      ▼
+ Yes/No pop-up ──No──► nothing changes
+      │Yes
+      ▼
+ Windows UAC pop-up (admin) ──No──► nothing changes
+      │Yes
+      ▼
+ pnputil /restart-device <NVIDIA card>     ◄─ screen black 2-5 s
+      │ (if that fails: disable + enable the card)
+      ▼
+ wait until nvidia-smi sees the card (up to 20 s)
+      │
+      ▼
+ stop Ollama ─► start Ollama as you (not admin) ─► wait for port 11434
+      │
+      ▼
+ done: next chat loads the model on the GPU again
+```
+
+Games or apps using the GPU may close. If the script says it can't restart the card, or Windows wants a reboot, restart the PC.
 
 ---
 

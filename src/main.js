@@ -53,6 +53,7 @@ const github = require('./github');
 const crosswalk = require('./crosswalk');
 const dashboard = require('./dashboard');
 const desk = require('./local/desk');
+const gpuReset = require('./local/gpu-reset');
 const learn = require('./learn');
 const video = require('./video');
 learn.configure({ memoryDir: () => memory.memoryDir() });
@@ -465,6 +466,10 @@ function createTray() {
       { label: '🎯 Focus mode (hold still)', type: 'checkbox', checked: !!settings.load().buddy.focus, click: (item) => setFocusMode(item.checked) },
       ...(dashboard.info().running ? [{ label: '🌐 Open in browser', click: () => shell.openExternal(dashboard.link()) }] : []),
       ...(settings.load().services.control ? [{ label: '🛑 Stop computer control', click: stopControl }] : []),
+      { label: '🛠️ GPU', submenu: [
+        { label: 'Reset NVIDIA driver…', click: trayResetGpu },
+        { label: 'Copy reset script to Desktop', click: trayCopyGpuScript }
+      ] },
       { type: 'separator' },
       { label: 'Quit', click: () => { quitting = true; app.quit(); } }
     ])
@@ -472,6 +477,32 @@ function createTray() {
   buildMenu();
   createTray.refresh = buildMenu; // re-draw the checkbox when focus mode changes elsewhere
   tray.on('click', toggleWindow); // left-click the icon to show/hide
+}
+
+// ---------- 🛠️ NVIDIA driver reset (tray → GPU) ----------
+// Works even when the model can't answer, because it doesn't go through chat.
+async function trayResetGpu() {
+  const ok = await askUser('Reset the NVIDIA driver and restart Ollama?\n\n' +
+    '• Windows will ask for admin rights.\n• Your screen goes black for a few seconds.\n' +
+    '• Games or apps using the GPU may close.\n\nQuick tip: Win + Ctrl + Shift + B is a lighter reset to try first.');
+  if (!ok) return;
+  try {
+    const r = await gpuReset.resetNvidiaDriver({ ollamaUrl: settings.load().ollamaUrl });
+    dialog.showMessageBox({ type: 'info', title: 'NVIDIA driver reset',
+      message: [r.result, r.ollama].filter(Boolean).join('\n\n'), detail: r.details || '' });
+  } catch (err) {
+    dialog.showMessageBox({ type: 'error', title: 'NVIDIA driver reset', message: err.message });
+  }
+}
+
+function trayCopyGpuScript() {
+  try {
+    const file = gpuReset.copyToDesktop(app.getPath('desktop'));
+    dialog.showMessageBox({ type: 'info', title: 'Reset script copied',
+      message: 'reset-nvidia-driver.cmd is on your Desktop.\n\nDouble-click it when the driver crashes and this app is frozen.', detail: file });
+  } catch (err) {
+    dialog.showMessageBox({ type: 'error', title: 'Reset script', message: err.message });
+  }
 }
 
 // ---------- Global hotkey ----------
