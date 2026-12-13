@@ -28,6 +28,7 @@ app.setAppUserModelId('com.jes7pwn.desktopassistant'); // groups the taskbar ico
 const settings = require('./settings');
 const ollama = require('./ollama');
 const toolpick = require('./toolpick');
+const providers = require('./providers');
 const tools = require('./tools');
 const google = require('./google/auth');
 const updater = require('./updater');
@@ -546,7 +547,9 @@ async function checkOllamaNow() {
     ollamaUp = up;
     win?.webContents.send('ollama:status', { up, models });
     if (up) {
-      if (s.speed.warmUp) ollama.warmUp(s.ollamaUrl, s.model || models[0], s.speed.keepAlive, modelOptions(s));
+      // Only an Ollama model can be warmed up (a cloud or other-server model has nothing to load here).
+      const warm = providers.parseSpec(s.model || models[0]);
+      if (s.speed.warmUp && warm.provider === 'ollama') ollama.warmUp(s.ollamaUrl, warm.name, s.speed.keepAlive, modelOptions(s));
       memory.scheduleIndex(2000);
     }
   }
@@ -570,10 +573,10 @@ ipcMain.handle('models:list', async () => {
 });
 
 // Models plus what each can do (tools, vision, thinking), for the marked drop-down.
-ipcMain.handle('models:info', async () => {
-  const { ollamaUrl } = settings.load();
-  return ollama.listModelInfo(ollamaUrl);
-});
+// Includes an OpenAI-compatible server's models and ☁️ Claude, when you turned those on.
+ipcMain.handle('models:info', async () => providers.listAll(settings.load()));
+ipcMain.handle('providers:status', () => ({ claudeKey: providers.hasKey('claude'), openaiKey: providers.hasKey('openai') }));
+ipcMain.handle('providers:saveKey', (_e, kind, key) => { providers.saveKey(kind, key); return { claudeKey: providers.hasKey('claude'), openaiKey: providers.hasKey('openai') }; });
 
 // Ask you yes/no in a pop-up before the assistant changes anything.
 async function askUser(text) {
@@ -772,10 +775,6 @@ function offeredTools(enabled, active) {
 async function runChat(history, io) {
   const s = settings.load();
   const enabled = enabledServices(s, io);
-  // 🔧 A model that can't use tools would fail with "does not support tools".
-  // Ask Ollama first; if it says no, chat without tools instead of failing.
-  const toolsOk = await ollama.canUseTools(s.ollamaUrl, s.model);
-  const anyTools = toolsOk !== false && Object.values(enabled).some(Boolean);
   currentChat = new AbortController();
   currentIo = io;
   // ⚡ Only the newest messages of a long chat (old ones slow every answer down).
@@ -806,7 +805,19 @@ async function runChat(history, io) {
     : toolpick.pick(enabled, history.filter((m) => m.role === 'user').map((m) => String(m.content || '')));
   const system = buildSystemPrompt(s, active) + (io.extraSystem ? `\n\n${io.extraSystem}` : '');
   const messages = [{ role: 'system', content: system }, ...recent];
-  setBuddyState('thinking', inRam(s) ? 'Thinking (in RAM)…' : 'Thinking…');
+  // 🧩 Which model answers (src/providers.js): your pick, or the quick model for a
+  // short everyday message if you set one. The default is always a local model.
+  let spec = providers.chooseModel(s, {
+    text: String(history[history.length - 1]?.content || ''),
+    attachments: !!history[history.length - 1]?.attachments?.length,
+    active
+  });
+  // 🔧 A model that can't use tools would fail with "does not support tools".
+  // Ask first; if it says no, chat without tools instead of failing.
+  const toolsAllowed = async (sp) => (await providers.canUseTools(s, sp)) !== false && Object.values(enabled).some(Boolean);
+  let anyTools = await toolsAllowed(spec);
+  const local = providers.parseSpec(spec).provider === 'ollama';
+  setBuddyState('thinking', providers.isCloud(spec) ? 'Thinking (☁️ cloud)…' : local && inRam(s) ? 'Thinking (in RAM)…' : 'Thinking…');
   busy = true;
   stopRoaming();
   buddyWin?.webContents.send('mini:start');
@@ -815,9 +826,9 @@ async function runChat(history, io) {
 
   try {
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-      const reply = await ollama.chat({
-        baseUrl: s.ollamaUrl,
-        model: s.model,
+      const askModel = (sp) => providers.chat({
+        s,
+        spec: sp,
         messages,
         tools: anyTools && round < MAX_TOOL_ROUNDS ? offeredTools(enabled, active) : undefined,
         signal: currentChat.signal,
@@ -830,6 +841,19 @@ async function runChat(history, io) {
           buddyWin?.webContents.send('mini:token', piece); // the mini chat box shows it too
         }
       });
+      let reply;
+      try {
+        reply = await askModel(spec);
+      } catch (err) {
+        // 🔁 Backup model (Settings → Memory & Speed → Models): if the model fails
+        // (missing, crashed, server off), try the backup once for the rest of this answer.
+        const backup = s.routing?.fallbackModel;
+        if (err.name === 'AbortError' || !backup || backup === spec) throw err;
+        io.onTool?.(`🔁 ${providers.parseSpec(spec).name} failed, using the backup model`);
+        spec = backup;
+        anyTools = await toolsAllowed(spec);
+        reply = await askModel(spec);
+      }
 
       if (reply.toolCalls.length === 0) {
         buddyWin?.webContents.send('mini:done', { text: reply.content });
@@ -838,7 +862,7 @@ async function runChat(history, io) {
       }
 
       // Remember what the model asked for, then run each tool.
-      messages.push({ role: 'assistant', content: reply.content, thinking: reply.thinking, tool_calls: reply.toolCalls });
+      messages.push({ role: 'assistant', content: reply.content, thinking: reply.thinking, tool_calls: reply.toolCalls, ...(reply.raw ? { _raw: reply.raw } : {}) });
       for (const call of reply.toolCalls) {
         const { name, arguments: args } = call.function;
         // ⚡ The model asked for a service we didn't send: add it for the next round.
@@ -847,7 +871,7 @@ async function runChat(history, io) {
           if (typeof parsed === 'string') { try { parsed = JSON.parse(parsed); } catch { parsed = {}; } }
           const want = String(parsed.service || '');
           if (enabled[want]) active[want] = true;
-          messages.push({ role: 'tool', tool_name: name, content: enabled[want]
+          messages.push({ role: 'tool', tool_name: name, tool_call_id: call.id, content: enabled[want]
             ? `The ${want} tools are now available. Use them.`
             : `Error: "${want}" is not switched on. Switched-on services: ${Object.keys(enabled).filter((k) => enabled[k]).join(', ')}.` });
           continue;
@@ -862,7 +886,7 @@ async function runChat(history, io) {
           if (io.from !== 'discord') discordBot.alert('action', `✅ ${label}: done.`);
           reactBuddy('happy');
         }
-        messages.push({ role: 'tool', tool_name: name, content: result });
+        messages.push({ role: 'tool', tool_name: name, tool_call_id: call.id, content: result });
       }
     }
     buddyWin?.webContents.send('mini:done', { text: '' });

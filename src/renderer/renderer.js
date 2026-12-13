@@ -333,13 +333,16 @@ function friendlyError(message) {
 
 // Each model is marked with what it can do (from Ollama's /api/show):
 //   🔧 tools   👀 vision   💭 thinking   ⚠️ no tools   🧠 memory only (embedding model)
-function modelLabel({ name, capabilities: caps }) {
-  if (!caps) return name; // older Ollama: we don't know, so no marks
+function modelLabel({ id, name, capabilities: caps, cloud, provider }) {
+  const shown = provider === 'openai' ? `${name} (server)` : (id || name);
+  name = cloud ? `☁️ ${name}` : shown;
+  if (!caps) return name; // older Ollama or another server: we don't know, so no marks
   if (caps.includes('embedding') && !caps.includes('completion')) return `${name}  🧠 memory only`;
   const marks = [caps.includes('tools') ? '🔧' : '⚠️ no tools', caps.includes('vision') ? '👀' : '', caps.includes('thinking') ? '💭' : ''];
   return `${name}  ${marks.filter(Boolean).join(' ')}`;
 }
-let modelCaps = {}; // name -> capabilities (or null)
+let modelCaps = {}; // id -> capabilities (or null)
+let modelInfos = []; // everything the drop-down lists (also fills the quick/backup model pickers)
 
 async function loadModels() {
   const s = await window.assistant.getSettings();
@@ -350,20 +353,22 @@ async function loadModels() {
       modelEl.add(new Option('No models yet: run "ollama pull llama3.2"', ''));
       return;
     }
-    modelCaps = Object.fromEntries(infos.map((m) => [m.name, m.capabilities]));
+    modelCaps = Object.fromEntries(infos.map((m) => [m.id, m.capabilities]));
+    modelInfos = infos;
     // Chat models first; embedding-only models can't chat, so they go last and can't be picked.
     const chatty = (m) => !(m.capabilities && m.capabilities.includes('embedding') && !m.capabilities.includes('completion'));
     for (const m of [...infos.filter(chatty), ...infos.filter((m) => !chatty(m))]) {
-      const opt = new Option(modelLabel(m), m.name);
+      const opt = new Option(modelLabel(m), m.id);
       if (!chatty(m)) opt.disabled = true;
       opt.title = m.capabilities ? `Can do: ${m.capabilities.join(', ')}` : 'Ollama did not say what this model can do';
       modelEl.add(opt);
     }
-    const names = infos.filter(chatty).map((m) => m.name);
-    // Use the saved model if it still exists, otherwise the first chat model
-    // (preferring one that can use tools).
-    const toolModel = infos.find((m) => chatty(m) && m.capabilities?.includes('tools'))?.name;
-    modelEl.value = names.includes(s.model) ? s.model : (toolModel || names[0] || '');
+    const names = infos.filter(chatty).map((m) => m.id);
+    // Use the saved model if it still exists, otherwise the first LOCAL chat model
+    // (preferring one that can use tools). A cloud model is never picked for you.
+    const local = infos.filter((m) => chatty(m) && !m.cloud);
+    const toolModel = (local.find((m) => m.capabilities?.includes('tools')) || local[0])?.id;
+    modelEl.value = names.includes(s.model) ? s.model : (toolModel || '');
     if (modelEl.value !== s.model) await window.assistant.saveSettings({ model: modelEl.value });
     showModelWarning();
   } catch (err) {
@@ -393,9 +398,8 @@ $('refreshModels').addEventListener('click', async () => {
   const btn = $('refreshModels');
   btn.classList.add('spinning');
   modelEl.replaceChildren(new Option('Checking Ollama…', ''));
-  const { up } = await window.assistant.checkOllama();
-  if (up) await loadModels();
-  else modelEl.replaceChildren(new Option('⏳ Waiting for Ollama…', ''));
+  await window.assistant.checkOllama();
+  await loadModels(); // other servers or Claude may answer even while Ollama is off
   setTimeout(() => btn.classList.remove('spinning'), 400);
 });
 
@@ -1272,12 +1276,54 @@ function fillMemoryTab(s) {
   $('historyLimit').value = s.speed.historyLimit;
   $('warmUp').checked = s.speed.warmUp;
   $('toolPicking').checked = s.speed.toolPicking !== false;
+  fillModelsTab(s);
   $('modelDevice').value = s.speed.device || 'auto';
   showMemoryStatus();
 }
 
+// ---------- 🧩 Models (quick model, backup model, other servers, optional Claude) ----------
+function fillModelPicker(el, value, offText) {
+  el.replaceChildren(new Option(offText, ''));
+  for (const m of modelInfos) {
+    if (m.capabilities && m.capabilities.includes('embedding') && !m.capabilities.includes('completion')) continue;
+    el.add(new Option(modelLabel(m), m.id));
+  }
+  if (value && ![...el.options].some((o) => o.value === value)) el.add(new Option(`${value} (not available now)`, value));
+  el.value = value || '';
+}
+async function showProviderKeys() {
+  const st = await window.assistant.providersStatus();
+  $('claudeBadge').textContent = st.claudeKey ? 'Key saved' : 'No key';
+  $('claudeBadge').className = `badge ${st.claudeKey ? 'ok' : ''}`;
+  $('openaiKey').placeholder = st.openaiKey ? 'Key saved (type a new one to replace it)' : 'API key (most local servers don\'t need one)';
+}
+function fillModelsTab(s) {
+  fillModelPicker($('quickModel'), s.routing?.quickModel, 'Off: always use the model at the top');
+  fillModelPicker($('fallbackModel'), s.routing?.fallbackModel, 'Off');
+  $('openaiOn').checked = !!s.providers?.openai?.enabled;
+  $('openaiUrl').value = s.providers?.openai?.baseUrl || '';
+  $('claudeOn').checked = !!s.providers?.claude?.enabled;
+  $('claudeEffort').value = s.providers?.claude?.effort || 'medium';
+  showProviderKeys();
+}
+for (const [kind, input, save, forget] of [['claude', 'claudeKey', 'claudeSaveKey', 'claudeForget'], ['openai', 'openaiKey', 'openaiSaveKey', 'openaiForget']]) {
+  $(save).addEventListener('click', async () => {
+    const key = $(input).value.trim();
+    if (!key) return;
+    await window.assistant.providersSaveKey(kind, key);
+    $(input).value = '';
+    showProviderKeys();
+  });
+  $(forget).addEventListener('click', async () => { await window.assistant.providersSaveKey(kind, ''); showProviderKeys(); });
+}
+
 function readMemoryTab() {
   return {
+    providers: {
+      openai: { enabled: $('openaiOn').checked, baseUrl: $('openaiUrl').value.trim() || 'http://127.0.0.1:1234/v1' },
+      claude: { enabled: $('claudeOn').checked, effort: $('claudeEffort').value }
+    },
+    routing: { quickModel: $('quickModel').value, fallbackModel: $('fallbackModel').value, quickMaxChars: 160 },
     memory: {
       enabled: $('memOn').checked,
       autoRecall: $('memRecall').checked,

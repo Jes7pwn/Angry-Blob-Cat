@@ -39,6 +39,16 @@ const DEFAULTS = {
   speed: { keepAlive: '30m', thinking: 'low', historyLimit: 30, warmUp: true, style: 'normal', device: 'auto', toolPicking: true }, // style: normal | short | caveman; toolPicking: send only the tools a message needs (src/toolpick.js)
   // device: where the chat model runs. gpu = graphics card (fastest), ram = system RAM on the CPU (slower,
   // leaves the graphics card free), auto = graphics card, but RAM while ComfyUI is drawing or animating.
+  // 🧩 Models (src/providers.js). The default is ALWAYS a local Ollama model.
+  //   openai  an OpenAI-compatible server on this PC (LM Studio :1234, llama.cpp :8080, vLLM :8000)
+  //   claude  ☁️ optional cloud model; off until you turn it on and save a key (encrypted in claude-key.bin)
+  providers: {
+    openai: { enabled: false, baseUrl: 'http://127.0.0.1:1234/v1' },
+    claude: { enabled: false, effort: 'medium' }   // effort: low | medium | high | xhigh | max
+  },
+  // 🚦 Routing: quickModel answers short everyday messages; fallbackModel is tried when a model fails.
+  //   '' = off. Values are model ids as in the drop-down ("qwen3:4b", "openai:…", "claude:…").
+  routing: { quickModel: '', fallbackModel: '', quickMaxChars: 160 },
   pcFolders: [],                        // folders the PC tools may look in (and code tools may write in)
   codeEditor: 'vscode',                 // 'vscode', 'zed' or 'system' (Windows' default app)
   roam: true,
@@ -136,6 +146,11 @@ function load() {
       coach: { ...DEFAULTS.coach, ...(saved.coach || {}) },
       crosswalk: { ...DEFAULTS.crosswalk, ...(saved.crosswalk || {}) },
       dashboard: { ...DEFAULTS.dashboard, ...(saved.dashboard || {}) },
+      providers: {
+        openai: { ...DEFAULTS.providers.openai, ...(saved.providers?.openai || {}) },
+        claude: { ...DEFAULTS.providers.claude, ...(saved.providers?.claude || {}) }
+      },
+      routing: { ...DEFAULTS.routing, ...(saved.routing || {}) },
       discord: { ...DEFAULTS.discord, ...(saved.discord || {}),
         alerts: { ...DEFAULTS.discord.alerts, ...(saved.discord?.alerts || {}) },
         presence: { ...DEFAULTS.discord.presence, ...(saved.discord?.presence || {}) } },

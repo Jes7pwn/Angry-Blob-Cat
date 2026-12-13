@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('assistant', {
   saveSettings: (changes) => ipcRenderer.invoke('settings:save', changes),
   listModels: () => ipcRenderer.invoke('models:list'),
   modelInfo: () => ipcRenderer.invoke('models:info'),
+  providersStatus: () => ipcRenderer.invoke('providers:status'),
+  providersSaveKey: (kind, key) => ipcRenderer.invoke('providers:saveKey', kind, key),
   checkOllama: () => ipcRenderer.invoke('ollama:check'),
   onOllamaStatus: (callback) => ipcRenderer.on('ollama:status', (_event, st) => callback(st)),
   send: (messages) => ipcRenderer.invoke('chat:send', messages),
