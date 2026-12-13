@@ -448,6 +448,8 @@ async function openSettings() {
   $('svcDesk').checked = s.services.desk;
   $('svcLearn').checked = s.services.learn;
   $('svcCrosswalk').checked = s.services.crosswalk;
+  $('svcMcp').checked = !!s.services.mcp;
+  window.assistant.mcpStatus().then(showMcpStatus);
   $('dashEnabled').checked = s.dashboard.enabled;
   $('dashPort').value = String(s.dashboard.port);
   $('dashLan').checked = s.dashboard.lan;
@@ -646,7 +648,8 @@ async function saveSettings(event) {
       github: $('svcGithub').checked,
       desk: $('svcDesk').checked,
       learn: $('svcLearn').checked,
-      crosswalk: $('svcCrosswalk').checked
+      crosswalk: $('svcCrosswalk').checked,
+      mcp: $('svcMcp').checked
     },
     dashboard: {
       enabled: $('dashEnabled').checked,
@@ -1316,6 +1319,27 @@ for (const [kind, input, save, forget] of [['claude', 'claudeKey', 'claudeSaveKe
   });
   $(forget).addEventListener('click', async () => { await window.assistant.providersSaveKey(kind, ''); showProviderKeys(); });
 }
+
+// ---------- 🧩 Outside tools (MCP) ----------
+function showMcpStatus(st) {
+  const list = $('mcpList');
+  list.replaceChildren();
+  const servers = st?.servers || [];
+  const ok = servers.filter((x) => !x.error);
+  $('mcpBadge').textContent = !servers.length ? 'Off' : `${ok.length} connected`;
+  $('mcpBadge').className = `badge ${ok.length ? 'ok' : servers.length ? 'warn' : ''}`;
+  for (const x of servers) {
+    const li = document.createElement('li');
+    li.textContent = x.error ? `❌ ${x.name}: ${x.error}` : `✅ ${x.name}: ${x.tools} tool${x.tools === 1 ? '' : 's'}`;
+    list.append(li);
+  }
+}
+window.assistant.onMcpStatus(showMcpStatus);
+$('mcpOpenConfig').addEventListener('click', () => window.assistant.mcpOpenConfig());
+$('mcpReload').addEventListener('click', async () => {
+  $('mcpBadge').textContent = 'Connecting…';
+  showMcpStatus(await window.assistant.mcpReload());
+});
 
 function readMemoryTab() {
   return {

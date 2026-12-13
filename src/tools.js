@@ -990,12 +990,19 @@ const LABELS = {
 
 // Which service (in Settings -> Services) each tool belongs to.
 // Tools without a "service" field are Google tools.
-const serviceOf = (name) => TOOLS[name]?.service || 'google';
+// 🧩 Outside tools (MCP servers, src/mcp.js) live here, in the same shape as TOOLS.
+// main.js refills this whenever servers connect or disconnect.
+let EXTERNAL = {};
+function setExternal(entries) { EXTERNAL = { ...(entries || {}) }; }
+const getTool = (name) => (Object.prototype.hasOwnProperty.call(TOOLS, name) ? TOOLS[name] : EXTERNAL[name]);
+const label = (name) => LABELS[name] || getTool(name)?.label || name;
+
+const serviceOf = (name) => getTool(name)?.service || 'google';
 
 // Turn our list into the format Ollama expects.
 // `enabled` is like { google: true, web: false }: only those services' tools are offered.
 function definitions(enabled) {
-  return Object.entries(TOOLS)
+  return [...Object.entries(TOOLS), ...Object.entries(EXTERNAL)]
     .filter(([name]) => enabled[serviceOf(name)])
     .map(([name, t]) => ({
     type: 'function',
@@ -1006,7 +1013,7 @@ function definitions(enabled) {
 // Run one tool call from the model. `askUser(text)` returns true/false.
 // Always returns a string, because that's what goes back to the model.
 async function runTool(name, args, askUser, enabled) {
-  const tool = TOOLS[name];
+  const tool = getTool(name);
   if (!tool) return `Error: there is no tool called "${name}".`;
   if (!enabled[serviceOf(name)]) return `Error: the ${serviceOf(name)} service is turned off in Settings -> Services.`;
   // Some models send arguments as a JSON string instead of an object.
@@ -1032,6 +1039,6 @@ async function runTool(name, args, askUser, enabled) {
 
 // "Actions" are tools that change something (they all ask first).
 // When one succeeds, you get a notification and the "action" sound.
-const isAction = (name) => !!TOOLS[name]?.confirm;
+const isAction = (name) => !!getTool(name)?.confirm;
 
-module.exports = { definitions, runTool, LABELS, isAction, TOOLS, serviceOf };
+module.exports = { definitions, runTool, LABELS, label, isAction, TOOLS, serviceOf, setExternal };

@@ -42,3 +42,11 @@ test('the left-out services are offered through tools_enable', () => {
 test('every service in Settings has a keyword list', () => {
   for (const s of Object.keys(allOn)) assert.ok(toolpick.KEYWORDS[s], `${s} has no keywords`);
 });
+
+test('an MCP tool server wakes when you name it, and waits behind tools_enable otherwise', () => {
+  const enabled = { web: true, mcp_notion: true };
+  assert.ok(toolpick.pick(enabled, ['add this to Notion please']).mcp_notion);
+  const p = toolpick.pick(enabled, ['hello']);
+  assert.ok(!p.mcp_notion);
+  assert.deepStrictEqual(toolpick.leftOut(enabled, p), ['mcp_notion']);
+});

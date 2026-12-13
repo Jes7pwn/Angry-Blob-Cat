@@ -56,8 +56,17 @@ function pick(enabled, userTexts = []) {
     if (!on) continue;
     if (CORE.includes(service) || KEYWORDS[service]?.test(text)) picked[service] = true;
   }
-  // Services with no keyword list (new ones) are always sent, so nothing silently disappears.
-  for (const [service, on] of Object.entries(enabled)) if (on && !KEYWORDS[service]) picked[service] = true;
+  // 🧩 Outside tool servers (mcp_<name>) wake when you mention their name ("files", "notion"...).
+  // Otherwise they wait behind tools_enable, so a big server doesn't slow every answer.
+  for (const [service, on] of Object.entries(enabled)) {
+    if (!on || !service.startsWith('mcp_')) continue;
+    const words = service.slice(4).split('_').filter((w) => w.length > 2);
+    if (words.some((w) => new RegExp(`\\b${w}`, 'i').test(text))) picked[service] = true;
+  }
+  // Other services with no keyword list (new ones) are always sent, so nothing silently disappears.
+  for (const [service, on] of Object.entries(enabled)) {
+    if (on && !KEYWORDS[service] && !service.startsWith('mcp_')) picked[service] = true;
+  }
   return picked;
 }
 

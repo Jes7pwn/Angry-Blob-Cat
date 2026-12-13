@@ -308,6 +308,20 @@
 
         <div class="service">
           <div class="service-head">
+            <strong>🧩 Outside tools (MCP)</strong> <span id="mcpBadge" class="badge">Off</span>
+            <label class="switch"><input type="checkbox" id="svcMcp" /> On</label>
+          </div>
+          <p class="note"><strong>Quick tip:</strong> copy a server's setup from its README into mcp.json, save, then click Reconnect.</p>
+          <p class="note">Plug in ready-made MCP tool servers (files, databases, notes apps…). Their tools ask Yes/No first unless the server marks them read-only. Add <code>"askEveryTime": true</code> to a server to always ask.</p>
+          <div class="row left">
+            <button type="button" id="mcpOpenConfig">Open mcp.json</button>
+            <button type="button" id="mcpReload">Reconnect</button>
+          </div>
+          <ul id="mcpList" class="note"></ul>
+        </div>
+
+        <div class="service">
+          <div class="service-head">
             <strong>🚦 Crosswalk (Instinct)</strong> <span id="crosswalkBadge" class="badge">…</span>
             <label class="switch"><input type="checkbox" id="svcCrosswalk" /> On</label>
           </div>
