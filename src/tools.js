@@ -40,6 +40,7 @@ const crosswalk = require('./crosswalk');
 const desk = require('./local/desk');
 const learn = require('./learn');
 const video = require('./video');
+const gpuReset = require('./local/gpu-reset');
 
 // First lines of some text, for the Yes/No pop-up preview.
 const preview = (text, lines = 12) => {
@@ -141,6 +142,18 @@ const TOOLS = {
     description: 'List the ports programs on this PC are listening on, with the program names.',
     parameters: { type: 'object', properties: {} },
     run: system.openPorts
+  },
+  gpu_reset_driver: {
+    service: 'system',
+    description: 'Restart the NVIDIA graphics driver and then Ollama, to recover after a GPU driver crash ' +
+      '(screen flicker, "display driver stopped responding", models suddenly slow or on the CPU, nvidia-smi errors). ' +
+      'Windows shows an admin pop-up and the screen goes black for a few seconds. Only use it when the user asks to reset ' +
+      'or fix the graphics/NVIDIA driver. Tip to share: Win+Ctrl+Shift+B is the quicker built-in reset to try first.',
+    parameters: { type: 'object', properties: {} },
+    confirm: () => 'Reset the NVIDIA driver and restart Ollama?\n\n' +
+      '• Windows will ask for admin rights.\n• Your screen goes black for a few seconds.\n' +
+      '• Games or apps using the GPU may close.\n\nQuick tip: Win + Ctrl + Shift + B is a lighter reset to try first.',
+    run: () => gpuReset.resetNvidiaDriver({ ollamaUrl: require('./settings').load().ollamaUrl })
   },
 
   // ---------- Images (ComfyUI) ----------
@@ -913,6 +926,7 @@ const LABELS = {
   net_port_check: '🚪 Checking the port',
   net_traceroute: '🛰️ Tracing the route',
   net_speed_test: '⚡ Testing the internet speed',
+  gpu_reset_driver: '🛠️ Resetting the NVIDIA driver',
   net_open_ports: '🚪 Listing open ports',
   memory_save: '🧠 Remembering that',
   memory_search: '🧠 Searching my memory',
