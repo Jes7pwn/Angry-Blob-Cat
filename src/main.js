@@ -27,6 +27,7 @@ app.setAppUserModelId('com.jes7pwn.desktopassistant'); // groups the taskbar ico
 
 const settings = require('./settings');
 const ollama = require('./ollama');
+const toolpick = require('./toolpick');
 const tools = require('./tools');
 const google = require('./google/auth');
 const updater = require('./updater');
@@ -760,6 +761,14 @@ function enabledServices(s, { guest = false, from = 'app' } = {}) {
 //   io.guest / io.from   who's asking ('app' | 'discord') and whether they're a guest
 //   io.extraSystem       extra instructions (e.g. "you're replying on Discord")
 let currentIo = null; // the answer being made right now (only one at a time)
+
+// The tools sent this round: the picked services, plus tools_enable for the ones left out.
+function offeredTools(enabled, active) {
+  const defs = tools.definitions(active);
+  const missing = toolpick.leftOut(enabled, active);
+  if (missing.length) defs.push(toolpick.enableToolDefinition(missing));
+  return defs;
+}
 async function runChat(history, io) {
   const s = settings.load();
   const enabled = enabledServices(s, io);
@@ -790,7 +799,12 @@ async function runChat(history, io) {
     recent[recent.length - 1] = { role: 'user', content: last.content + extra };
   }
   for (const m of recent) delete m.original;
-  const system = buildSystemPrompt(s, enabled) + (io.extraSystem ? `\n\n${io.extraSystem}` : '');
+  // ⚡ Only send the services this message is about (src/toolpick.js). The model can ask
+  // for the rest with tools_enable. Settings → Memory & Speed can turn this off.
+  const active = s.speed.toolPicking === false
+    ? { ...enabled }
+    : toolpick.pick(enabled, history.filter((m) => m.role === 'user').map((m) => String(m.content || '')));
+  const system = buildSystemPrompt(s, active) + (io.extraSystem ? `\n\n${io.extraSystem}` : '');
   const messages = [{ role: 'system', content: system }, ...recent];
   setBuddyState('thinking', inRam(s) ? 'Thinking (in RAM)…' : 'Thinking…');
   busy = true;
@@ -805,7 +819,7 @@ async function runChat(history, io) {
         baseUrl: s.ollamaUrl,
         model: s.model,
         messages,
-        tools: anyTools && round < MAX_TOOL_ROUNDS ? tools.definitions(enabled) : undefined,
+        tools: anyTools && round < MAX_TOOL_ROUNDS ? offeredTools(enabled, active) : undefined,
         signal: currentChat.signal,
         keepAlive: s.speed.keepAlive,
         think: s.speed.thinking,
@@ -827,6 +841,17 @@ async function runChat(history, io) {
       messages.push({ role: 'assistant', content: reply.content, thinking: reply.thinking, tool_calls: reply.toolCalls });
       for (const call of reply.toolCalls) {
         const { name, arguments: args } = call.function;
+        // ⚡ The model asked for a service we didn't send: add it for the next round.
+        if (name === 'tools_enable') {
+          let parsed = args || {};
+          if (typeof parsed === 'string') { try { parsed = JSON.parse(parsed); } catch { parsed = {}; } }
+          const want = String(parsed.service || '');
+          if (enabled[want]) active[want] = true;
+          messages.push({ role: 'tool', tool_name: name, content: enabled[want]
+            ? `The ${want} tools are now available. Use them.`
+            : `Error: "${want}" is not switched on. Switched-on services: ${Object.keys(enabled).filter((k) => enabled[k]).join(', ')}.` });
+          continue;
+        }
         const label = tools.LABELS[name] || name;
         io.onTool?.(label);
         talking = false;

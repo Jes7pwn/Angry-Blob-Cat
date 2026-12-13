@@ -36,7 +36,7 @@ const DEFAULTS = {
   //   thinking     gpt-oss reasoning effort: 'low' is fastest
   //   historyLimit only send the newest N messages of a long chat
   //   warmUp       load the model when the app starts
-  speed: { keepAlive: '30m', thinking: 'low', historyLimit: 30, warmUp: true, style: 'normal', device: 'auto' }, // style: normal | short | caveman
+  speed: { keepAlive: '30m', thinking: 'low', historyLimit: 30, warmUp: true, style: 'normal', device: 'auto', toolPicking: true }, // style: normal | short | caveman; toolPicking: send only the tools a message needs (src/toolpick.js)
   // device: where the chat model runs. gpu = graphics card (fastest), ram = system RAM on the CPU (slower,
   // leaves the graphics card free), auto = graphics card, but RAM while ComfyUI is drawing or animating.
   pcFolders: [],                        // folders the PC tools may look in (and code tools may write in)

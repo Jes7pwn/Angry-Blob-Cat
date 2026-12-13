@@ -1271,6 +1271,7 @@ function fillMemoryTab(s) {
   $('replyStyle').value = s.speed.style || 'normal';
   $('historyLimit').value = s.speed.historyLimit;
   $('warmUp').checked = s.speed.warmUp;
+  $('toolPicking').checked = s.speed.toolPicking !== false;
   $('modelDevice').value = s.speed.device || 'auto';
   showMemoryStatus();
 }
@@ -1291,6 +1292,7 @@ function readMemoryTab() {
       style: $('replyStyle').value,
       historyLimit: Math.max(6, Number($('historyLimit').value) || 30),
       warmUp: $('warmUp').checked,
+      toolPicking: $('toolPicking').checked,
       device: $('modelDevice').value
     }
   };

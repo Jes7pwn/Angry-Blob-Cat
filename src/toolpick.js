@@ -1,0 +1,87 @@
+// toolpick.js
+// ------------------------------------------------------------
+// ⚡ Send fewer tools per message.
+//
+// With every service on, the model would get ~89 tool descriptions with
+// EVERY message. A local model reads all of them each time: answers start
+// slower, and it picks the wrong tool more often. So we only send the
+// services this message is probably about.
+//
+//   "What's on my calendar tomorrow?"
+//        │
+//        ▼
+//   1. Core services are always sent:  web · memory · learn  (small, useful anywhere)
+//   2. Words in your last few messages wake other services:
+//        "calendar" ─► google     "song" ─► music     "GPU" ─► system ...
+//   3. Anything you turned on but we didn't pick is still ONE call away:
+//        the model can call  tools_enable { service: "github" }
+//        and gets those tools in the next round.
+//
+// Turn it off in Settings → Memory & Speed → "Send only the tools a message needs".
+// ------------------------------------------------------------
+
+// Always offered (when switched on): small, and useful for almost any question.
+const CORE = ['web', 'memory', 'learn'];
+
+// Words that wake each service. Matched case-insensitively against your newest
+// messages, so a follow-up like "now make it pink" still has the drawing tools.
+const KEYWORDS = {
+  google: /\b(e-?mails?|gmail|inbox|mail|calendar|events?|meetings?|appointments?|schedule|busy|free time|tomorrow|tonight|this week|next week|tasks?|to-?dos?|drive|google|docs?|spreadsheets?|drafts?)\b/i,
+  obsidian: /\b(obsidian|notes?|vault|to-?dos?|tasks?|journal|ideas?)\b/i,
+  pc: /\b(files?|folders?|downloads?|documents?|desktop|pdf|open|read|find|look in)\b|\.[a-z0-9]{2,4}\b/i,
+  code: /\b(code|coding|script|python|py|html|css|javascript|js|program|function|bug|error|traceback|crash|run|coach|lesson|save (it|this)|make (a|an) (file|page|script))\b/i,
+  music: /\b(music|songs?|play(ing)?|playlist|album|artist|band|lofi|lo-fi|skip|next song|pause|resume|youtube music)\b/i,
+  images: /\b(draw|drawing|pictures?|images?|paint|painting|wallpaper|art|animate|animation|videos?|gifs?|photos?|make it|make him|make her|render)\b/i,
+  system: /\b(cpu|gpu|ram|temps?|temperature|hot|fans?|disk|drives?|storage|space|process(es)?|slow|lag|wi-?fi|network|ping|internet|speed ?test|ip|dns|ports?|router|hardware)\b/i,
+  discord: /\b(discord|server|channel|phone|dm)\b/i,
+  github: /\b(github|repo|repository|issues?|pull requests?|pr|prs|commits?|branch)\b/i,
+  crosswalk: /\b(crosswalk|instinct|agents?|book|booking|buy|order|reserve|reservation|call)\b/i,
+  desk: /\b(screen|screenshot|clipboard|copied|paste|apps?|launch|open|volume|louder|quieter|mute|pause|play|media|remind|reminders?|timer|alarm|minutes?|hours?)\b/i,
+  learn: /\b(calculate|math|convert|currency|formula|equation|flashcards?|quiz|study|units?)\b|\d\s*[-+*/^x×÷]\s*\d/i,
+  web: /\b(search|look up|news|weather|latest|current|price|https?|www)\b/i,
+  memory: /\b(remember|forget|recall|my name|you know|preferences?|personality)\b/i
+};
+
+// How many of your newest messages to read for keywords (follow-ups keep their tools).
+const LOOK_BACK = 3;
+
+// Pick which of the switched-on services to send for this message.
+//   enabled:   { google: true, web: false, ... } from Settings (what is allowed)
+//   userTexts: your newest messages, oldest first
+// Returns a new object with only the picked services set to true.
+function pick(enabled, userTexts = []) {
+  const text = userTexts.slice(-LOOK_BACK).join('\n');
+  const picked = {};
+  for (const [service, on] of Object.entries(enabled)) {
+    if (!on) continue;
+    if (CORE.includes(service) || KEYWORDS[service]?.test(text)) picked[service] = true;
+  }
+  // Services with no keyword list (new ones) are always sent, so nothing silently disappears.
+  for (const [service, on] of Object.entries(enabled)) if (on && !KEYWORDS[service]) picked[service] = true;
+  return picked;
+}
+
+// Switched on, but not sent this time.
+function leftOut(enabled, picked) {
+  return Object.keys(enabled).filter((s) => enabled[s] && !picked[s]);
+}
+
+// The one extra tool that lets the model ask for a service we left out.
+function enableToolDefinition(missing) {
+  return {
+    type: 'function',
+    function: {
+      name: 'tools_enable',
+      description: 'Ask for more tools. Only some tools were sent with this message to keep answers fast. ' +
+        `These services are switched on but their tools were not sent: ${missing.join(', ')}. ` +
+        'If you need one of them to answer, call this first; its tools arrive in the next round.',
+      parameters: {
+        type: 'object',
+        properties: { service: { type: 'string', enum: missing, description: 'Which service to turn on for this answer' } },
+        required: ['service']
+      }
+    }
+  };
+}
+
+module.exports = { pick, leftOut, enableToolDefinition, CORE, KEYWORDS };
