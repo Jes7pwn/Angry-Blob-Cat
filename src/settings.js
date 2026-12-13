@@ -33,10 +33,11 @@ const DEFAULTS = {
   memory: { enabled: true, folder: 'Angry Blob Cat', autoRecall: true, indexVault: true, embedModel: 'embeddinggemma', minScore: 0.4 },
   // ⚡ Speed
   //   keepAlive    keep the chat model loaded this long after answering (no reload wait)
-  //   thinking     gpt-oss reasoning effort: 'low' is fastest
+  //   thinking     'off' | 'low' | 'medium' | 'high' | 'default' (gpt-oss, Qwen and other thinking models; see ollama.js thinkValue)
+  //   lastThinking the level /think goes back to after /nothink
   //   historyLimit only send the newest N messages of a long chat
   //   warmUp       load the model when the app starts
-  speed: { keepAlive: '30m', thinking: 'low', historyLimit: 30, warmUp: true, style: 'normal', device: 'auto', toolPicking: true }, // style: normal | short | caveman; toolPicking: send only the tools a message needs (src/toolpick.js)
+  speed: { keepAlive: '30m', thinking: 'low', lastThinking: 'low', historyLimit: 30, warmUp: true, style: 'normal', device: 'auto', toolPicking: true }, // style: normal | short | caveman; toolPicking: send only the tools a message needs (src/toolpick.js)
   // device: where the chat model runs. gpu = graphics card (fastest), ram = system RAM on the CPU (slower,
   // leaves the graphics card free), auto = graphics card, but RAM while ComfyUI is drawing or animating.
   // 🧩 Models (src/providers.js). The default is ALWAYS a local Ollama model.
@@ -165,7 +166,13 @@ function load() {
 
 // Merge new values into the current settings and write them to disk.
 function save(changes) {
-  const next = { ...load(), ...changes };
+  const before = load();
+  const next = { ...before, ...changes };
+  // 💭 Remember the last real thinking level, so /think can go back to it after /nothink.
+  if (changes.speed) {
+    const t = next.speed.thinking;
+    next.speed = { ...next.speed, lastThinking: t && t !== 'off' ? t : (changes.speed.lastThinking || before.speed.lastThinking || 'low') };
+  }
   fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
   fs.writeFileSync(settingsPath(), JSON.stringify(next, null, 2));
   return next;

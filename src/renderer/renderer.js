@@ -221,6 +221,22 @@ async function send() {
       : '😼 Coach mode off. Straight answers again.');
     return;
   }
+  // 💭 "/think" / "/nothink" switch thinking on/off ("/think high" picks a level).
+  const thinkCmd = /^\/(nothink|think)(?:\s+(off|low|medium|high|default))?$/i.exec(text);
+  if (thinkCmd) {
+    inputEl.value = '';
+    const s = await window.assistant.getSettings();
+    // /nothink = off. /think = back to the last level you used (or medium). /think high = that level.
+    const level = thinkCmd[1].toLowerCase() === 'nothink' ? 'off'
+      : (thinkCmd[2] || (s.speed.thinking === 'off' ? (s.speed.lastThinking || 'medium') : s.speed.thinking)).toLowerCase();
+    const lastThinking = s.speed.thinking !== 'off' ? s.speed.thinking : s.speed.lastThinking;
+    await window.assistant.saveSettings({ speed: { ...s.speed, thinking: level, lastThinking } });
+    if ($('thinking')) $('thinking').value = level;
+    addBubble('assistant', level === 'off'
+      ? '⚡ Thinking off. I answer right away now (faster, a bit less careful). Type /think to turn it back on.'
+      : `💭 Thinking on (${level}). Slower, more careful answers. Type /nothink to switch it off.`);
+    return;
+  }
   // ⚡ "/short", "/caveman", "/normal" switch the reply style.
   const styleCmd = /^\/(short|caveman|normal)$/i.exec(text);
   if (styleCmd) {

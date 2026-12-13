@@ -55,6 +55,7 @@ Current version: **0.34.0**
 | 🧩 | Outside tools from MCP servers (files, databases, notes apps…) | Settings → Services → 🧩 Outside tools |
 | 🖱️ | Computer control: look at one app, then click, type and press keys there (asks every time, Ctrl+Shift+Backspace stops it) | "Click Save in Notepad" |
 | ⚡ | Short or caveman replies for faster answers | Type `/short`, `/caveman` or `/normal` |
+| 💭 | Switch thinking on/off (gpt-oss, Qwen and other thinking models) | Type `/nothink` or `/think` (`/think high`) |
 | 🔔 | Notifications and custom sounds (.mp3 / .wav) | (answer finished while you were away) |
 | 🗣️ | Animal-babble voice or real Windows voices | 🔇 / 🔊 button |
 | 🎤 | Talk instead of typing (Windows dictation) | 🎤 button |
@@ -301,9 +302,14 @@ every message the model gets ONE text:
    question  ──► its numbers ──► closest chunks ──► added to your message
    ```
    The index updates every 15 minutes (changed notes only). Without the embedding model, it falls back to word search.
-4. **Speed (Settings → Memory & Speed):** keep the model loaded (30 min), gpt-oss thinking **Low**, send only the newest 30 messages, and warm the model up at start.
-5. **Reply style:** *Normal*, *Short* (1-3 sentences) or *Caveman* ("Me fix bug. Bug gone."). Fewer words means the answer finishes sooner, because the model writes one word at a time. Code, paths and numbers stay complete. Switch it quickly by typing **`/short`**, **`/caveman`** or **`/normal`** in the chat.
-6. **Run the chat model on (v0.28):** where gpt-oss lives while it answers.
+4. **Speed (Settings → Memory & Speed):** keep the model loaded (30 min), thinking **Low**, send only the newest 30 messages, and warm the model up at start.
+5. **💭 Thinking:** *Off*, *Low*, *Medium*, *High* or *Model's default*. Works with gpt-oss, Qwen (like `qwen3.8`), DeepSeek and other models that think before answering. **Off** answers right away and is the fastest. gpt-oss can't fully stop thinking, so it uses Low instead. Switch it quickly with **`/nothink`** and **`/think`**. `/think` goes back to your last level, and `/think high` picks a level. If a model doesn't understand levels (only on/off), or can't think at all, the app notices and adjusts by itself.
+
+   ```
+   /nothink ──► answers right away ⚡      /think ──► thinks first, then answers 💭
+   ```
+6. **Reply style:** *Normal*, *Short* (1-3 sentences) or *Caveman* ("Me fix bug. Bug gone."). Fewer words means the answer finishes sooner, because the model writes one word at a time. Code, paths and numbers stay complete. Switch it quickly by typing **`/short`**, **`/caveman`** or **`/normal`** in the chat.
+7. **Run the chat model on (v0.28):** where gpt-oss lives while it answers.
 
    | Choice | Where | Speed with gpt-oss:20b (rough guess) | Good for |
    |--------|-------|--------------------------------------|----------|
