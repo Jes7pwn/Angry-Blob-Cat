@@ -568,6 +568,12 @@ ipcMain.handle('models:list', async () => {
   return ollama.listModels(ollamaUrl);
 });
 
+// Models plus what each can do (tools, vision, thinking), for the marked drop-down.
+ipcMain.handle('models:info', async () => {
+  const { ollamaUrl } = settings.load();
+  return ollama.listModelInfo(ollamaUrl);
+});
+
 // Ask you yes/no in a pop-up before the assistant changes anything.
 async function askUser(text) {
   // Attach the pop-up to whichever window you can see (the big chat or the floating cat).
@@ -757,7 +763,10 @@ let currentIo = null; // the answer being made right now (only one at a time)
 async function runChat(history, io) {
   const s = settings.load();
   const enabled = enabledServices(s, io);
-  const anyTools = Object.values(enabled).some(Boolean);
+  // 🔧 A model that can't use tools would fail with "does not support tools".
+  // Ask Ollama first; if it says no, chat without tools instead of failing.
+  const toolsOk = await ollama.canUseTools(s.ollamaUrl, s.model);
+  const anyTools = toolsOk !== false && Object.values(enabled).some(Boolean);
   currentChat = new AbortController();
   currentIo = io;
   // ⚡ Only the newest messages of a long chat (old ones slow every answer down).

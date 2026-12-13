@@ -331,24 +331,55 @@ function friendlyError(message) {
 
 // ---------- Models ----------
 
+// Each model is marked with what it can do (from Ollama's /api/show):
+//   🔧 tools   👀 vision   💭 thinking   ⚠️ no tools   🧠 memory only (embedding model)
+function modelLabel({ name, capabilities: caps }) {
+  if (!caps) return name; // older Ollama: we don't know, so no marks
+  if (caps.includes('embedding') && !caps.includes('completion')) return `${name}  🧠 memory only`;
+  const marks = [caps.includes('tools') ? '🔧' : '⚠️ no tools', caps.includes('vision') ? '👀' : '', caps.includes('thinking') ? '💭' : ''];
+  return `${name}  ${marks.filter(Boolean).join(' ')}`;
+}
+let modelCaps = {}; // name -> capabilities (or null)
+
 async function loadModels() {
   const s = await window.assistant.getSettings();
   modelEl.replaceChildren();
   try {
-    const models = await window.assistant.listModels();
-    if (models.length === 0) {
+    const infos = await window.assistant.modelInfo();
+    if (infos.length === 0) {
       modelEl.add(new Option('No models yet: run "ollama pull llama3.2"', ''));
       return;
     }
-    models.forEach((name) => modelEl.add(new Option(name, name)));
-    // Use the saved model if it still exists, otherwise the first one.
-    modelEl.value = models.includes(s.model) ? s.model : models[0];
+    modelCaps = Object.fromEntries(infos.map((m) => [m.name, m.capabilities]));
+    // Chat models first; embedding-only models can't chat, so they go last and can't be picked.
+    const chatty = (m) => !(m.capabilities && m.capabilities.includes('embedding') && !m.capabilities.includes('completion'));
+    for (const m of [...infos.filter(chatty), ...infos.filter((m) => !chatty(m))]) {
+      const opt = new Option(modelLabel(m), m.name);
+      if (!chatty(m)) opt.disabled = true;
+      opt.title = m.capabilities ? `Can do: ${m.capabilities.join(', ')}` : 'Ollama did not say what this model can do';
+      modelEl.add(opt);
+    }
+    const names = infos.filter(chatty).map((m) => m.name);
+    // Use the saved model if it still exists, otherwise the first chat model
+    // (preferring one that can use tools).
+    const toolModel = infos.find((m) => chatty(m) && m.capabilities?.includes('tools'))?.name;
+    modelEl.value = names.includes(s.model) ? s.model : (toolModel || names[0] || '');
     if (modelEl.value !== s.model) await window.assistant.saveSettings({ model: modelEl.value });
+    showModelWarning();
   } catch (err) {
     // Not an error bubble: Ollama is often just still starting. main.js keeps
     // checking and tells us the moment it answers (onOllamaStatus below).
     modelEl.add(new Option('⏳ Waiting for Ollama…', ''));
   }
+}
+
+// Under the drop-down's tooltip: say plainly when the picked model can't use tools.
+function showModelWarning() {
+  const caps = modelCaps[modelEl.value];
+  modelEl.title = !caps ? 'Pick a model'
+    : caps.includes('tools') ? `Can do: ${caps.join(', ')}`
+    : 'This model can\'t use tools, so Gmail, files, search and the rest are off while it\'s picked. It will still chat.';
+  modelEl.classList.toggle('no-tools', !!caps && !caps.includes('tools'));
 }
 
 // main.js keeps checking Ollama and tells us when it comes up or goes away.
@@ -671,7 +702,7 @@ $('newChat').addEventListener('click', () => {
 });
 $('openSettings').addEventListener('click', openSettings);
 $('saveSettings').addEventListener('click', saveSettings);
-modelEl.addEventListener('change', () => window.assistant.saveSettings({ model: modelEl.value }));
+modelEl.addEventListener('change', () => { showModelWarning(); window.assistant.saveSettings({ model: modelEl.value }); });
 
 inputEl.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) {
