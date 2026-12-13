@@ -449,6 +449,7 @@ async function openSettings() {
   $('svcLearn').checked = s.services.learn;
   $('svcCrosswalk').checked = s.services.crosswalk;
   $('svcMcp').checked = !!s.services.mcp;
+  $('svcControl').checked = !!s.services.control;
   window.assistant.mcpStatus().then(showMcpStatus);
   $('dashEnabled').checked = s.dashboard.enabled;
   $('dashPort').value = String(s.dashboard.port);
@@ -649,7 +650,8 @@ async function saveSettings(event) {
       desk: $('svcDesk').checked,
       learn: $('svcLearn').checked,
       crosswalk: $('svcCrosswalk').checked,
-      mcp: $('svcMcp').checked
+      mcp: $('svcMcp').checked,
+      control: $('svcControl').checked
     },
     dashboard: {
       enabled: $('dashEnabled').checked,
@@ -1335,6 +1337,7 @@ function showMcpStatus(st) {
   }
 }
 window.assistant.onMcpStatus(showMcpStatus);
+$('controlOpenLog').addEventListener('click', () => window.assistant.controlOpenLog());
 $('mcpOpenConfig').addEventListener('click', () => window.assistant.mcpOpenConfig());
 $('mcpReload').addEventListener('click', async () => {
   $('mcpBadge').textContent = 'Connecting…';

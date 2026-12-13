@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('assistant', {
   modelInfo: () => ipcRenderer.invoke('models:info'),
   providersStatus: () => ipcRenderer.invoke('providers:status'),
   mcpStatus: () => ipcRenderer.invoke('mcp:status'),
+  controlOpenLog: () => ipcRenderer.invoke('control:openLog'),
   mcpReload: () => ipcRenderer.invoke('mcp:reload'),
   mcpOpenConfig: () => ipcRenderer.invoke('mcp:openConfig'),
   onMcpStatus: (fn) => ipcRenderer.on('mcp:status', (_e, st) => fn(st)),

@@ -40,6 +40,7 @@ const crosswalk = require('./crosswalk');
 const desk = require('./local/desk');
 const learn = require('./learn');
 const video = require('./video');
+const control = require('./local/control');
 
 // First lines of some text, for the Yes/No pop-up preview.
 const preview = (text, lines = 12) => {
@@ -892,6 +893,99 @@ const TOOLS = {
       required: ['id']
     },
     run: drive.read
+  },
+
+  // ---------- 🖱️ Computer control (src/local/control.js, Windows, off by default) ----------
+  // Looking is free; every click, typing and key press asks Yes/No first.
+  window_list: {
+    service: 'control',
+    description: 'List the open app windows (title, app name, handle). Use this first to find the window to work in.',
+    parameters: { type: 'object', properties: {} },
+    run: control.listTool
+  },
+  window_look: {
+    service: 'control',
+    description: 'Take a screenshot of ONE app window and describe it (buttons, text, errors). Use when the user asks about an app, or before clicking.',
+    parameters: {
+      type: 'object',
+      properties: {
+        window: { type: 'string', description: 'Window title, app name, or handle from window_list' },
+        question: { type: 'string', description: 'Optional: what to look for' }
+      },
+      required: ['window']
+    },
+    run: control.look
+  },
+  window_elements: {
+    service: 'control',
+    description: 'List the buttons, text boxes, menus and links inside a window, by name. Use these names with ui_click and ui_type.',
+    parameters: {
+      type: 'object',
+      properties: {
+        window: { type: 'string', description: 'Window title, app name, or handle' },
+        filter: { type: 'string', description: 'Optional: only elements whose name or type contains this' }
+      },
+      required: ['window']
+    },
+    run: control.elements
+  },
+  window_focus: {
+    service: 'control',
+    description: 'Bring a window to the front.',
+    parameters: { type: 'object', properties: { window: { type: 'string', description: 'Window title, app name, or handle' } }, required: ['window'] },
+    run: control.focus
+  },
+  ui_click: {
+    service: 'control',
+    description: 'Click a button or spot in a window (the user is asked first). Prefer "element" (a name from window_elements). ' +
+      'x/y are pixels in the window_look screenshot, only when there is no element name.',
+    parameters: {
+      type: 'object',
+      properties: {
+        window: { type: 'string', description: 'Window title, app name, or handle' },
+        element: { type: 'string', description: 'Name of the button/box/menu item to click' },
+        x: { type: 'number', description: 'Only without element: x in the window_look screenshot' },
+        y: { type: 'number', description: 'Only without element: y in the window_look screenshot' },
+        double: { type: 'boolean', description: 'Double-click' },
+        right: { type: 'boolean', description: 'Right-click' }
+      },
+      required: ['window']
+    },
+    precheck: async (args) => { args._preview = await control.clickPreview(args); },
+    confirm: (args) => args._preview,
+    run: control.click
+  },
+  ui_type: {
+    service: 'control',
+    description: 'Type text into a window (the user is asked first). Give "element" to click a text box first. Never for passwords.',
+    parameters: {
+      type: 'object',
+      properties: {
+        window: { type: 'string', description: 'Window title, app name, or handle' },
+        text: { type: 'string', description: 'The text to type' },
+        element: { type: 'string', description: 'Optional: name of the text box to type into' },
+        enter: { type: 'boolean', description: 'Press Enter after typing' }
+      },
+      required: ['window', 'text']
+    },
+    precheck: async (args) => { args._preview = await control.typePreview(args); },
+    confirm: (args) => args._preview,
+    run: control.type
+  },
+  ui_key: {
+    service: 'control',
+    description: 'Press a key or shortcut in a window, like "ctrl+s", "enter", "alt+f4", "shift+tab" (the user is asked first).',
+    parameters: {
+      type: 'object',
+      properties: {
+        window: { type: 'string', description: 'Window title, app name, or handle' },
+        keys: { type: 'string', description: 'Keys joined with +, e.g. ctrl+s' }
+      },
+      required: ['window', 'keys']
+    },
+    precheck: async (args) => { args._preview = await control.keyPreview(args); },
+    confirm: (args) => args._preview,
+    run: control.key
   }
 };
 
@@ -985,7 +1079,14 @@ const LABELS = {
   pc_search_files: 'Searching your files',
   pc_read_file: 'Reading a file',
   pc_open: 'Opening something',
-  pc_system_info: 'Checking your PC'
+  pc_system_info: 'Checking your PC',
+  window_list: '🪟 Looking at your open windows',
+  window_look: '👀 Looking at a window',
+  window_elements: '🧱 Finding buttons and boxes',
+  window_focus: '🪟 Switching windows',
+  ui_click: '🖱️ Clicking',
+  ui_type: '⌨️ Typing',
+  ui_key: '🎹 Pressing keys'
 };
 
 // Which service (in Settings -> Services) each tool belongs to.

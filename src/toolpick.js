@@ -38,6 +38,7 @@ const KEYWORDS = {
   crosswalk: /\b(crosswalk|instinct|agents?|book|booking|buy|order|reserve|reservation|call)\b/i,
   desk: /\b(screen|screenshot|clipboard|copied|paste|apps?|launch|open|volume|louder|quieter|mute|pause|play|media|remind|reminders?|timer|alarm|minutes?|hours?)\b/i,
   learn: /\b(calculate|math|convert|currency|formula|equation|flashcards?|quiz|study|units?)\b|\d\s*[-+*/^x×÷]\s*\d/i,
+  control: /\b(click|type (it |this )?in(to)?|fill in|press|window|button|menu|tab|switch to|focus|in (the )?app)\b/i,
   web: /\b(search|look up|news|weather|latest|current|price|https?|www)\b/i,
   memory: /\b(remember|forget|recall|my name|you know|preferences?|personality)\b/i
 };
