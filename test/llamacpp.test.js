@@ -1,0 +1,172 @@
+// test/llamacpp.test.js
+// 🦙 llama.cpp as the Local AI: model list, chat, thinking, pictures, memory search,
+// unloading for ComfyUI, and starting/stopping llama-server.
+//
+//   test ─► providers / localai / llama-server ─► fake llama-server (fixtures/fake-llama-server.js)
+require('./stub-electron');
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { makeServer } = require('./fixtures/fake-llama-server');
+const llamacpp = require('../src/llamacpp');
+const providers = require('../src/providers');
+const localAi = require('../src/localai');
+const llamaServer = require('../src/local/llama-server');
+
+let fake;
+let url;
+let s;
+test.before(async () => {
+  fake = makeServer();
+  await new Promise((r) => fake.server.listen(0, '127.0.0.1', r));
+  url = `http://127.0.0.1:${fake.server.address().port}`;
+  s = { localBackend: 'llamacpp', llamacpp: { url, manage: false }, speed: { device: 'auto', keepAlive: '30m' },
+    memory: { embedModel: 'embeddinggemma' }, ollamaUrl: 'http://127.0.0.1:1' };
+  localAi.configure({ settings: { load: () => s } });
+});
+test.after(() => fake.server.close());
+
+test('the model list marks pictures and memory-search models', async () => {
+  const infos = await llamacpp.listModelInfo(url);
+  const by = Object.fromEntries(infos.map((m) => [m.name, m.capabilities]));
+  assert.deepStrictEqual(by['Qwen3-8B-Q4_K_M'], ['completion', 'tools']);
+  assert.ok(by['Qwen3-VL-8B-Instruct-Q4_K_M'].includes('vision'));
+  assert.deepStrictEqual(by['embeddinggemma-300M-Q8_0'], ['embedding']);
+  const all = await providers.listAll(s);
+  assert.ok(all.every((m) => m.provider === 'llamacpp' && m.id === m.name));
+  assert.strictEqual(await providers.canUseTools(s, 'embeddinggemma-300M-Q8_0'), false);
+  assert.strictEqual(await providers.canUseTools(s, 'Qwen3-8B-Q4_K_M'), true);
+});
+
+test('Ollama-style names find the closest llama.cpp model', () => {
+  const models = [
+    { name: 'Qwen3-8B-Q4_K_M', capabilities: ['completion', 'tools'] },
+    { name: 'Qwen3-VL-8B-Instruct-Q4_K_M', capabilities: ['completion', 'tools', 'vision'] },
+    { name: 'embeddinggemma-300M-Q8_0', capabilities: ['embedding'] }
+  ];
+  assert.strictEqual(llamacpp.pickModel(models, 'qwen3-vl:8b', 'vision'), 'Qwen3-VL-8B-Instruct-Q4_K_M');
+  assert.strictEqual(llamacpp.pickModel(models, 'embeddinggemma', 'embedding'), 'embeddinggemma-300M-Q8_0');
+  assert.strictEqual(llamacpp.pickModel(models, 'nomic-embed-text', 'embedding'), 'embeddinggemma-300M-Q8_0'); // any embedder
+  assert.strictEqual(llamacpp.pickModel(models, 'Qwen3-8B-Q4_K_M'), 'Qwen3-8B-Q4_K_M');
+  assert.strictEqual(llamacpp.pickModel([], 'x', 'vision'), '');
+});
+
+test('chat streams text, reads tool calls, and sends thinking on/off', async () => {
+  let typed = '';
+  const r = await providers.chat({ s, spec: 'Qwen3-8B-Q4_K_M', think: 'off', onToken: (t) => { typed += t; },
+    messages: [{ role: 'user', content: 'hi' }] });
+  assert.strictEqual(r.content, 'Hello');
+  assert.strictEqual(typed, 'Hello');
+  assert.strictEqual(r.thinking, 'hmm');
+  const sent = fake.seen.filter((x) => x.url === '/v1/chat/completions').pop().body;
+  assert.strictEqual(sent.model, 'Qwen3-8B-Q4_K_M');
+  assert.strictEqual(sent.reasoning_effort, 'none');
+  assert.deepStrictEqual(sent.chat_template_kwargs, { enable_thinking: false });
+
+  const t = await providers.chat({ s, spec: 'Qwen3-8B-Q4_K_M', think: 'high', onToken: () => {},
+    tools: [{ type: 'function', function: { name: 'weather_get', parameters: {} } }],
+    messages: [{ role: 'user', content: 'weather?' }] });
+  assert.deepStrictEqual(t.toolCalls, [{ id: 'c1', function: { name: 'weather_get', arguments: { place: 'Oslo' } } }]);
+  assert.strictEqual(fake.seen.filter((x) => x.url === '/v1/chat/completions').pop().body.reasoning_effort, 'high');
+});
+
+test('a template that refuses the thinking setting gets asked again without it', async () => {
+  fake.state.rejectReasoning = true;
+  try {
+    const r = await providers.chat({ s, spec: 'Qwen3-8B-Q4_K_M', think: 'low', onToken: () => {}, messages: [{ role: 'user', content: 'hi' }] });
+    assert.strictEqual(r.content, 'Hello');
+    assert.ok(!('reasoning_effort' in fake.seen.filter((x) => x.url === '/v1/chat/completions').pop().body));
+  } finally { fake.state.rejectReasoning = false; }
+});
+
+test('the vision model gets the picture as an image part', async () => {
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]).toString('base64');
+  const text = await localAi.describe({ model: 'qwen3-vl:8b', prompt: 'what is it?', imageB64: png });
+  assert.strictEqual(text, 'Hello');
+  const sent = fake.seen.filter((x) => x.url === '/v1/chat/completions').pop().body;
+  assert.strictEqual(sent.model, 'Qwen3-VL-8B-Instruct-Q4_K_M');
+  const [txt, img] = sent.messages[0].content;
+  assert.deepStrictEqual(txt, { type: 'text', text: 'what is it?' });
+  assert.strictEqual(img.image_url.url, `data:image/png;base64,${png}`);
+});
+
+test('memory search uses the embedding model, in order', async () => {
+  const vecs = await localAi.embed('embeddinggemma', ['a', 'b']);
+  assert.deepStrictEqual(vecs, [[0, 1, 0], [1, 1, 0]]);
+  assert.strictEqual(fake.seen.filter((x) => x.url === '/v1/embeddings').pop().body.model, 'embeddinggemma-300M-Q8_0');
+});
+
+test('freeing the graphics card unloads only the loaded models', async () => {
+  await localAi.unloadAll();
+  const unloaded = fake.seen.filter((x) => x.url.startsWith('/models/unload')).map((x) => x.body.model).sort();
+  assert.deepStrictEqual(unloaded, ['Qwen3-8B-Q4_K_M', 'embeddinggemma-300M-Q8_0']);
+  assert.strictEqual(await localAi.online(), true);
+});
+
+test('llama-server settings: models folder, presets, flags', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'abc-models-'));
+  fs.writeFileSync(path.join(dir, 'Qwen3-8B-Q4_K_M.gguf'), '');
+  fs.writeFileSync(path.join(dir, 'embeddinggemma-300M-Q8_0.gguf'), '');
+  fs.writeFileSync(path.join(dir, 'mmproj-stray.gguf'), '');
+  fs.writeFileSync(path.join(dir, 'Big-00001-of-00002.gguf'), '');
+  fs.writeFileSync(path.join(dir, 'Big-00002-of-00002.gguf'), '');
+  fs.mkdirSync(path.join(dir, 'gemma-3-4b-it'));
+  fs.writeFileSync(path.join(dir, 'gemma-3-4b-it', 'gemma-3-4b-it-Q4_K_M.gguf'), '');
+  assert.deepStrictEqual(llamaServer.scanModels(dir).sort(),
+    ['Big-00001-of-00002', 'Qwen3-8B-Q4_K_M', 'embeddinggemma-300M-Q8_0', 'gemma-3-4b-it'].sort());
+
+  const cfg = { localBackend: 'llamacpp', speed: { device: 'ram', keepAlive: '30m' },
+    llamacpp: { url: 'http://127.0.0.1:8099', modelsDir: dir, contextSize: 8192, modelsMax: 2, extraArgs: '--flash-attn on --alias "my model"' } };
+  const ini = llamaServer.presetText(cfg);
+  assert.match(ini, /\[\*\]\nn-gpu-layers = 0\nc = 8192\nsleep-idle-seconds = 1800/);
+  assert.match(ini, /\[embeddinggemma-300M-Q8_0\]\nembeddings = true/);
+  assert.doesNotMatch(ini, /\[Qwen3/);
+  assert.doesNotMatch(llamaServer.presetText({ ...cfg, speed: { device: 'gpu', keepAlive: '-1' } }), /n-gpu-layers|sleep-idle/);
+  assert.deepStrictEqual(llamaServer.args(cfg, 'p.ini'), ['--host', '127.0.0.1', '--port', '8099', '--models-preset', 'p.ini',
+    '--models-max', '2', '--models-dir', dir, '--flash-attn', 'on', '--alias', 'my model']);
+  assert.strictEqual(llamaServer.keepAliveSeconds('2h'), 7200);
+  assert.strictEqual(llamaServer.keepAliveSeconds('-1'), -1);
+});
+
+test('the app starts llama-server, sees it answer, and stops it', { skip: process.platform === 'win32' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'abc-llama-'));
+  const exe = path.join(dir, 'llama-server');
+  const argsFile = path.join(dir, 'args.json');
+  fs.writeFileSync(exe, `#!/bin/sh\nexec "${process.execPath}" "${path.join(__dirname, 'fixtures', 'fake-llama-server.js')}" "$@"\n`);
+  fs.chmodSync(exe, 0o755);
+  process.env.FAKE_LLAMA_ARGS = argsFile;
+  llamaServer.configure({ userData: dir });
+  const port = 18000 + Math.floor(Math.random() * 1000);
+  const cfg = { localBackend: 'llamacpp', speed: { device: 'gpu', keepAlive: '30m' },
+    llamacpp: { url: `http://127.0.0.1:${port}`, manage: true, exePath: exe, modelsMax: 3 } };
+  try {
+    const r = await llamaServer.start(cfg);
+    assert.strictEqual(r.ok, true, r.message);
+    assert.strictEqual(r.ours, true);
+    assert.strictEqual(llamaServer.status().running, true);
+    assert.ok(fs.existsSync(path.join(dir, 'llama-presets.ini')));
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(argsFile, 'utf8')).slice(0, 4), ['--host', '127.0.0.1', '--port', String(port)]);
+    // Same settings again: no restart. Ollama picked: it stops.
+    await llamaServer.applySettings(cfg);
+    assert.strictEqual(llamaServer.status().running, true);
+    await llamaServer.applySettings({ ...cfg, localBackend: 'ollama' });
+    assert.strictEqual(llamaServer.status().running, false);
+    // Not ours to start: llama.cpp off, or "manage" off.
+    assert.strictEqual((await llamaServer.start({ ...cfg, llamacpp: { ...cfg.llamacpp, manage: false } })).ok, false);
+  } finally {
+    await llamaServer.stop();
+  }
+});
+
+test('a missing llama-server says how to install it', async () => {
+  llamaServer.configure({ userData: fs.mkdtempSync(path.join(os.tmpdir(), 'abc-llama-')) });
+  const saved = process.env.PATH;
+  process.env.PATH = '';
+  try {
+    const r = await llamaServer.start({ localBackend: 'llamacpp', speed: {}, llamacpp: { url: 'http://127.0.0.1:1', manage: true, exePath: '' } });
+    assert.strictEqual(r.ok, false);
+    assert.match(r.message, /winget install llama\.cpp/);
+  } finally { process.env.PATH = saved; }
+});

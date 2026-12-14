@@ -21,6 +21,12 @@ contextBridge.exposeInMainWorld('assistant', {
   onMcpStatus: (fn) => ipcRenderer.on('mcp:status', (_e, st) => fn(st)),
   providersSaveKey: (kind, key) => ipcRenderer.invoke('providers:saveKey', kind, key),
   checkOllama: () => ipcRenderer.invoke('ollama:check'),
+  // 🦙 Local AI (llama.cpp or Ollama)
+  localAiStatus: () => ipcRenderer.invoke('localai:status'),
+  localAiRestart: () => ipcRenderer.invoke('localai:restart'),
+  localAiOpenLog: () => ipcRenderer.invoke('localai:openLog'),
+  localAiPickExe: () => ipcRenderer.invoke('localai:pickExe'),
+  localAiPickModels: () => ipcRenderer.invoke('localai:pickModels'),
   onOllamaStatus: (callback) => ipcRenderer.on('ollama:status', (_event, st) => callback(st)),
   send: (messages) => ipcRenderer.invoke('chat:send', messages),
   stop: () => ipcRenderer.invoke('chat:stop'),

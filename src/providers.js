@@ -1,12 +1,15 @@
 // providers.js
 // ------------------------------------------------------------
-// 🧩 Where the AI model lives. One small interface, three kinds of "brain":
+// 🧩 Where the AI model lives. One small interface, four kinds of "brain":
 //
 //   model id in Settings            provider        where it runs
 //   ─────────────────────────────   ─────────────   ─────────────────────────────
-//   gpt-oss:20b                     ollama          Ollama on this PC (the default)
+//   Qwen3-8B-Q4_K_M  (no prefix)    your Local AI   this PC: llama.cpp (the default)
+//                                                   or Ollama (Settings → Services → Local AI)
+//   llamacpp:Qwen3-8B-Q4_K_M        llamacpp        llama.cpp's llama-server on this PC
+//   ollama:gpt-oss:20b              ollama          Ollama on this PC
 //   openai:qwen2.5-7b-instruct      openai          any OpenAI-compatible server:
-//                                                   LM Studio, llama.cpp, vLLM, Jan…
+//                                                   LM Studio, vLLM, Jan…
 //   claude:claude-opus-5-5          claude          ☁️ Anthropic's cloud (optional,
 //                                                   off until you turn it on + add a key)
 //
@@ -25,6 +28,7 @@
 const fs = require('fs');
 const path = require('path');
 const ollama = require('./ollama');
+const llamacpp = require('./llamacpp');
 
 let electron = null;
 try { electron = require('electron'); } catch { /* tests run without Electron */ }
@@ -35,11 +39,16 @@ const CLAUDE_CAPS = ['completion', 'tools', 'vision', 'thinking'];
 
 // ---------- Model ids ----------
 // "gpt-oss:20b" has a colon too, so only these exact prefixes mean another provider.
-function parseSpec(spec = '') {
-  const m = /^(openai|claude|ollama):(.+)$/.exec(String(spec));
-  return m ? { provider: m[1], name: m[2] } : { provider: 'ollama', name: String(spec) };
+// No prefix = your Local AI (s.localBackend): llama.cpp unless you picked Ollama.
+const LOCAL = ['llamacpp', 'ollama'];
+const localBackend = (s) => (s && s.localBackend === 'ollama' ? 'ollama' : 'llamacpp');
+const llamaUrl = (s) => trimUrl(s?.llamacpp?.url || 'http://127.0.0.1:8080');
+function parseSpec(spec = '', s) {
+  const m = /^(openai|claude|ollama|llamacpp):(.+)$/.exec(String(spec));
+  return m ? { provider: m[1], name: m[2] } : { provider: localBackend(s), name: String(spec) };
 }
 const isCloud = (spec) => parseSpec(spec).provider === 'claude';
+const isLocal = (spec, s) => LOCAL.includes(parseSpec(spec, s).provider);
 
 // ---------- 🔐 API keys (encrypted on disk, never in settings.json) ----------
 let keyDir = () => (electron?.app ? electron.app.getPath('userData') : require('os').tmpdir());
@@ -65,12 +74,12 @@ const hasKey = (kind) => !!readKey(kind);
 // [{ id, name, provider, capabilities: [...] | null, cloud }]
 async function listAll(s) {
   const out = [];
-  let ollamaErr = null;
+  let localErr = null;
+  const backend = localBackend(s);
   try {
-    for (const m of await ollama.listModelInfo(s.ollamaUrl)) {
-      out.push({ id: m.name, name: m.name, provider: 'ollama', capabilities: m.capabilities, cloud: false });
-    }
-  } catch (err) { ollamaErr = err; }
+    const models = backend === 'ollama' ? await ollama.listModelInfo(s.ollamaUrl) : await llamacpp.listModelInfo(llamaUrl(s));
+    for (const m of models) out.push({ id: m.name, name: m.name, provider: backend, capabilities: m.capabilities, cloud: false });
+  } catch (err) { localErr = err; }
 
   const oa = s.providers?.openai;
   if (oa?.enabled && oa.baseUrl) {
@@ -87,15 +96,21 @@ async function listAll(s) {
     for (const m of CLAUDE_MODELS) out.push({ id: `claude:${m}`, name: m, provider: 'claude', capabilities: CLAUDE_CAPS, cloud: true });
   }
 
-  if (!out.length && ollamaErr) throw ollamaErr;
+  if (!out.length && localErr) throw localErr;
   return out;
 }
 
 // Can this model use tools? true / false / null (don't know: just try).
 async function canUseTools(s, spec) {
-  const { provider, name } = parseSpec(spec);
+  const { provider, name } = parseSpec(spec, s);
   if (provider === 'claude') return true;
   if (provider === 'ollama') return ollama.canUseTools(s.ollamaUrl, name);
+  if (provider === 'llamacpp') {
+    try {
+      const m = (await llamacpp.listModelInfo(llamaUrl(s))).find((x) => x.name === name);
+      return m ? m.capabilities.includes('tools') : null;
+    } catch { return null; }
+  }
   return null;
 }
 
@@ -138,8 +153,17 @@ function openaiHeaders() {
   const key = readKey('openai');
   return { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) };
 }
+// A picture as a data: URL. We look at the first bytes to name the type.
+function imageUrl(b64) {
+  const mime = b64.startsWith('/9j/') ? 'jpeg' : b64.startsWith('UklGR') ? 'webp' : b64.startsWith('R0lGOD') ? 'gif' : 'png';
+  return `data:image/${mime};base64,${b64}`;
+}
 function toOpenAI(messages) {
   return withIds(messages).map((m) => {
+    if (m.images?.length) {
+      return { role: m.role, content: [{ type: 'text', text: String(m.content ?? '') },
+        ...m.images.map((b64) => ({ type: 'image_url', image_url: { url: imageUrl(String(b64)) } }))] };
+    }
     if (m.role === 'assistant' && m.tool_calls?.length) {
       return { role: 'assistant', content: m.content || '', tool_calls: m.tool_calls.map((c) => ({
         id: c.id, type: 'function', function: { name: c.function.name, arguments: JSON.stringify(argsObject(c.function.arguments)) }
@@ -161,6 +185,26 @@ async function chatOpenAI({ s, name, messages, tools, onToken, signal }) {
     method: 'POST', headers: openaiHeaders(), body: JSON.stringify(body), signal
   });
   if (!res.ok) throw new Error(`The model server answered ${res.status}: ${await res.text()}`);
+  return readOpenAIStream(res.body, onToken);
+}
+
+// ---------- Provider: 🦙 llama.cpp (this PC, the default) ----------
+// Same OpenAI-style chat as above, plus thinking on/off. If the model's template
+// doesn't accept our thinking setting, we ask once more without it.
+async function chatLlamaCpp({ s, name, messages, tools, onToken, signal, think }) {
+  const body = { model: name, messages: toOpenAI(messages), stream: true, ...llamacpp.thinkFields(think) };
+  if (tools?.length) body.tools = tools;
+  const post = () => fetch(`${llamaUrl(s)}/v1/chat/completions`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal
+  });
+  let res = await post();
+  if (!res.ok && 'reasoning_effort' in body) {
+    const text = await res.text();
+    if (!/reason|think|template/i.test(text)) throw new Error(`llama.cpp answered ${res.status}: ${text}`);
+    delete body.reasoning_effort; delete body.chat_template_kwargs;
+    res = await post();
+  }
+  if (!res.ok) throw new Error(`llama.cpp answered ${res.status}: ${await res.text()}`);
   return readOpenAIStream(res.body, onToken);
 }
 
@@ -293,14 +337,15 @@ function chooseModel(s, { text = '', attachments = false, active = {} } = {}) {
 
 // ---------- The one entry point ----------
 async function chat(opts) {
-  const { provider, name } = parseSpec(opts.spec);
+  const { provider, name } = parseSpec(opts.spec, opts.s);
   if (provider === 'openai') return chatOpenAI({ ...opts, name });
   if (provider === 'claude') return chatClaude({ ...opts, name });
+  if (provider === 'llamacpp') return chatLlamaCpp({ ...opts, name });
   return chatOllama({ ...opts, name });
 }
 
 module.exports = {
-  parseSpec, isCloud, listAll, chooseModel, canUseTools, chat, saveKey, hasKey, CLAUDE_MODELS,
+  parseSpec, isCloud, isLocal, localBackend, llamaUrl, listAll, chooseModel, canUseTools, chat, saveKey, hasKey, CLAUDE_MODELS,
   // for tests
   _test: { withIds, toOpenAI, toClaude, readOpenAIStream, claudeTools, setKeyDir: (fn) => { keyDir = fn; } }
 };

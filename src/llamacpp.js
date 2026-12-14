@@ -1,0 +1,138 @@
+// llamacpp.js
+// ------------------------------------------------------------
+// 🦙 Talks to llama.cpp's "llama-server", the default local AI.
+// It runs a small web server at http://127.0.0.1:8080, like Ollama does
+// at :11434, but it speaks the OpenAI-style API.
+//
+// We run it in "router mode": one server, many models. It loads a model
+// the first time a message asks for it and unloads old ones when full.
+//
+//   App ──(model: "Qwen3-8B-Q4_K_M", messages, tools)──► llama-server router
+//                                                          ├─ Qwen3-8B…   (chat)
+//                                                          ├─ gemma-3-4b… (+ mmproj = sees pictures)
+//                                                          └─ embeddinggemma… (memory search)
+//
+// Endpoints we use (docs: github.com/ggml-org/llama.cpp/tree/master/tools/server):
+//   GET  /health               is it up?
+//   GET  /models               every model + status (loaded/unloaded) + what it takes in (text, image)
+//   POST /v1/chat/completions  chat (streamed), tools, pictures
+//   POST /v1/embeddings        memory search
+//   POST /models/load|unload   warm up / free the graphics card
+// ------------------------------------------------------------
+
+const trim = (u) => String(u || '').replace(/\/+$/, '');
+
+async function health(baseUrl) {
+  const res = await fetch(`${trim(baseUrl)}/health`, { signal: AbortSignal.timeout(3000) });
+  return res.ok;
+}
+
+// ---------- 📋 Models ----------
+// Router mode lists models at /models; a server started with one model (-m) only has /v1/models.
+async function rawModels(baseUrl) {
+  let res = await fetch(`${trim(baseUrl)}/models`, { signal: AbortSignal.timeout(5000) }).catch(() => null);
+  if (!res || !res.ok) res = await fetch(`${trim(baseUrl)}/v1/models`, { signal: AbortSignal.timeout(5000) });
+  if (!res.ok) throw new Error(`llama.cpp answered ${res.status}`);
+  const data = await res.json();
+  return Array.isArray(data.data) ? data.data : (Array.isArray(data.models) ? data.models : []);
+}
+
+// What can it do? We can tell without loading the model:
+//   📝 every model: completion          🧠 name has "embed": embedding (memory search only)
+//   👀 input_modalities has "image": vision
+// Tools: llama-server supports them for every chat model (its --jinja templates are on by
+// default), so we mark chat models "tools". A model whose template can't do tools still answers.
+function capsOf(m) {
+  const id = String(m.id || m.name || '');
+  if (/embed/i.test(id)) return ['embedding'];
+  const caps = ['completion', 'tools'];
+  const inputs = m.architecture?.input_modalities || [];
+  if (inputs.includes('image')) caps.push('vision');
+  return caps;
+}
+
+// [{ name, capabilities, status }]
+async function listModelInfo(baseUrl) {
+  return (await rawModels(baseUrl)).map((m) => ({
+    name: String(m.id || m.name),
+    capabilities: capsOf(m),
+    status: m.status?.value || (m.status ? String(m.status) : 'loaded')
+  }));
+}
+async function listModels(baseUrl) {
+  return (await listModelInfo(baseUrl)).map((m) => m.name);
+}
+
+// ---------- 🔎 Find a model by a friendly name ----------
+// Settings may still hold Ollama-style names ("qwen3-vl:8b", "embeddinggemma"), but llama.cpp
+// names models after their files ("Qwen3-VL-8B-Instruct-Q4_K_M"). We match loosely:
+//   1. exact name                       2. every word of the wanted name is in the model name
+//   3. any model that fits the job (vision / embedding)   4. nothing ('')
+const words = (s) => String(s).toLowerCase().split(/[^a-z0-9.]+/).filter(Boolean);
+function pickModel(models, wanted, kind) {
+  const names = models.map((m) => m.name);
+  if (wanted && names.includes(wanted)) return wanted;
+  const fits = (m) => (kind === 'vision' ? m.capabilities.includes('vision')
+    : kind === 'embedding' ? m.capabilities.includes('embedding') : !m.capabilities.includes('embedding'));
+  const w = words(wanted);
+  if (w.length) {
+    const hit = models.find((m) => fits(m) && w.every((x) => m.name.toLowerCase().includes(x)))
+      || models.find((m) => fits(m) && m.name.toLowerCase().includes(w[0]));
+    if (hit) return hit.name;
+  }
+  return models.find(fits)?.name || '';
+}
+async function resolveModel(baseUrl, wanted, kind) {
+  try { return pickModel(await listModelInfo(baseUrl), wanted, kind); } catch { return wanted || ''; }
+}
+
+// ---------- 💭 Thinking on/off ----------
+// llama-server passes "reasoning_effort" to the model's chat template:
+//   off ─► "none" (thinking switched off; Qwen also gets enable_thinking: false)
+//   low/medium/high ─► that level      default ─► nothing sent (the model decides)
+function thinkFields(think) {
+  if (!think || think === 'default') return {};
+  if (think === 'off') return { reasoning_effort: 'none', chat_template_kwargs: { enable_thinking: false } };
+  return { reasoning_effort: think };
+}
+
+// ---------- 🧠 Memory search ----------
+async function embed(baseUrl, model, texts) {
+  const res = await fetch(`${trim(baseUrl)}/v1/embeddings`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model, input: texts }),
+    signal: AbortSignal.timeout(120000)
+  });
+  if (!res.ok) {
+    const t = await res.text();
+    if (res.status === 404 || /not found|unknown model/i.test(t)) {
+      throw Object.assign(new Error(`No embedding model "${model}" in llama.cpp. Put an embedding .gguf (for example embeddinggemma-300M-Q8_0.gguf) in your models folder.`), { missing: true });
+    }
+    throw new Error(`llama.cpp answered ${res.status}: ${t.slice(0, 200)}`);
+  }
+  const { data = [] } = await res.json();
+  return data.sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map((d) => d.embedding);
+}
+
+// ---------- ⚡ Load / unload ----------
+async function load(baseUrl, model) {
+  if (!model) return;
+  await fetch(`${trim(baseUrl)}/models/load`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model }), signal: AbortSignal.timeout(120000)
+  }).catch(() => {});
+}
+// Unload every loaded model (frees the graphics card for ComfyUI). The router loads
+// a model again by itself the next time a message asks for it.
+async function unloadAll(baseUrl) {
+  let models = [];
+  try { models = await listModelInfo(baseUrl); } catch { return; }
+  await Promise.all(models.filter((m) => ['loaded', 'loading', 'sleeping'].includes(m.status)).map((m) =>
+    fetch(`${trim(baseUrl)}/models/unload?wait=1`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: m.name }), signal: AbortSignal.timeout(20000)
+    }).catch(() => {})));
+}
+
+module.exports = { health, listModels, listModelInfo, pickModel, resolveModel, thinkFields, embed, load, unloadAll, capsOf };

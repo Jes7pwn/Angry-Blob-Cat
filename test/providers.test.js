@@ -5,8 +5,13 @@ const assert = require('node:assert');
 const providers = require('../src/providers');
 const { withIds, toOpenAI, toClaude, readOpenAIStream } = providers._test;
 
-test('model ids name their provider; a bare name is Ollama', () => {
-  assert.deepStrictEqual(providers.parseSpec('gpt-oss:20b'), { provider: 'ollama', name: 'gpt-oss:20b' });
+test('model ids name their provider; a bare name is your Local AI (llama.cpp unless you picked Ollama)', () => {
+  assert.deepStrictEqual(providers.parseSpec('gpt-oss:20b'), { provider: 'llamacpp', name: 'gpt-oss:20b' });
+  assert.deepStrictEqual(providers.parseSpec('gpt-oss:20b', { localBackend: 'ollama' }), { provider: 'ollama', name: 'gpt-oss:20b' });
+  assert.deepStrictEqual(providers.parseSpec('ollama:gpt-oss:20b'), { provider: 'ollama', name: 'gpt-oss:20b' });
+  assert.deepStrictEqual(providers.parseSpec('llamacpp:Qwen3-8B', { localBackend: 'ollama' }), { provider: 'llamacpp', name: 'Qwen3-8B' });
+  assert.strictEqual(providers.isLocal('Qwen3-8B'), true);
+  assert.strictEqual(providers.isLocal('claude:claude-opus-5-5'), false);
   assert.deepStrictEqual(providers.parseSpec('openai:qwen2.5-7b'), { provider: 'openai', name: 'qwen2.5-7b' });
   assert.deepStrictEqual(providers.parseSpec('claude:claude-opus-5-5'), { provider: 'claude', name: 'claude-opus-5-5' });
   assert.strictEqual(providers.isCloud('claude:claude-opus-5-5'), true);

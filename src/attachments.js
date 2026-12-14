@@ -25,7 +25,7 @@ const { pathToFileURL } = require('url');
 let ctx = {
   dir: () => '',                       // where copies are kept
   settings: null,                      // settings.js
-  ollamaChat: null                     // ollama.chat (for the vision model)
+  describe: null                       // localai.describe (the vision model, on llama.cpp or Ollama)
 };
 function configure(options) { ctx = { ...ctx, ...options }; }
 
@@ -217,19 +217,20 @@ async function describeImage(a, question) {
     'If it is a screenshot of code or an error, copy the code/error text exactly. ' +
     `The user's message about it was: "${String(question || '').slice(0, 500)}". Answer in plain sentences.`;
   try {
-    const reply = await ctx.ollamaChat({
-      baseUrl: s.ollamaUrl,
+    const answer = await ctx.describe({
       model,
-      messages: [{ role: 'user', content: prompt, images: [fs.readFileSync(a.path).toString('base64')] }],
-      keepAlive: s.vision.keepAlive || '5m',
-      onToken: () => {}
+      prompt,
+      imageB64: fs.readFileSync(a.path).toString('base64'),
+      keepAlive: s.vision.keepAlive || '5m'
     });
-    const text = reply.content.trim() || '(The vision model gave no description.)';
+    const text = String(answer || '').trim() || '(The vision model gave no description.)';
     looked.set(a.id, text);
     return text;
   } catch (err) {
     if (/not found|pull/i.test(err.message)) {
-      return `(I can't see pictures yet: the vision model "${model}" isn't installed. In a terminal run:  ollama pull ${model})`;
+      return s.localBackend === 'ollama'
+        ? `(I can't see pictures yet: the vision model "${model}" isn't installed. In a terminal run:  ollama pull ${model})`
+        : '(I can\'t see pictures yet: no llama.cpp model can see. Put a vision model folder (the .gguf plus its mmproj-….gguf) in your models folder.)';
     }
     return `(The vision model couldn't look at it: ${err.message})`;
   }

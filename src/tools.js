@@ -151,10 +151,13 @@ const TOOLS = {
       'Windows shows an admin pop-up and the screen goes black for a few seconds. Only use it when the user asks to reset ' +
       'or fix the graphics/NVIDIA driver. Tip to share: Win+Ctrl+Shift+B is the quicker built-in reset to try first.',
     parameters: { type: 'object', properties: {} },
-    confirm: () => 'Reset the NVIDIA driver and restart Ollama?\n\n' +
+    confirm: () => 'Reset the NVIDIA driver and restart the local AI?\n\n' +
       '• Windows will ask for admin rights.\n• Your screen goes black for a few seconds.\n' +
       '• Games or apps using the GPU may close.\n\nQuick tip: Win + Ctrl + Shift + B is a lighter reset to try first.',
-    run: () => gpuReset.resetNvidiaDriver({ ollamaUrl: require('./settings').load().ollamaUrl })
+    run: async () => {
+      const r = await gpuReset.resetNvidiaDriver({ ollamaUrl: require('./settings').load().ollamaUrl, restartAi: () => require('./localai').restart() });
+      return [r.result, r.ai].filter(Boolean).join('\n');
+    }
   },
 
   // ---------- Images (ComfyUI) ----------

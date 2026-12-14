@@ -18,7 +18,7 @@
 //
 //   every note ──► cut into chunks (~700 letters)
 //              ──► each chunk -> list of numbers that capture its MEANING
-//                  (an "embedding", made by a small Ollama model)
+//                  (an "embedding", made by a small local model)
 //              ──► saved in memory-index.json
 //
 //   your question ──► its numbers ──► the chunks whose numbers are
@@ -129,26 +129,17 @@ let indexing = null;    // promise while building
 let status = { state: 'idle', chunks: 0, notes: 0, detail: '' };
 
 function loadIndex() {
-  if (index) return index;
+  // Vectors from another model (or the other Local AI) don't mix: start over when it changes.
+  const key = `${cfg().localBackend === 'ollama' ? '' : 'llamacpp:'}${mem().embedModel}`;
+  if (index && index.model === key) return index;
   try { index = JSON.parse(fs.readFileSync(indexFile(), 'utf8')); } catch { index = null; }
-  if (!index || index.model !== mem().embedModel) index = { model: mem().embedModel, files: {} };
+  if (!index || index.model !== key) index = { model: key, files: {} };
   return index;
 }
 
 async function embed(texts) {
-  const s = cfg();
-  const res = await fetch(`${s.ollamaUrl}/api/embed`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: mem().embedModel, input: texts, keep_alive: '30m' }),
-    signal: AbortSignal.timeout(120000)
-  });
-  if (!res.ok) {
-    const t = await res.text();
-    if (/not found/i.test(t)) throw Object.assign(new Error(`The embedding model isn't installed. Run:  ollama pull ${mem().embedModel}`), { missing: true });
-    throw new Error(`Ollama answered ${res.status}: ${t.slice(0, 200)}`);
-  }
-  return (await res.json()).embeddings;
+  // localai.js sends it to llama.cpp or Ollama, whichever is your Local AI.
+  return require('./localai').embed(mem().embedModel, texts);
 }
 
 // Cut a note into chunks of about 700 letters, on paragraph breaks.
