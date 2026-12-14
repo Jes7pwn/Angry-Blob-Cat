@@ -16,8 +16,8 @@
 <body>
   <!-- Top bar: model picker and buttons -->
   <header>
-    <select id="model" title="Which Ollama model answers you"></select>
-    <button id="refreshModels" title="Check Ollama again and reload the model list">↻</button>
+    <select id="model" title="Which model answers you"></select>
+    <button id="refreshModels" title="Check the Local AI again and reload the model list">↻</button>
     <button id="newChat" title="Start a new conversation">New</button>
     <button id="musicOpen" title="Open YouTube Music (sign in, browse)">🎵</button>
     <button id="voiceToggle" title="Read answers aloud (on/off)">🔇</button>
@@ -136,9 +136,33 @@
         <p class="note">Link the services Angry Blob Cat can use. Turn one off and it can't touch it.</p>
 
         <div class="service">
-          <div class="service-head"><strong>🧠 Ollama</strong> <span id="ollamaBadge" class="badge">…</span></div>
-          <p class="note">The AI brain, running on your PC.</p>
-          <label>Address <input id="ollamaUrl" placeholder="http://127.0.0.1:11434" /></label>
+          <div class="service-head"><strong>🧠 Local AI</strong> <span id="ollamaBadge" class="badge">…</span></div>
+          <p class="note"><b>Quick tip:</b> install llama.cpp once in a terminal with <code>winget install llama.cpp</code>, then pick your folder of .gguf models below. The AI brain runs on your PC.</p>
+          <label>Run models with
+            <select id="localBackend">
+              <option value="llamacpp">🦙 llama.cpp (default)</option>
+              <option value="ollama">Ollama</option>
+            </select>
+          </label>
+          <div id="llamaBox">
+            <label class="check"><input type="checkbox" id="llamaManage" /> Start llama-server for me (it stops when the app closes)</label>
+            <label>Models folder (.gguf files)</label>
+            <div class="row left"><input id="llamaModelsDir" placeholder="D:\AI\models" /> <button type="button" id="llamaPickModels">Browse…</button></div>
+            <label>llama-server.exe</label>
+            <div class="row left"><input id="llamaExe" placeholder="found automatically" /> <button type="button" id="llamaPickExe">Browse…</button></div>
+            <label>Address <input id="llamaUrl" placeholder="http://127.0.0.1:8080" /></label>
+            <label>Context size (tokens; more = more memory) <input id="llamaCtx" type="number" min="2048" step="1024" /></label>
+            <label>Extra llama-server flags <input id="llamaExtra" placeholder="--flash-attn on" /></label>
+            <p class="note">👀 A model that can see pictures goes in its own folder, next to its <code>mmproj-….gguf</code> file. 🧠 A model with "embed" in its name is used for memory search.</p>
+            <p id="llamaStatus" class="note"></p>
+            <div class="row left">
+              <button type="button" id="llamaRestart">Restart llama-server</button>
+              <button type="button" id="llamaLog">Open log</button>
+            </div>
+          </div>
+          <div id="ollamaBox">
+            <label>Ollama address <input id="ollamaUrl" placeholder="http://127.0.0.1:11434" /></label>
+          </div>
         </div>
 
         <div class="service">
@@ -236,7 +260,7 @@
           <div class="service-head">
             <strong>👀 Vision (pictures you attach)</strong> <span id="visionBadge" class="badge">…</span>
           </div>
-          <p class="note">gpt-oss can't see pictures, so a small vision model looks at them first and tells it what's there. Install one once in a terminal: <code>ollama pull qwen3-vl:8b</code> (about 6 GB). Leave empty to turn it off.</p>
+          <p class="note">gpt-oss can't see pictures, so a small vision model looks at them first and tells it what's there. llama.cpp: put a vision model folder (its .gguf plus <code>mmproj-….gguf</code>) in your models folder; the closest name is used. Ollama: <code>ollama pull qwen3-vl:8b</code> (about 6 GB). Leave empty to turn it off.</p>
           <label>Vision model <input id="visionModel" list="visionModels" placeholder="qwen3-vl:8b" /></label>
           <datalist id="visionModels"></datalist>
         </div>
@@ -527,8 +551,8 @@
           <label class="check"><input type="checkbox" id="memOn" /> Remember things about me between chats</label>
           <label class="check"><input type="checkbox" id="memRecall" /> Before each answer, look up matching memories and notes</label>
           <label class="check"><input type="checkbox" id="memVault" /> Search my whole Obsidian vault too (not just memories)</label>
-          <label>Embedding model (Ollama) <input id="memModel" placeholder="embeddinggemma" /></label>
-          <p class="note">Install it once in a terminal: <code>ollama pull embeddinggemma</code></p>
+          <label>Embedding model <input id="memModel" placeholder="embeddinggemma" /></label>
+          <p class="note">llama.cpp: put an embedding .gguf (for example <code>embeddinggemma-300M-Q8_0.gguf</code>) in your models folder; the closest name is used. Ollama: <code>ollama pull embeddinggemma</code></p>
           <p id="memStatus" class="note"></p>
           <div class="row left">
             <button type="button" id="memReindex">Rebuild index</button>
@@ -541,7 +565,7 @@
           <legend>⚡ Speed</legend>
           <label>Keep the model loaded
             <select id="keepAlive">
-              <option value="5m">5 minutes (Ollama's default)</option>
+              <option value="5m">5 minutes</option>
               <option value="30m">30 minutes</option>
               <option value="2h">2 hours</option>
               <option value="-1">Always (uses graphics memory)</option>

@@ -14,8 +14,21 @@ const { app } = require('electron');
 
 // The values used the very first time, before you change anything.
 const DEFAULTS = {
+  // 🦙 Local AI: the program on this PC that runs the models (src/localai.js).
+  //   'llamacpp' (default) = llama.cpp's llama-server, started by the app (src/local/llama-server.js)
+  //   'ollama'             = Ollama (its own tray app)
+  localBackend: 'llamacpp',
+  // llama.cpp settings
+  //   url         where llama-server listens
+  //   manage      true = the app starts/stops llama-server; false = you run it yourself
+  //   exePath     llama-server.exe ('' = look in PATH and the usual install folders)
+  //   modelsDir   your folder of .gguf models ('' = llama.cpp's download cache)
+  //   contextSize how much chat the model reads at once (tokens). More = more memory.
+  //   modelsMax   how many models may be loaded together (chat + vision + memory search)
+  //   extraArgs   more llama-server flags, e.g. "--flash-attn on"
+  llamacpp: { url: 'http://127.0.0.1:8080', manage: true, exePath: '', modelsDir: '', contextSize: 16384, modelsMax: 3, extraArgs: '' },
   ollamaUrl: 'http://127.0.0.1:11434', // where Ollama listens on your PC
-  model: '',                            // empty = pick the first model Ollama has
+  model: '',                            // empty = pick the first model the Local AI has
   hotkey: 'Control+Shift+Space',        // shortcut that shows/hides the window
   startWithWindows: false,             // open quietly (as the buddy) when you log in
   services: { google: true, web: true, obsidian: true, pc: true, code: true, music: true, images: false, system: true, github: false, desk: true, learn: true, crosswalk: false, mcp: false, control: false }, // the service linker: which services are on
@@ -29,7 +42,8 @@ const DEFAULTS = {
   // 🎬 Videos (src/video.js): Wan 2.2 5B in ComfyUI. quality fast = 864×480, hd = 1280×704. gif = also make a .gif
   video: { enabled: true, quality: 'fast', seconds: 4, gif: false, workflow: '' },
   // 🧠 Memory: Personality.md + Memories.md in your vault ("Angry Blob Cat" folder),
-  // and meaning-search (RAG) over your notes with a small Ollama embedding model.
+  // and meaning-search (RAG) over your notes with a small embedding model
+  // (llama.cpp: the closest name in your models folder, e.g. embeddinggemma-300M-Q8_0).
   memory: { enabled: true, folder: 'Angry Blob Cat', autoRecall: true, indexVault: true, embedModel: 'embeddinggemma', minScore: 0.4 },
   // ⚡ Speed
   //   keepAlive    keep the chat model loaded this long after answering (no reload wait)
@@ -40,8 +54,8 @@ const DEFAULTS = {
   speed: { keepAlive: '30m', thinking: 'low', lastThinking: 'low', historyLimit: 30, warmUp: true, style: 'normal', device: 'auto', toolPicking: true }, // style: normal | short | caveman; toolPicking: send only the tools a message needs (src/toolpick.js)
   // device: where the chat model runs. gpu = graphics card (fastest), ram = system RAM on the CPU (slower,
   // leaves the graphics card free), auto = graphics card, but RAM while ComfyUI is drawing or animating.
-  // 🧩 Models (src/providers.js). The default is ALWAYS a local Ollama model.
-  //   openai  an OpenAI-compatible server on this PC (LM Studio :1234, llama.cpp :8080, vLLM :8000)
+  // 🧩 Models (src/providers.js). The default is ALWAYS a local model (llama.cpp or Ollama).
+  //   openai  another OpenAI-compatible server (LM Studio :1234, vLLM :8000)
   //   claude  ☁️ optional cloud model; off until you turn it on and save a key (encrypted in claude-key.bin)
   providers: {
     openai: { enabled: false, baseUrl: 'http://127.0.0.1:1234/v1' },
@@ -133,6 +147,7 @@ function load() {
     const saved = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
     // "localhost" can mean the IPv6 address ::1 in Node.js, but Ollama on Windows only
     // listens on 127.0.0.1, so "localhost" can fail even while Ollama runs. Use the number.
+    if (saved.llamacpp?.url) saved.llamacpp.url = String(saved.llamacpp.url).replace(/\/\/localhost(?=[:/]|$)/i, '//127.0.0.1');
     if (saved.ollamaUrl) saved.ollamaUrl = String(saved.ollamaUrl).replace(/\/\/localhost(?=[:/]|$)/i, '//127.0.0.1');
     // saved values win over defaults; services are merged so new ones get their default
     return { ...DEFAULTS, ...saved, services: { ...DEFAULTS.services, ...(saved.services || {}) },
@@ -143,6 +158,7 @@ function load() {
       voice: { ...DEFAULTS.voice, ...(saved.voice || {}) },
       memory: { ...DEFAULTS.memory, ...(saved.memory || {}) },
       speed: { ...DEFAULTS.speed, ...(saved.speed || {}) },
+      llamacpp: { ...DEFAULTS.llamacpp, ...(saved.llamacpp || {}) },
       buddy: { ...DEFAULTS.buddy, ...(saved.buddy || {}) },
       vision: { ...DEFAULTS.vision, ...(saved.vision || {}) },
       search: { ...DEFAULTS.search, ...(saved.search || {}) },

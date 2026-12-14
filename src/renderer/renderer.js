@@ -252,12 +252,14 @@ async function send() {
   if (heard) window.assistant.buddyReact(heard);
 
   if (!modelEl.value) {
-    // Maybe Ollama only just started: check once more before complaining.
+    // Maybe the Local AI only just started: check once more before complaining.
     const { up } = await window.assistant.checkOllama();
     if (up) await loadModels();
   }
   if (!modelEl.value) {
-    addBubble('error', 'I can\'t reach Ollama yet. Make sure it\'s running (llama icon in the tray), then click ↻ at the top. If it is running, check the address in ⚙ Settings → Services.');
+    addBubble('error', localAiName === 'Ollama'
+      ? 'I can\'t reach Ollama yet. Make sure it\'s running (llama icon in the tray), then click ↻ at the top. If it is running, check the address in ⚙ Settings → Services.'
+      : 'I can\'t reach llama.cpp yet, or it has no models. Open ⚙ Settings → Services → Local AI: pick your models folder (and llama-server.exe if it wasn\'t found), then click ↻ at the top.');
     return;
   }
 
@@ -337,7 +339,9 @@ async function send() {
 
 function friendlyError(message) {
   if (/fetch failed|ECONNREFUSED/i.test(message)) {
-    return 'I can\'t reach Ollama. Start the Ollama app (look for the llama icon in your tray), then try again.';
+    return localAiName === 'Ollama'
+      ? 'I can\'t reach Ollama. Start the Ollama app (look for the llama icon in your tray), then try again.'
+      : 'I can\'t reach llama.cpp. Check ⚙ Settings → Services → Local AI (click "Open log" to see why it stopped), then try again.';
   }
   if (/does not support tools/i.test(message)) {
     return 'This model can\'t use tools (Gmail, Calendar, Drive). Pick a model like gpt-oss:20b at the top, or disconnect Google in ⚙ Settings.';
@@ -347,7 +351,7 @@ function friendlyError(message) {
 
 // ---------- Models ----------
 
-// Each model is marked with what it can do (from Ollama's /api/show):
+// Each model is marked with what it can do (Ollama's /api/show, or llama.cpp's /models):
 //   🔧 tools   👀 vision   💭 thinking   ⚠️ no tools   🧠 memory only (embedding model)
 function modelLabel({ id, name, capabilities: caps, cloud, provider }) {
   const shown = provider === 'openai' ? `${name} (server)` : (id || name);
@@ -358,15 +362,18 @@ function modelLabel({ id, name, capabilities: caps, cloud, provider }) {
   return `${name}  ${marks.filter(Boolean).join(' ')}`;
 }
 let modelCaps = {}; // id -> capabilities (or null)
+let localAiName = 'llama.cpp'; // which Local AI is on: 'llama.cpp' or 'Ollama' (from Settings)
 let modelInfos = []; // everything the drop-down lists (also fills the quick/backup model pickers)
 
 async function loadModels() {
   const s = await window.assistant.getSettings();
+  localAiName = s.localBackend === 'ollama' ? 'Ollama' : 'llama.cpp';
   modelEl.replaceChildren();
   try {
     const infos = await window.assistant.modelInfo();
     if (infos.length === 0) {
-      modelEl.add(new Option('No models yet: run "ollama pull llama3.2"', ''));
+      modelEl.add(new Option(localAiName === 'Ollama' ? 'No models yet: run "ollama pull llama3.2"'
+        : 'No models yet: put .gguf files in your models folder (⚙ Settings → Services)', ''));
       return;
     }
     modelCaps = Object.fromEntries(infos.map((m) => [m.id, m.capabilities]));
@@ -376,7 +383,7 @@ async function loadModels() {
     for (const m of [...infos.filter(chatty), ...infos.filter((m) => !chatty(m))]) {
       const opt = new Option(modelLabel(m), m.id);
       if (!chatty(m)) opt.disabled = true;
-      opt.title = m.capabilities ? `Can do: ${m.capabilities.join(', ')}` : 'Ollama did not say what this model can do';
+      opt.title = m.capabilities ? `Can do: ${m.capabilities.join(', ')}` : `${localAiName} did not say what this model can do`;
       modelEl.add(opt);
     }
     const names = infos.filter(chatty).map((m) => m.id);
@@ -390,7 +397,7 @@ async function loadModels() {
   } catch (err) {
     // Not an error bubble: Ollama is often just still starting. main.js keeps
     // checking and tells us the moment it answers (onOllamaStatus below).
-    modelEl.add(new Option('⏳ Waiting for Ollama…', ''));
+    modelEl.add(new Option(`⏳ Waiting for ${localAiName}…`, ''));
   }
 }
 
@@ -406,14 +413,14 @@ function showModelWarning() {
 // main.js keeps checking Ollama and tells us when it comes up or goes away.
 window.assistant.onOllamaStatus(({ up }) => {
   if (up) loadModels();
-  else { modelEl.replaceChildren(new Option('⏳ Waiting for Ollama…', '')); }
+  else { modelEl.replaceChildren(new Option(`⏳ Waiting for ${localAiName}…`, '')); }
 });
 
 // ↻ button: check again right now.
 $('refreshModels').addEventListener('click', async () => {
   const btn = $('refreshModels');
   btn.classList.add('spinning');
-  modelEl.replaceChildren(new Option('Checking Ollama…', ''));
+  modelEl.replaceChildren(new Option(`Checking ${localAiName}…`, ''));
   await window.assistant.checkOllama();
   await loadModels(); // other servers or Claude may answer even while Ollama is off
   setTimeout(() => btn.classList.remove('spinning'), 400);
@@ -441,6 +448,7 @@ async function openSettings() {
   $('hotkey').value = s.hotkey;
   $('startWithWindows').checked = !!s.startWithWindows;
   $('ollamaUrl').value = s.ollamaUrl;
+  showLocalAiSettings(s);
   $('systemPrompt').value = s.systemPrompt;
   $('svcGoogle').checked = s.services.google;
   $('svcWeb').checked = s.services.web;
@@ -575,7 +583,7 @@ function showPcFolders(folders) {
 }
 $('addPcFolder').addEventListener('click', async () => showPcFolders(await window.assistant.addPcFolder()));
 
-// Is Ollama answering? Shown as a badge in Services.
+// Is the Local AI (llama.cpp or Ollama) answering? Shown as a badge in Services.
 async function checkOllama() {
   const badge = $('ollamaBadge');
   try {
@@ -586,7 +594,53 @@ async function checkOllama() {
     badge.textContent = 'Not running';
     badge.className = 'badge bad';
   }
+  showLlamaStatus();
 }
+
+// ---------- 🦙 Local AI: llama.cpp or Ollama ----------
+function showLocalAiSettings(s) {
+  $('localBackend').value = s.localBackend === 'ollama' ? 'ollama' : 'llamacpp';
+  const l = s.llamacpp || {};
+  $('llamaManage').checked = l.manage !== false;
+  $('llamaModelsDir').value = l.modelsDir || '';
+  $('llamaExe').value = l.exePath || '';
+  $('llamaUrl').value = l.url || 'http://127.0.0.1:8080';
+  $('llamaCtx').value = l.contextSize || 16384;
+  $('llamaExtra').value = l.extraArgs || '';
+  toggleLocalAiBoxes();
+}
+function toggleLocalAiBoxes() {
+  const llama = $('localBackend').value === 'llamacpp';
+  $('llamaBox').hidden = !llama;
+  $('ollamaBox').hidden = llama;
+}
+$('localBackend').addEventListener('change', toggleLocalAiBoxes);
+async function showLlamaStatus() {
+  if ($('localBackend').value !== 'llamacpp') return;
+  const st = await window.assistant.localAiStatus();
+  const lines = [];
+  lines.push(st.exe ? `✅ llama-server: ${st.exe}` : '⚠️ llama-server not found. In a terminal run: winget install llama.cpp (or click Browse…).');
+  if ($('llamaModelsDir').value) lines.push(`📁 ${st.models} model${st.models === 1 ? '' : 's'} in the folder`);
+  if (st.server.running) lines.push(`▶️ Started by the app (process ${st.server.pid})`);
+  else if (st.up) lines.push('▶️ Running (started outside the app)');
+  if (st.server.error) lines.push(`❌ ${st.server.error}`);
+  $('llamaStatus').textContent = lines.join('\n');
+}
+$('llamaPickModels').addEventListener('click', async () => {
+  const dir = await window.assistant.localAiPickModels();
+  if (dir) $('llamaModelsDir').value = dir;
+});
+$('llamaPickExe').addEventListener('click', async () => {
+  const exe = await window.assistant.localAiPickExe();
+  if (exe) $('llamaExe').value = exe;
+});
+$('llamaLog').addEventListener('click', () => window.assistant.localAiOpenLog());
+$('llamaRestart').addEventListener('click', async () => {
+  $('llamaStatus').textContent = '⏳ Restarting llama-server…';
+  const r = await window.assistant.localAiRestart();
+  $('llamaStatus').textContent = r.ok ? '✅ llama-server is running.' : `❌ ${r.message}`;
+  setTimeout(checkOllama, 1500);
+});
 
 // ---------- 🎨 Images (ComfyUI) ----------
 
@@ -652,6 +706,16 @@ async function saveSettings(event) {
     hotkey: $('hotkey').value.trim(),
     startWithWindows: $('startWithWindows').checked,
     ollamaUrl: $('ollamaUrl').value.trim().replace(/\/$/, ''),
+    localBackend: $('localBackend').value,
+    llamacpp: {
+      ...((await window.assistant.getSettings()).llamacpp || {}),
+      manage: $('llamaManage').checked,
+      modelsDir: $('llamaModelsDir').value.trim(),
+      exePath: $('llamaExe').value.trim(),
+      url: $('llamaUrl').value.trim().replace(/\/$/, '') || 'http://127.0.0.1:8080',
+      contextSize: Number($('llamaCtx').value) || 16384,
+      extraArgs: $('llamaExtra').value.trim()
+    },
     systemPrompt: $('systemPrompt').value,
     services: {
       google: $('svcGoogle').checked,

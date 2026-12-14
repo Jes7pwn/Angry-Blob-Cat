@@ -1,6 +1,6 @@
 # Angry Blob Cat 😾
 
-A grumpy-but-helpful chibi cat blob that lives on your Windows desktop. It's a personal assistant powered by a **free local AI model** through [Ollama](https://ollama.com), so your chats stay on your PC.
+A grumpy-but-helpful chibi cat blob that lives on your Windows desktop. It's a personal assistant powered by a **free local AI model** through [llama.cpp](https://github.com/ggml-org/llama.cpp) (or [Ollama](https://ollama.com) if you prefer), so your chats stay on your PC.
 
 <img width="466" height="673" alt="image" src="https://github.com/user-attachments/assets/3a4254eb-f088-4c33-981d-35ae59bef12f" />
 <img width="317" height="317" alt="detective" src="https://github.com/user-attachments/assets/7356b879-2eff-4798-8b25-95e06b17600d" />
@@ -8,7 +8,7 @@ A grumpy-but-helpful chibi cat blob that lives on your Windows desktop. It's a p
 
 **Quick tip:** press **Ctrl + Shift + Space** anywhere in Windows to open the cat, or shrink it back to the floating buddy. Closing the window only hides it to the tray. To quit, right-click the tray icon and choose **Quit**.
 
-Current version: **0.34.0**
+Current version: **0.36.0**
 
 ---
 
@@ -18,7 +18,7 @@ Current version: **0.34.0**
 2. [Getting started](#getting-started)
 3. [Everyday use](#everyday-use): chat, buddy, mini chat, characters
 4. [Settings at a glance](#settings-at-a-glance)
-5. Services: [Google](#google-gmail-calendar-tasks-drive) · [Obsidian](#obsidian-notes-and-to-dos) · [Memory & speed](#memory--speed) · [PC](#pc-tools) · [Code](#code-tools) · [Web & search](#web-search-pages-weather-news) · [YouTube Music](#youtube-music) · [Images](#images-draw-pictures-with-comfyui) · [📎 Attachments](#-attachments-files-pdfs-pictures) · [💬 Discord](#-discord) · [🚦 Instinct via Crosswalk](#-instinct-via-crosswalk-v032) · [🌐 Browser dashboard](#-browser-dashboard-v033)
+5. [🦙 Local AI: llama.cpp or Ollama](#-local-ai-llamacpp-or-ollama-v036) · Services: [Google](#google-gmail-calendar-tasks-drive) · [Obsidian](#obsidian-notes-and-to-dos) · [Memory & speed](#memory--speed) · [PC](#pc-tools) · [Code](#code-tools) · [Web & search](#web-search-pages-weather-news) · [YouTube Music](#youtube-music) · [Images](#images-draw-pictures-with-comfyui) · [📎 Attachments](#-attachments-files-pdfs-pictures) · [💬 Discord](#-discord) · [🚦 Instinct via Crosswalk](#-instinct-via-crosswalk-v032) · [🌐 Browser dashboard](#-browser-dashboard-v033)
 6. [Sounds, voice & dictation](#sounds-voice--dictation)
 7. [Look & themes](#look--themes)
 8. [Updates & releases](#updates--releases)
@@ -68,22 +68,28 @@ Anything that changes something (drafts, events, files, notes) **asks Yes/No fir
 
 ## Getting started
 
-**Quick tip:** you need 2 things: the **Ollama** app with a model, and the **Angry Blob Cat** installer.
+**Quick tip:** you need 2 things: **llama.cpp** with a folder of `.gguf` models, and the **Angry Blob Cat** installer. The cat starts llama.cpp for you.
 
 ```
-1. Ollama + models ──► 2. Install Angry Blob Cat ──► 3. Turn on the services you want
-   (the brain)            (the body)                    (Settings → Services)
+1. llama.cpp + models ──► 2. Install Angry Blob Cat ──► 3. Turn on the services you want
+   (the brain)               (the body)                    (Settings → Services)
 ```
 
-### 1. Ollama and models
+### 1. llama.cpp and models
 
-1. Install [Ollama](https://ollama.com) and make sure the llama icon is in your system tray.
-2. In PowerShell, download a chat model that can use tools, plus the small memory model:
+1. In PowerShell, install llama.cpp once:
    ```powershell
-   ollama pull gpt-oss:20b
-   ollama pull embeddinggemma
+   winget install llama.cpp
    ```
-   Other tool-capable models also work, like `qwen3` or `llama3.1`. Run `ollama list` to see what you have.
+   Want the NVIDIA (CUDA) build? Download the Windows `cuda` zip from [llama.cpp releases](https://github.com/ggml-org/llama.cpp/releases), unzip it, and pick its `llama-server.exe` with **Browse…** in step 4.
+2. Make a models folder, for example `D:\AI\models`.
+3. Put `.gguf` files in it (from Hugging Face, for example the `ggml-org` or `unsloth` pages):
+   - a chat model that can use tools, like `gpt-oss-20b` or `Qwen3-8B` (Q4_K_M is a good size)
+   - the small memory model `embeddinggemma-300M-Q8_0.gguf` (any name with "embed" works)
+   - optional, to see pictures: a vision model **in its own folder** with its `mmproj-….gguf` file
+4. After installing the app (step 2): **⚙ Settings → Services → 🧠 Local AI** → **Browse…** next to **Models folder** → **Save**.
+
+**Prefer Ollama?** Install [Ollama](https://ollama.com), run `ollama pull gpt-oss:20b` and `ollama pull embeddinggemma`, then set **Run models with** to **Ollama** in the same place. See [Local AI](#-local-ai-llamacpp-or-ollama-v036).
 
 ### 2. Install the app
 
@@ -350,7 +356,7 @@ every message the model gets ONE text:
 | "Where is my connection slow?" | `net_traceroute` | Every hop (takes up to a minute) |
 | "Run a speed test" | `net_speed_test` | Download speed and latency (25 MB from speed.cloudflare.com) |
 | "What ports are open on my PC?" | `net_open_ports` | Listening ports and their programs |
-| "Reset my NVIDIA driver" | `gpu_reset_driver` | Restarts the graphics driver and Ollama (asks Yes/No and admin first; see below) |
+| "Reset my NVIDIA driver" | `gpu_reset_driver` | Restarts the graphics driver and your Local AI (asks Yes/No and admin first; see below) |
 
 **CPU temperature:** Windows has no simple built-in reading. Install the free **[LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)** and leave it running (Options → *Run On Windows Startup*), and the cat reads its sensors. GPU temperature works without it. Some disk temperatures need the app to run as admin.
 
@@ -382,7 +388,9 @@ every message the model gets ONE text:
  wait until nvidia-smi sees the card (up to 20 s)
       │
       ▼
- stop Ollama ─► start Ollama as you (not admin) ─► wait for port 11434
+ restart your Local AI as you (not admin):
+   llama.cpp ─► restart llama-server ─► wait for port 8080
+   Ollama    ─► stop + start Ollama  ─► wait for port 11434
       │
       ▼
  done: next chat loads the model on the GPU again
@@ -875,11 +883,54 @@ Each DM and each channel has its own short conversation, separate from the chat 
 
 ---
 
+## 🦙 Local AI: llama.cpp or Ollama (v0.36)
+
+**Quick tip:** llama.cpp is the default. Pick your models folder once in **⚙ Settings → Services → 🧠 Local AI** and the cat does the rest. To go back to Ollama, set **Run models with** to **Ollama**.
+
+```
+ Angry Blob Cat ──► Local AI setting
+                      ├─ 🦙 llama.cpp (default) ─► llama-server :8080 (started by the cat)
+                      │                              └─ your models folder: *.gguf
+                      └─ Ollama ─────────────────► Ollama :11434 (its own tray app)
+```
+
+**What happens when the app opens**
+1. The cat checks whether llama.cpp answers at `http://127.0.0.1:8080`.
+2. If nothing answers, it finds `llama-server.exe` (your Browse… pick, then PATH, then the usual install folders) and starts it in **router mode**. Router mode means one server with many models, loading each one when a message needs it (like Ollama).
+3. It writes `llama-presets.ini` in the app's settings folder each time. That file holds your context size, RAM mode and "keep loaded" time, and it turns on memory-search mode for models with "embed" in the name.
+4. When the app closes, it stops the server (and the model processes under it).
+5. Already running your own `llama-server`? Untick **Start llama-server for me** and the cat just connects to it.
+
+**Settings (Services → 🧠 Local AI)**
+
+| Setting | What it does |
+|---|---|
+| Run models with | 🦙 llama.cpp (default) or Ollama |
+| Models folder | Your `.gguf` files. A folder inside it = one model (for a vision model + its `mmproj`, or a split model) |
+| llama-server.exe | Found by itself; **Browse…** to pick a CUDA build |
+| Context size | How much chat the model reads at once. More = more graphics memory |
+| Extra flags | Any other llama-server flag, for example `--flash-attn on` |
+| Restart llama-server / Open log | For when it won't start: the log says why |
+
+**How things map from Ollama**
+
+| Ollama | llama.cpp in the cat |
+|---|---|
+| `ollama pull` | Put the `.gguf` in your models folder, then **Restart llama-server** |
+| Model names like `qwen3-vl:8b` | File names like `Qwen3-VL-8B-Instruct-Q4_K_M`. Old names in Vision and Memory still work: the closest match is used |
+| Run in RAM (`num_gpu 0`) | RAM mode restarts llama-server with 0 GPU layers. **Auto** keeps the GPU and unloads the models while ComfyUI draws |
+| Keep the model loaded | Same setting. llama-server sleeps (frees memory) after that long idle |
+| Thinking on/off | Sent as `reasoning_effort` (Off = `none`), so /think and /nothink still work |
+
+Model names without a prefix go to your Local AI. You can still name the other one for the quick or backup model with `ollama:gpt-oss:20b` or `llamacpp:Qwen3-8B-Q4_K_M`.
+
+---
+
 ## 🧩 Models: abilities, quick and backup models, other servers (v0.34)
 
 **Quick tip:** the cat always starts on a model on your PC. Everything below is optional.
 
-1. **Marks in the drop-down.** The app asks Ollama what each model can do: 🔧 tools · 👀 pictures · 💭 thinks first · ⚠️ no tools · 🧠 memory only (can't be picked). A model without 🔧 still chats; it just can't use Gmail, files, search and the rest.
+1. **Marks in the drop-down.** The app asks your Local AI what each model can do: 🔧 tools · 👀 pictures · 💭 thinks first · ⚠️ no tools · 🧠 memory only (can't be picked). A model without 🔧 still chats; it just can't use Gmail, files, search and the rest.
 2. **Fewer tools per message.** Only the tools a message is about are sent (words like "calendar", "song", "GPU" wake them). The cat can ask for the rest with `tools_enable`. Turn it off with **Send only the tools a message needs**.
 3. **Quick model.** A small fast model answers short everyday messages (no attachment, no special tools). Everything else goes to the model at the top.
 4. **Backup model.** If the main model fails (missing, crashed, server off), the backup finishes the answer.
@@ -1088,9 +1139,10 @@ Your settings, sign-ins and memory live in `%APPDATA%\desktop-assistant`, so the
 
 | Problem | Fix |
 |---------|-----|
+| "⏳ Waiting for llama.cpp…" | Open **⚙ Settings → Services → 🧠 Local AI**. If it says llama-server wasn't found, run `winget install llama.cpp` or click **Browse…**. Pick your models folder, **Save**, then click **Open log** if it still won't start. |
 | "⏳ Waiting for Ollama…" | The app keeps checking by itself (every 2 seconds at startup), so it connects as soon as Ollama is ready. Click **↻** next to the model list to check right away. Still stuck? Check the address in Settings → Services. |
 | Tools don't get used | Pick a tool-capable model like `gpt-oss:20b`, and check the service is **On**. |
-| Memory says the model is missing | Run `ollama pull embeddinggemma`, then **Rebuild index** in Settings → Memory & Speed. |
+| Memory says the model is missing | llama.cpp: put `embeddinggemma-300M-Q8_0.gguf` in your models folder and **Restart llama-server**. Ollama: run `ollama pull embeddinggemma`. Then **Rebuild index** in Settings → Memory & Speed. |
 | Google stopped working | In "Testing" mode Google signs you out every 7 days: **Disconnect**, then **Connect Google**. |
 | 🎤 does nothing | Use **Windows dictation** in Settings → Sounds & Voice, and allow the microphone in Windows privacy settings. |
 | Music won't start | Click 🎵 and make sure you're signed in. An ad may be playing first. |
@@ -1129,7 +1181,7 @@ npm start
  [ main.js ]      windows, tray, hotkey, the tool loop
     |  adds: personality + memories (memory.js)
     v
- [ ollama.js ] ───► Ollama on your PC (127.0.0.1:11434)
+ [ providers.js ] ─► llama.cpp on your PC (127.0.0.1:8080), or Ollama (:11434)
     ^               sends words back, OR asks to use a tool
     |  tool result
  [ tools.js ] ───► google/*  local/*  web.js  music.js  images.js  memory.js
@@ -1149,6 +1201,9 @@ npm start
 | `src/main.js` | Windows, tray, hotkey, system prompt, tool loop, all IPC handlers |
 | `src/preload.js` | The short, safe list of functions the page can call (`window.assistant`) |
 | `src/ollama.js` | Talks to Ollama, streams replies, warm-up |
+| `src/llamacpp.js` | 🦙 Talks to llama.cpp's llama-server: models, chat, thinking, memory search, load/unload |
+| `src/localai.js` | One place for "the Local AI" (llama.cpp or Ollama): status, warm-up, unload, memory search, vision, restart |
+| `src/local/llama-server.js` | Finds, starts and stops llama-server (router mode) and writes `llama-presets.ini` |
 | `src/tools.js` | Every tool the model can use, and the code that runs it |
 | `src/settings.js` | Settings in `%APPDATA%\desktop-assistant\settings.json` |
 | `src/memory.js` | Memories, personality files, RAG index and search |

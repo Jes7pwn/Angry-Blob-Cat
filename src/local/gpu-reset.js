@@ -10,7 +10,8 @@
 //                                   ├─ pnputil /restart-device <GPU>
 //                                   │    (fallback: disable + enable)
 //                                   └─ waits for nvidia-smi
-//     app (you) ──► restarts Ollama as you (not admin) ──► waits for :11434
+//     app (you) ──► restarts your Local AI as you (not admin):
+//                    llama.cpp ─► llama-server again (main.js)   Ollama ─► waits for :11434
 //
 //   copyToDesktop()  puts the .ps1 + a double-click .cmd on your Desktop,
 //                    for when the app itself is frozen.
@@ -68,7 +69,9 @@ async function restartOllama(ollamaUrl = 'http://127.0.0.1:11434') {
   return false;
 }
 
-async function resetNvidiaDriver({ ollamaUrl } = {}) {
+// restartAi: optional function that restarts the Local AI and returns a sentence about it
+// (main.js passes one that knows about llama.cpp). Without it, Ollama is restarted.
+async function resetNvidiaDriver({ ollamaUrl, restartAi } = {}) {
   if (!isWin) throw new Error('Resetting the NVIDIA driver needs Windows.');
   const ps1 = scriptPath('reset-nvidia-driver.ps1');
   if (!fs.existsSync(ps1)) throw new Error(`The reset script is missing: ${ps1}`);
@@ -82,7 +85,7 @@ async function resetNvidiaDriver({ ollamaUrl } = {}) {
 
   const result = { result: EXIT[code] || `The reset script stopped with code ${code}.`, details };
   if (code === 0 || code === 4) {
-    result.ollama = (await restartOllama(ollamaUrl))
+    result.ai = restartAi ? await restartAi() : (await restartOllama(ollamaUrl))
       ? 'Ollama restarted. Models will load on the GPU the next time they are used.'
       : 'Ollama did not come back within 30 seconds. Start it from the Start menu.';
   }
