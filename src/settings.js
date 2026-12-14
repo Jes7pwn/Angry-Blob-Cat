@@ -31,7 +31,7 @@ const DEFAULTS = {
   model: '',                            // empty = pick the first model the Local AI has
   hotkey: 'Control+Shift+Space',        // shortcut that shows/hides the window
   startWithWindows: false,             // open quietly (as the buddy) when you log in
-  services: { google: true, web: true, obsidian: true, pc: true, code: true, music: true, images: false, system: true, github: false, desk: true, learn: true, crosswalk: false, mcp: false, control: false }, // the service linker: which services are on
+  services: { google: true, web: true, obsidian: true, pc: true, code: true, music: true, images: false, system: true, github: false, desk: true, learn: true, mcp: false, control: false }, // the service linker: which services are on
   obsidian: { vault: '', tasksNote: 'Tasks.md' }, // your vault folder, and where new to-dos go
   // 🎨 Images: ComfyUI on this PC draws pictures.
   //   comfyUrl   where ComfyUI listens (Desktop app 8000, portable 8188)
@@ -73,9 +73,6 @@ const DEFAULTS = {
   miniAttach: true,
   // 🧑‍💻 Coding coach: teach mode (hints before answers), Python path ('' = find it), run time limit
   coach: { enabled: false, python: '', timeout: 30, level: 'beginner' },
-  // 🚦 Crosswalk (src/crosswalk.js): instinct = the crosswalk name (or 16-digit agent number) where Instinct reads,
-  //    watch = check for new posts every `every` seconds and ping you
-  crosswalk: { instinct: '', watch: true, every: 60 },
   // 🌐 Browser dashboard (src/dashboard.js): a private web page at http://127.0.0.1:<port>.
   //    lan = also let phones/PCs on your Wi-Fi open it (off: only this PC)
   dashboard: { enabled: false, port: 4815, lan: false },
@@ -149,6 +146,9 @@ function load() {
     // listens on 127.0.0.1, so "localhost" can fail even while Ollama runs. Use the number.
     if (saved.llamacpp?.url) saved.llamacpp.url = String(saved.llamacpp.url).replace(/\/\/localhost(?=[:/]|$)/i, '//127.0.0.1');
     if (saved.ollamaUrl) saved.ollamaUrl = String(saved.ollamaUrl).replace(/\/\/localhost(?=[:/]|$)/i, '//127.0.0.1');
+    // 🚦 Crosswalk was removed: drop its old saved settings so they don't linger.
+    delete saved.crosswalk;
+    if (saved.services) delete saved.services.crosswalk;
     // saved values win over defaults; services are merged so new ones get their default
     return { ...DEFAULTS, ...saved, services: { ...DEFAULTS.services, ...(saved.services || {}) },
       obsidian: { ...DEFAULTS.obsidian, ...(saved.obsidian || {}) },
@@ -163,7 +163,6 @@ function load() {
       vision: { ...DEFAULTS.vision, ...(saved.vision || {}) },
       search: { ...DEFAULTS.search, ...(saved.search || {}) },
       coach: { ...DEFAULTS.coach, ...(saved.coach || {}) },
-      crosswalk: { ...DEFAULTS.crosswalk, ...(saved.crosswalk || {}) },
       dashboard: { ...DEFAULTS.dashboard, ...(saved.dashboard || {}) },
       providers: {
         openai: { ...DEFAULTS.providers.openai, ...(saved.providers?.openai || {}) },

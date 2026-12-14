@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const toolpick = require('../src/toolpick');
 
 const allOn = { google: true, web: true, obsidian: true, pc: true, code: true, music: true, images: true,
-  system: true, discord: true, github: true, crosswalk: true, desk: true, learn: true, memory: true };
+  system: true, discord: true, github: true, desk: true, learn: true, memory: true };
 const picked = (text, enabled = allOn) => Object.keys(toolpick.pick(enabled, [text])).sort();
 
 test('core services are always sent', () => {
