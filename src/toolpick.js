@@ -35,7 +35,6 @@ const KEYWORDS = {
   system: /\b(cpu|gpu|ram|temps?|temperature|hot|fans?|disk|drives?|storage|space|process(es)?|slow|lag|wi-?fi|network|ping|internet|speed ?test|ip|dns|ports?|router|hardware)\b/i,
   discord: /\b(discord|server|channel|phone|dm)\b/i,
   github: /\b(github|repo|repository|issues?|pull requests?|pr|prs|commits?|branch)\b/i,
-  crosswalk: /\b(crosswalk|instinct|agents?|book|booking|buy|order|reserve|reservation|call)\b/i,
   desk: /\b(screen|screenshot|clipboard|copied|paste|apps?|launch|open|volume|louder|quieter|mute|pause|play|media|remind|reminders?|timer|alarm|minutes?|hours?)\b/i,
   learn: /\b(calculate|math|convert|currency|formula|equation|flashcards?|quiz|study|units?)\b|\d\s*[-+*/^x×÷]\s*\d/i,
   control: /\b(click|type (it |this )?in(to)?|fill in|press|window|button|menu|tab|switch to|focus|in (the )?app)\b/i,

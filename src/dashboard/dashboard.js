@@ -6,7 +6,7 @@
 //        "user"   your message (also shown in other open tabs)
 //        "tool"   🔧 a tool started
 //        "token"  the next piece of the answer
-//        "ask"    a Yes/No card (e.g. "Post this on Crosswalk?")
+//        "ask"    a Yes/No card (e.g. "Open this app?")
 //        "done"   the answer is finished (with any pictures)
 //
 // EventSource = the browser's built-in way to read Server-Sent Events.
