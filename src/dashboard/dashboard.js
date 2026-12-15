@@ -204,7 +204,7 @@ window.addEventListener('DOMContentLoaded', () => {
     const cards = [
       card('🧠 Brain', [
         { k: 'Model', v: s.model },
-        { k: s.ollama?.name || 'Local AI', v: s.ollama?.online ? 'running' : 'not reachable', state: s.ollama?.online ? 'good' : 'bad' },
+        { k: s.localAi?.name || 'Local AI', v: s.localAi?.online ? 'running' : 'not reachable', state: s.localAi?.online ? 'good' : 'bad' },
         { k: 'Runs on', v: s.device },
         { k: 'Right now', v: s.busy ? 'thinking…' : 'idle' }
       ]),

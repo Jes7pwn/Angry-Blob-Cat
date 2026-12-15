@@ -60,6 +60,7 @@
       <nav class="tabs" role="tablist">
         <button type="button" class="tab active" data-tab="general">General</button>
         <button type="button" class="tab" data-tab="services">Services</button>
+        <button type="button" class="tab" data-tab="models">🦙 Models</button>
         <button type="button" class="tab" data-tab="theme">Theme</button>
         <button type="button" class="tab" data-tab="sound">Sounds &amp; Voice</button>
         <button type="button" class="tab" data-tab="memory">Memory &amp; Speed</button>
@@ -136,21 +137,15 @@
         <p class="note">Link the services Angry Blob Cat can use. Turn one off and it can't touch it.</p>
 
         <div class="service">
-          <div class="service-head"><strong>🧠 Local AI</strong> <span id="ollamaBadge" class="badge">…</span></div>
-          <p class="note"><b>Quick tip:</b> install llama.cpp once in a terminal with <code>winget install llama.cpp</code>, then pick your folder of .gguf models below. The AI brain runs on your PC.</p>
-          <label>Run models with
-            <select id="localBackend">
-              <option value="llamacpp">🦙 llama.cpp (default)</option>
-              <option value="ollama">Ollama</option>
-            </select>
-          </label>
+          <div class="service-head"><strong>🧠 Local AI: 🦙 llama.cpp</strong> <span id="localAiBadge" class="badge">…</span></div>
+          <p class="note"><b>Quick tip:</b> install llama.cpp once in a terminal with <code>winget install llama.cpp</code>, then get models in the <b>🦙 Models</b> tab. The AI brain runs on your PC.</p>
           <div id="llamaBox">
             <label class="check"><input type="checkbox" id="llamaManage" /> Start llama-server for me (it stops when the app closes)</label>
-            <label>Models folder (.gguf files)</label>
+            <label>Your own models folder (.gguf files, optional)</label>
             <div class="row left"><input id="llamaModelsDir" placeholder="D:\AI\models" /> <button type="button" id="llamaPickModels">Browse…</button></div>
             <label>llama-server.exe</label>
             <div class="row left"><input id="llamaExe" placeholder="found automatically" /> <button type="button" id="llamaPickExe">Browse…</button></div>
-            <label>Address <input id="llamaUrl" placeholder="http://127.0.0.1:8080" /></label>
+            <label>Address <input id="llamaUrl" placeholder="http://127.0.0.1:9931" /></label>
             <label>Context size (tokens; more = more memory) <input id="llamaCtx" type="number" min="2048" step="1024" /></label>
             <label>Extra llama-server flags <input id="llamaExtra" placeholder="--flash-attn on" /></label>
             <p class="note">👀 A model that can see pictures goes in its own folder, next to its <code>mmproj-….gguf</code> file. 🧠 A model with "embed" in its name is used for memory search.</p>
@@ -159,9 +154,6 @@
               <button type="button" id="llamaRestart">Restart llama-server</button>
               <button type="button" id="llamaLog">Open log</button>
             </div>
-          </div>
-          <div id="ollamaBox">
-            <label>Ollama address <input id="ollamaUrl" placeholder="http://127.0.0.1:11434" /></label>
           </div>
         </div>
 
@@ -260,7 +252,7 @@
           <div class="service-head">
             <strong>👀 Vision (pictures you attach)</strong> <span id="visionBadge" class="badge">…</span>
           </div>
-          <p class="note"><b>Quick tip:</b> leave it on <code>auto</code>. If your chat model can see (👀 in the model list, like a Qwen-VL .gguf with its <code>mmproj-….gguf</code> in the same folder), pictures go straight to it. If it can't (gpt-oss), a vision model looks first and tells it what's there: llama.cpp uses any 👀 model in your models folder (closest name wins), Ollama: <code>ollama pull qwen3-vl:8b</code>. Leave empty to turn it off.</p>
+          <p class="note"><b>Quick tip:</b> leave it on <code>auto</code>. If your chat model can see (👀 in the model list, like a Qwen-VL .gguf with its <code>mmproj-….gguf</code> in the same folder), pictures go straight to it. If it can't (gpt-oss), a model that can see looks first and tells it what's there (any 👀 model llama.cpp has; get one in <b>🦙 Models</b>). Leave empty to turn it off.</p>
           <label>Vision model <input id="visionModel" list="visionModels" placeholder="auto" /></label>
           <datalist id="visionModels"></datalist>
         </div>
@@ -382,6 +374,46 @@
       </section>
 
       <!-- ===== Theme editor ===== -->
+      <!-- ===== 🦙 Models: download, compare, replace (src/localai.js modelList) ===== -->
+      <section class="panel" data-panel="models" hidden>
+        <p class="note"><b>Quick tip:</b> click <b>📥 Download</b> on a model below, wait for the bar, then <b>Use for chat</b>. llama.cpp downloads from Hugging Face by itself.</p>
+
+        <fieldset id="migrateBox" hidden>
+          <legend>🔁 Your old Ollama models</legend>
+          <p class="note">Ollama is gone (llama.cpp is faster). These were your Ollama picks; each one has a llama.cpp twin to download.</p>
+          <div id="migrateList" class="model-list"></div>
+          <div class="row left"><button type="button" id="migrateDone">Got it, hide this</button></div>
+        </fieldset>
+
+        <fieldset>
+          <legend>📦 Your models <span id="modelsBadge" class="badge">…</span></legend>
+          <div id="haveList" class="model-list"></div>
+        </fieldset>
+
+        <fieldset>
+          <legend>📥 Get more models</legend>
+          <p class="note">✅ fits = fits all on a 24 GB graphics card. Bigger ones still run, part of them in RAM (slower). 👀 = can see pictures.</p>
+          <div id="getList" class="model-list"></div>
+          <label>Any other model (Hugging Face name)</label>
+          <div class="row left"><input id="customModel" placeholder="unsloth/Qwen3.5-9B-GGUF:UD-Q4_K_XL" /> <button type="button" id="customDownload">📥 Download</button></div>
+          <p id="modelsStatus" class="note"></p>
+        </fieldset>
+
+        <fieldset>
+          <legend>🧠 Memory search</legend>
+          <label>Memory-search model (downloaded by itself the first time)
+            <select id="embedRepo"></select>
+          </label>
+          <p class="note">Changing it rebuilds the memory index once (a few minutes on a big vault).</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>📁 Download folder</legend>
+          <div class="row left"><input id="llamaCache" placeholder="llama.cpp's default" /> <button type="button" id="llamaPickCache">Browse…</button></div>
+          <p class="note">Where downloads are saved. A Hugging Face cache folder (one with a <code>hub</code> folder inside, like <code>D:\hf-cache</code>) works too. Save, and llama.cpp restarts with it.</p>
+        </fieldset>
+      </section>
+
       <section class="panel" data-panel="theme" hidden>
         <div class="theme-top">
           <div id="themePreview"></div>
@@ -541,7 +573,7 @@
           <label class="check"><input type="checkbox" id="memRecall" /> Before each answer, look up matching memories and notes</label>
           <label class="check"><input type="checkbox" id="memVault" /> Search my whole Obsidian vault too (not just memories)</label>
           <label>Embedding model <input id="memModel" placeholder="embeddinggemma" /></label>
-          <p class="note">llama.cpp: put an embedding .gguf (for example <code>embeddinggemma-300M-Q8_0.gguf</code>) in your models folder; the closest name is used. Ollama: <code>ollama pull embeddinggemma</code></p>
+          <p class="note">Leave it on <code>embeddinggemma</code>: llama.cpp downloads it by itself the first time (~300 MB). Swap it in <b>🦙 Models → Memory search</b>.</p>
           <p id="memStatus" class="note"></p>
           <div class="row left">
             <button type="button" id="memReindex">Rebuild index</button>

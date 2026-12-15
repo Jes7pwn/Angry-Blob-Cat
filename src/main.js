@@ -5,12 +5,12 @@
 //   - open windows
 //   - put an icon in the system tray
 //   - listen for a keyboard shortcut anywhere in Windows
-//   - talk to Ollama
+//   - talk to llama.cpp (the local AI)
 //
 // The chat window itself is a web page (the "renderer").
 // The two sides talk through "IPC" messages:
 //
-//   [ Chat window (renderer) ]  <--IPC-->  [ main.js ]  <--HTTP-->  [ Ollama ]
+//   [ Chat window (renderer) ]  <--IPC-->  [ main.js ]  <--HTTP-->  [ llama.cpp ]
 //                                              |
 //                                              +--> tools.js --> Gmail / Calendar / Drive
 //                                              +--> images.js --> ComfyUI (🎨 pictures)
@@ -67,31 +67,24 @@ obsidian.configure(() => settings.load().obsidian);
 pc.configure(() => settings.load().pcFolders);
 code.configure(() => settings.load().codeEditor);
 
-// 🎨 Images: before drawing, ask the Local AI (llama.cpp or Ollama) to unload every
-// model on the graphics card. gpt-oss:20b (~13 GB) + Z-Image (~12-19 GB) don't fit
-// in 24 GB together. The model loads again by itself for the next answer.
+// 🎨 Images: before drawing, ask llama.cpp to unload every model on the graphics
+// card. A chat model (~12-22 GB) + Z-Image (~12-19 GB) don't fit in 24 GB together. The model loads again by itself for the next answer.
 // 🧠 Where the chat model runs (Settings → Memory & Speed → "Run the chat model on"):
 //
 //   gpu   graphics card only      fastest
 //   ram   system RAM, on the CPU  slower, the graphics card stays 100% free
 //   auto  graphics card, but RAM while ComfyUI is drawing/animating
 //
-// Ollama's "num_gpu" = how many model layers go on the graphics card. 0 = none (all in RAM).
-// Changing it makes Ollama reload the model once (a few seconds).
 // llama.cpp can't switch per answer: RAM mode starts llama-server with 0 GPU layers
 // (src/local/llama-server.js), and "auto" unloads the models while ComfyUI draws.
 let comfyBusy = 0;
 const comfyJob = (on) => { comfyBusy = Math.max(0, comfyBusy + (on ? 1 : -1)); };
-function inRam(s = settings.load()) {
-  return s.speed.device === 'ram' || (s.speed.device === 'auto' && comfyBusy > 0);
-}
-const modelOptions = (s = settings.load()) => (inRam(s) ? { num_gpu: 0 } : {});
 
-const unloadOllamaModels = () => localAi.unloadAll(); // (name kept: images.js and video.js call it)
+const unloadChatModels = () => localAi.unloadAll();
 images.configure({
   settings,
   picturesPath: () => app.getPath('pictures'),
-  unloadChatModel: unloadOllamaModels,
+  unloadChatModel: unloadChatModels,
   jobState: comfyJob,
   getSignal: () => currentChat?.signal,
   // A finished picture goes to the big chat window (as an image card)
@@ -119,7 +112,7 @@ images.configure({
 // 🎬 Videos (src/video.js) share ComfyUI and the picture lookup with images.
 video.configure({
   settings,
-  unloadChatModel: unloadOllamaModels,
+  unloadChatModel: unloadChatModels,
   jobState: comfyJob,
   getSignal: () => currentChat?.signal,
   captureIo: () => currentIo,
@@ -479,7 +472,7 @@ async function trayResetGpu() {
     '• Games or apps using the GPU may close.\n\nQuick tip: Win + Ctrl + Shift + B is a lighter reset to try first.');
   if (!ok) return;
   try {
-    const r = await gpuReset.resetNvidiaDriver({ ollamaUrl: settings.load().ollamaUrl, restartAi: () => localAi.restart() });
+    const r = await gpuReset.resetNvidiaDriver({ restartAi: () => localAi.restart() });
     dialog.showMessageBox({ type: 'info', title: 'NVIDIA driver reset',
       message: [r.result, r.ai].filter(Boolean).join('\n\n'), detail: r.details || '' });
   } catch (err) {
@@ -583,12 +576,12 @@ ipcMain.handle('settings:save', (_event, changes) => {
   }
   // 🖱️ Computer control switched on or off: the Stop hotkey and tray item follow.
   if ('services' in changes && before.services.control !== next.services.control) createTray.refresh?.();
-  // 🦙 Local AI changed (llama.cpp ⇄ Ollama, its folder, RAM mode…): restart llama-server
+  // 🦙 llama.cpp settings changed (its folders, memory model, RAM mode…): restart llama-server
   // if needed, then check again so the model list follows.
-  if ('localBackend' in changes || 'llamacpp' in changes || 'speed' in changes || 'ollamaUrl' in changes) {
-    const key = (x) => JSON.stringify([x.localBackend, x.llamacpp, x.ollamaUrl, x.speed.device === 'ram', x.speed.keepAlive]);
+  if ('llamacpp' in changes || 'speed' in changes) {
+    const key = (x) => JSON.stringify([x.llamacpp, x.speed.device === 'ram', x.speed.keepAlive]);
     if (key(before) !== key(next)) {
-      llamaServer.applySettings(next).catch(() => {}).finally(() => { ollamaUp = null; checkOllamaNow(); });
+      llamaServer.applySettings(next).catch(() => {}).finally(() => { aiUp = null; checkAiNow(); });
     }
   }
   // 🧩 Connect or disconnect the MCP tool servers when their switch changes.
@@ -600,69 +593,80 @@ ipcMain.handle('settings:save', (_event, changes) => {
   return { settings: next, hotkeyOk: ok };
 });
 
-// ---------- Waiting for the Local AI (llama.cpp or Ollama) ----------
-// (Names below still say "ollama" because the window listens for "ollama:status".)
+// ---------- Waiting for llama.cpp ----------
+// The app starts llama-server itself, and a big model folder can take a moment,
+// so one check at startup isn't enough. We keep asking until it answers:
 //
-// At Windows login the app often starts BEFORE Ollama is ready, so one
-// check at startup isn't enough. We keep asking until Ollama answers:
-//
-//   app starts ─► ask Ollama ─► no answer? ask again in 2 s (for 2 min),
-//                     │                    then every 15 s
+//   app starts ─► ask llama.cpp ─► no answer? start llama-server, ask again in 2 s
+//                     │                        (for 2 min), then every 15 s
 //                     └─ answers ─► tell the window (it reloads the model list)
 //                                 ─► warm up the model, build the memory index
 //
-// After that we keep checking every 30 s, so if Ollama stops or restarts
+// After that we keep checking every 30 s, so if llama-server stops or restarts
 // the window finds out by itself.
-let ollamaUp = null;           // null = don't know yet
+let aiUp = null;               // null = don't know yet
 let llamaStarting = null;      // llama-server is being started
-let ollamaTimer = null;
-const ollamaStarted = Date.now();
+let aiTimer = null;
+const aiStarted = Date.now();
 
-async function checkOllamaNow() {
+async function checkAiNow() {
   const s = settings.load();
   let models = [];
   let up = false;
   try { models = await localAi.listModels(s); up = true; } catch { up = false; }
   // 🦙 llama.cpp isn't answering: start llama-server (if the app manages it and it isn't running).
-  if (!up && localAi.backend(s) === 'llamacpp' && !llamaServer.status().running && !llamaStarting) {
+  if (!up && !llamaServer.status().running && !llamaStarting) {
     llamaStarting = llamaServer.start(s).finally(() => { llamaStarting = null; });
   }
-  if (up !== ollamaUp) {
-    ollamaUp = up;
-    win?.webContents.send('ollama:status', { up, models });
+  if (up !== aiUp) {
+    aiUp = up;
+    win?.webContents.send('localai:up', { up, models });
     if (up) {
       // Only a local model can be warmed up (a cloud or other-server model has nothing to load here).
-      if (s.speed.warmUp && providers.isLocal(s.model || models[0], s)) localAi.warmUp(s.model || models[0], modelOptions(s), s);
+      const first = models.find((m) => !/embed/i.test(m));
+      if (s.speed.warmUp && providers.isLocal(s.model || first)) localAi.warmUp(s.model || first, s);
       memory.scheduleIndex(2000);
     }
   }
   return { up, models };
 }
 
-function watchOllama() {
-  clearTimeout(ollamaTimer);
-  checkOllamaNow().finally(() => {
-    const delay = ollamaUp ? 30000 : (Date.now() - ollamaStarted < 120000 ? 2000 : 15000);
-    ollamaTimer = setTimeout(watchOllama, delay);
+function watchAi() {
+  clearTimeout(aiTimer);
+  checkAiNow().finally(() => {
+    const delay = aiUp ? 30000 : (Date.now() - aiStarted < 120000 ? 2000 : 15000);
+    aiTimer = setTimeout(watchAi, delay);
   });
 }
 
 // The window's ↻ button: check right now.
-ipcMain.handle('ollama:check', () => checkOllamaNow());
+ipcMain.handle('localai:check', () => checkAiNow());
 
 ipcMain.handle('models:list', async () => localAi.listModels());
 // 🦙 Local AI status for Settings → Services (which one, is it up, did the app start it).
 ipcMain.handle('localai:status', async () => {
   const s = settings.load();
-  return { backend: localAi.backend(s), up: await localAi.online(s), server: llamaServer.status(),
+  return { up: await localAi.online(s), server: llamaServer.status(),
     exe: llamaServer.findExe(s.llamacpp), models: llamaServer.scanModels(s.llamacpp?.modelsDir).length };
 });
 ipcMain.handle('localai:restart', async () => {
   const s = settings.load();
-  const r = localAi.backend(s) === 'llamacpp' ? await llamaServer.restart(s) : { ok: true, message: 'Ollama runs on its own.' };
-  ollamaUp = null; checkOllamaNow();
+  const r = s.llamacpp?.manage === false ? { ok: false, message: 'You run llama-server yourself: restart it there.' } : await llamaServer.restart(s);
+  aiUp = null; checkAiNow();
   return r;
 });
+// 📥 Settings → 🦙 Models: what's there, suggestions, download / pause / delete.
+ipcMain.handle('localai:models', () => localAi.modelList());
+ipcMain.handle('localai:download', async (_e, id) => {
+  try { await localAi.download(id); return { ok: true }; } catch (err) { return { ok: false, message: err.message }; }
+});
+ipcMain.handle('localai:pause', async (_e, id) => { await localAi.pauseDownload(id); return { ok: true }; });
+ipcMain.handle('localai:remove', async (_e, id) => {
+  const ok = await askUser(`Delete the model "${id}" from your PC?\n\nYou can download it again later.`);
+  if (!ok) return { ok: false, message: 'Kept.' };
+  try { await localAi.removeModel(id); aiUp = null; checkAiNow(); return { ok: true }; } catch (err) { return { ok: false, message: err.message }; }
+});
+ipcMain.handle('localai:pickCache', async () => (await pickFolder('Pick the folder for downloaded models')) || '');
 ipcMain.handle('localai:openLog', () => shell.openPath(llamaServer.status().log));
 ipcMain.handle('localai:pickExe', async () => {
   const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Find llama-server.exe',
@@ -747,7 +751,7 @@ function buildSystemPrompt(s, enabled) {
   const who = PERSONAS[s.character] || PERSONAS.cat;
   let text = `${s.systemPrompt}\n\nRight now you appear as ${who.name}, ${who.persona}`;
   // Only the DATE here (the exact time is added to the newest message instead). Keeping this text
-  // the same message after message lets Ollama reuse its work on it, which makes answers start faster.
+  // the same message after message lets llama.cpp reuse its work on it, which makes answers start faster.
   text += `\n\nToday's date is ${now.toLocaleDateString('en-CA')} (time zone ${zone}).`;
   if (enabled.google) {
     text += '\n\nYou can use tools to reach the user\'s Gmail, Google Calendar, Google Tasks and Google Drive. ' +
@@ -899,7 +903,7 @@ async function runChat(history, io) {
     : toolpick.pick(enabled, history.filter((m) => m.role === 'user').map((m) => String(m.content || '')));
   // 🧩 Which model answers (src/providers.js): your pick, or the quick model for a
   // short everyday message if you set one. The default is always a local model.
-  // A bare Ollama name (e.g. "gpt-oss:20b") goes to Ollama when llama.cpp doesn't have it.
+  // A short or old name (e.g. "gpt-oss:20b") finds the closest llama.cpp model.
   let spec = await providers.routeSpec(s, providers.chooseModel(s, {
     text: String(history[history.length - 1]?.content || ''),
     attachments: !!history[history.length - 1]?.attachments?.length,
@@ -936,9 +940,8 @@ async function runChat(history, io) {
   // Ask first; if it says no, chat without tools instead of failing.
   const toolsAllowed = async (sp) => (await providers.canUseTools(s, sp)) !== false && Object.values(enabled).some(Boolean);
   let anyTools = await toolsAllowed(spec);
-  // In RAM? Ollama follows "auto" per answer; llama.cpp only when RAM mode is set.
-  const where = providers.parseSpec(spec, s).provider;
-  const ram = where === 'ollama' ? inRam(s) : where === 'llamacpp' && s.speed.device === 'ram';
+  // In RAM? Only when RAM mode is set (llama-server starts with 0 GPU layers then).
+  const ram = providers.isLocal(spec) && s.speed.device === 'ram';
   setBuddyState('thinking', providers.isCloud(spec) ? 'Thinking (☁️ cloud)…' : ram ? 'Thinking (in RAM)…' : 'Thinking…');
   busy = true;
   stopRoaming();
@@ -956,7 +959,6 @@ async function runChat(history, io) {
         signal: currentChat.signal,
         keepAlive: s.speed.keepAlive,
         think: s.speed.thinking,
-        options: modelOptions(s),
         onToken: (piece) => {
           if (!talking) { talking = true; setBuddyState('talking', 'Answering…'); }
           io.onToken?.(piece);
@@ -971,7 +973,7 @@ async function runChat(history, io) {
         // (missing, crashed, server off), try the backup once for the rest of this answer.
         const backup = s.routing?.fallbackModel;
         if (err.name === 'AbortError' || !backup || backup === spec || (await providers.routeSpec(s, backup)) === spec) throw err;
-        io.onTool?.(`🔁 ${providers.parseSpec(spec, s).name} failed, using the backup model`);
+        io.onTool?.(`🔁 ${providers.parseSpec(spec).name} failed, using the backup model`);
         spec = await providers.routeSpec(s, backup);
         anyTools = await toolsAllowed(spec);
         // 👀 The backup can't see? Then it gets a note instead of the pictures.
@@ -1320,7 +1322,7 @@ ipcMain.handle('discord:presenceRestart', () => presence.restart());
 
 // ---------- 📎 Attachments (see attachments.js) ----------
 // The vision model follows the same GPU/RAM choice as the chat model.
-attachments.configure({ dir: () => app.getPath('userData'), settings, describe: (o) => localAi.describe({ ...o, options: modelOptions() }) });
+attachments.configure({ dir: () => app.getPath('userData'), settings, describe: (o) => localAi.describe(o) });
 setTimeout(() => { try { attachments.cleanOld(); } catch { /* not important */ } }, 30000);
 
 ipcMain.handle('attach:pick', async (event) => {
@@ -1587,7 +1589,7 @@ async function dashboardStatus() {
     character: s.character,
     version: app.getVersion(),
     model: s.model,
-    ollama: { online, name: localAi.name(s) },
+    localAi: { online, name: localAi.name(s) },
     device: { gpu: 'Graphics card (GPU)', ram: 'Memory (RAM)', auto: 'Auto' }[s.speed.device] || s.speed.device,
     busy,
     services: Object.keys(SERVICE_LABELS).filter((k) => k in enabled).map((k) => ({ key: k, label: SERVICE_LABELS[k], on: !!enabled[k] })),
@@ -1615,11 +1617,11 @@ app.whenReady().then(() => {
   setInterval(() => memory.scheduleIndex(0), 15 * 60 * 1000);
 
   // ⚡ Load the chat model now, so the first question doesn't wait for it.
-  // (The warm-up happens in watchOllama, as soon as the Local AI answers.)
+  // (The warm-up happens in watchAi, as soon as llama.cpp answers.)
   // 🦙 llama.cpp: start llama-server first (if the app manages it), then keep watching.
   localAi.configure({ settings });
   llamaServer.configure({ userData: app.getPath('userData') });
-  watchOllama();
+  watchAi();
 
   // Allow the microphone (for voice input) and nothing else.
   const { session } = require('electron');
