@@ -33,7 +33,7 @@ test('every tool has a friendly label for the tool chips', () => {
   for (const name of names) assert.ok(tools.LABELS[name], `${name}: add it to LABELS in tools.js`);
 });
 
-test('definitions() gives Ollama every tool when all services are on', () => {
+test('definitions() gives the model every tool when all services are on', () => {
   const defs = tools.definitions(allOn);
   assert.strictEqual(defs.length, names.length);
   for (const d of defs) {

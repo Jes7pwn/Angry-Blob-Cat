@@ -1,8 +1,8 @@
 // llamacpp.js
 // ------------------------------------------------------------
-// 🦙 Talks to llama.cpp's "llama-server", the default local AI.
-// It runs a small web server at http://127.0.0.1:8080, like Ollama does
-// at :11434, but it speaks the OpenAI-style API.
+// 🦙 Talks to llama.cpp's "llama-server", the cat's only local AI.
+// It runs a small web server at http://127.0.0.1:9931 (llama.cpp's default port)
+// and speaks the OpenAI-style API.
 //
 // We run it in "router mode": one server, many models. It loads a model
 // the first time a message asks for it and unloads old ones when full.
@@ -18,6 +18,8 @@
 //   POST /v1/chat/completions  chat (streamed), tools, pictures
 //   POST /v1/embeddings        memory search
 //   POST /models/load|unload   warm up / free the graphics card
+//   POST /models               📥 download a model from Hugging Face ("user/repo:quant")
+//   DELETE /models?model=…     🗑️ delete a downloaded model
 // ------------------------------------------------------------
 
 const trim = (u) => String(u || '').replace(/\/+$/, '');
@@ -29,8 +31,8 @@ async function health(baseUrl) {
 
 // ---------- 📋 Models ----------
 // Router mode lists models at /models; a server started with one model (-m) only has /v1/models.
-async function rawModels(baseUrl) {
-  let res = await fetch(`${trim(baseUrl)}/models`, { signal: AbortSignal.timeout(5000) }).catch(() => null);
+async function rawModels(baseUrl, reload = false) {
+  let res = await fetch(`${trim(baseUrl)}/models${reload ? '?reload=1' : ''}`, { signal: AbortSignal.timeout(5000) }).catch(() => null);
   if (!res || !res.ok) res = await fetch(`${trim(baseUrl)}/v1/models`, { signal: AbortSignal.timeout(5000) });
   if (!res.ok) throw new Error(`llama.cpp answered ${res.status}`);
   const data = await res.json();
@@ -52,25 +54,39 @@ function capsOf(m) {
 }
 
 // [{ name, capabilities, status }]
-async function listModelInfo(baseUrl) {
-  return (await rawModels(baseUrl)).map((m) => ({
-    name: String(m.id || m.name),
-    capabilities: capsOf(m),
-    status: m.status?.value || (m.status ? String(m.status) : 'loaded')
-  }));
+// status: loaded | loading | unloaded | sleeping | downloading | incomplete
+// progress (downloading only): { done, total } in bytes, all files added up
+async function listModelInfo(baseUrl, { reload = false } = {}) {
+  return (await rawModels(baseUrl, reload)).map((m) => {
+    const out = {
+      name: String(m.id || m.name),
+      capabilities: capsOf(m),
+      status: m.status?.value || (m.status ? String(m.status) : 'loaded')
+    };
+    const prog = m.status?.progress;
+    if (prog && typeof prog === 'object' && out.status === 'downloading') {
+      const parts = Object.values(prog).filter((p) => p && typeof p.total === 'number');
+      out.progress = { done: parts.reduce((n, p) => n + (p.done || 0), 0), total: parts.reduce((n, p) => n + (p.total || 0), 0) };
+    }
+    return out;
+  });
 }
+// Can this model answer right now (not half downloaded)?
+const usable = (m) => !['downloading', 'incomplete'].includes(m.status);
 async function listModels(baseUrl) {
   return (await listModelInfo(baseUrl)).map((m) => m.name);
 }
 
 // ---------- 🔎 Find a model by a friendly name ----------
-// Settings may still hold Ollama-style names ("qwen3-vl:8b", "embeddinggemma"), but llama.cpp
-// names models after their files ("Qwen3-VL-8B-Instruct-Q4_K_M"). We match loosely:
+// Settings may hold short names ("embeddinggemma", "UD-IQ4_XS"), but llama.cpp names models
+// after their files ("Qwen3-VL-8B-Instruct-Q4_K_M") or their download ("unsloth/Qwen3.5-9B-GGUF:UD-Q4_K_XL").
+// We match loosely:
 //   1. exact name                       2. every word of the wanted name is in the model name
 //   3. `prefer` (e.g. the chat model, when it can see too: no second model to load)
 //   4. any model that fits the job (vision / embedding)   5. nothing ('')
 const words = (s) => String(s).toLowerCase().split(/[^a-z0-9.]+/).filter(Boolean);
-function pickModel(models, wanted, kind, prefer) {
+function pickModel(all, wanted, kind, prefer) {
+  const models = all.filter(usable);
   const names = models.map((m) => m.name);
   if (wanted && names.includes(wanted)) return wanted;
   const fits = (m) => (kind === 'vision' ? m.capabilities.includes('vision')
@@ -137,4 +153,42 @@ async function unloadAll(baseUrl) {
     }).catch(() => {})));
 }
 
-module.exports = { health, listModels, listModelInfo, pickModel, resolveModel, thinkFields, embed, load, unloadAll, capsOf };
+// ---------- 📥 Download / 🗑️ delete (router mode) ----------
+// llama-server downloads from Hugging Face into its cache folder by itself and lists the
+// model as "downloading" (with progress) until it's done. We just ask and then watch /models.
+//   "unsloth/Qwen3.5-9B-GGUF:UD-Q4_K_XL" ─► POST /models ─► GET /models shows progress ─► ready
+// sidecars ['mmproj'] = also fetch the picture "eyes" when the repo has them (llama.cpp's default).
+async function download(baseUrl, model, sidecars = ['mmproj']) {
+  const res = await fetch(`${trim(baseUrl)}/models`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model, sidecars }), signal: AbortSignal.timeout(30000)
+  });
+  const t = await res.text();
+  let data = {};
+  try { data = JSON.parse(t); } catch { /* not JSON */ }
+  if (!res.ok || data.error) {
+    if (res.status === 404 || res.status === 405) throw new Error('This llama-server can\'t download models. Update llama.cpp (winget upgrade llama.cpp) and make sure it runs in router mode (no -m).');
+    throw new Error(data.error?.message || `llama.cpp answered ${res.status}: ${t.slice(0, 200)}`);
+  }
+  return true;
+}
+// Stop a download (keeps the part already fetched; download again to resume).
+async function pause(baseUrl, model) {
+  await fetch(`${trim(baseUrl)}/models/unload`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model }), signal: AbortSignal.timeout(20000)
+  }).catch(() => {});
+}
+// Delete a model llama-server downloaded (models in your own folder are never touched).
+async function remove(baseUrl, model) {
+  const res = await fetch(`${trim(baseUrl)}/models?model=${encodeURIComponent(model)}`, { method: 'DELETE', signal: AbortSignal.timeout(30000) });
+  if (!res.ok) {
+    const t = await res.text();
+    let msg = t;
+    try { msg = JSON.parse(t).error?.message || t; } catch { /* not JSON */ }
+    throw new Error(/cache|preset/i.test(msg) ? 'Only models downloaded by llama.cpp can be deleted here. Delete files in your own models folder yourself.' : `llama.cpp answered ${res.status}: ${String(msg).slice(0, 200)}`);
+  }
+  return true;
+}
+
+module.exports = { health, listModels, listModelInfo, pickModel, resolveModel, thinkFields, embed, load, unloadAll, capsOf, download, pause, remove, usable };

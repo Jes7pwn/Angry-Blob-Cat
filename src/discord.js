@@ -5,7 +5,7 @@
 // at discord.com/developers). It's an OUTGOING connection, so there's
 // nothing to open on your router.
 //
-//   📱 Discord app ─► Discord ◄── bot connection ── 🖥️ this app ─► Ollama, tools, memory
+//   📱 Discord app ─► Discord ◄── bot connection ── 🖥️ this app ─► llama.cpp, tools, memory
 //
 // Who can do what:
 //   YOU (the app's owner)  DMs, @mentions, slash commands: everything the

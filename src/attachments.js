@@ -25,7 +25,7 @@ const { pathToFileURL } = require('url');
 let ctx = {
   dir: () => '',                       // where copies are kept
   settings: null,                      // settings.js
-  describe: null                       // localai.describe (the vision model, on llama.cpp or Ollama)
+  describe: null                       // localai.describe (a model that can see, on llama.cpp)
 };
 function configure(options) { ctx = { ...ctx, ...options }; }
 
@@ -228,9 +228,7 @@ async function describeImage(a, question) {
     return text;
   } catch (err) {
     if (/not found|pull/i.test(err.message)) {
-      return s.localBackend === 'ollama'
-        ? `(I can't see pictures yet: the vision model "${model === 'auto' ? 'qwen3-vl:8b' : model}" isn't installed. In a terminal run:  ollama pull ${model === 'auto' ? 'qwen3-vl:8b' : model})`
-        : '(I can\'t see pictures yet: no llama.cpp model can see. Put a vision model folder (the .gguf plus its mmproj-….gguf) in your models folder, or set 👀 Vision to Auto.)';
+      return '(I can\'t see pictures yet: no llama.cpp model can see. Download one in ⚙ Settings → 🦙 Models (every 👀 model there can see), or set 👀 Vision to Auto.)';
     }
     return `(The vision model couldn't look at it: ${err.message})`;
   }

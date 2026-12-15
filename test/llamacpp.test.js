@@ -22,8 +22,8 @@ test.before(async () => {
   fake = makeServer();
   await new Promise((r) => fake.server.listen(0, '127.0.0.1', r));
   url = `http://127.0.0.1:${fake.server.address().port}`;
-  s = { localBackend: 'llamacpp', llamacpp: { url, manage: false }, speed: { device: 'auto', keepAlive: '30m' },
-    memory: { embedModel: 'embeddinggemma' }, ollamaUrl: 'http://127.0.0.1:1' };
+  s = { llamacpp: { url, manage: false }, speed: { device: 'auto', keepAlive: '30m' },
+    memory: { embedModel: 'embeddinggemma' } };
   localAi.configure({ settings: { load: () => s } });
 });
 test.after(() => fake.server.close());
@@ -40,7 +40,7 @@ test('the model list marks pictures and memory-search models', async () => {
   assert.strictEqual(await providers.canUseTools(s, 'Qwen3-8B-Q4_K_M'), true);
 });
 
-test('Ollama-style names find the closest llama.cpp model', () => {
+test('short and old Ollama-style names find the closest llama.cpp model', () => {
   const models = [
     { name: 'Qwen3-8B-Q4_K_M', capabilities: ['completion', 'tools'] },
     { name: 'Qwen3-VL-8B-Instruct-Q4_K_M', capabilities: ['completion', 'tools', 'vision'] },
@@ -117,11 +117,22 @@ test('llama-server settings: models folder, presets, flags', () => {
   assert.deepStrictEqual(llamaServer.scanModels(dir).sort(),
     ['Big-00001-of-00002', 'Qwen3-8B-Q4_K_M', 'embeddinggemma-300M-Q8_0', 'gemma-3-4b-it'].sort());
 
-  const cfg = { localBackend: 'llamacpp', speed: { device: 'ram', keepAlive: '30m' },
+  const cfg = { speed: { device: 'ram', keepAlive: '30m' },
     llamacpp: { url: 'http://127.0.0.1:8099', modelsDir: dir, contextSize: 8192, modelsMax: 2, extraArgs: '--flash-attn on --alias "my model"' } };
   const ini = llamaServer.presetText(cfg);
-  assert.match(ini, /\[\*\]\nn-gpu-layers = 0\nc = 8192\nsleep-idle-seconds = 1800/);
+  assert.match(ini, /\[\*\]\nn-gpu-layers = 0\nc = 8192\nsleep-idle-seconds = 1800\ndedup-cache-models = true/);
   assert.match(ini, /\[embeddinggemma-300M-Q8_0\]\nembeddings = true/);
+  // 🧠 The memory-search model is always there, downloaded by llama.cpp the first time.
+  assert.match(ini, /\[embeddinggemma\]\nhf-repo = unsloth\/embeddinggemma-2-GGUF:Q8_0\nembeddings = true/);
+  assert.match(llamaServer.presetText({ ...cfg, llamacpp: { ...cfg.llamacpp, embedRepo: 'ggml-org/embeddinggemma-300M-GGUF:Q8_0' } }),
+    /hf-repo = ggml-org\/embeddinggemma-300M-GGUF:Q8_0/);
+  assert.match(llamaServer.presetText({ ...cfg, llamacpp: { ...cfg.llamacpp, embedRepo: 'not a repo' } }), /hf-repo = unsloth\/embeddinggemma-2-GGUF:Q8_0/);
+  // 📁 Download folder: an HF_HOME-style folder (with "hub" inside) means its hub folder.
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'abc-hf-'));
+  assert.deepStrictEqual(llamaServer.cacheEnv({ cacheDir: home }), { LLAMA_CACHE: home });
+  fs.mkdirSync(path.join(home, 'hub'));
+  assert.deepStrictEqual(llamaServer.cacheEnv({ cacheDir: home }), { LLAMA_CACHE: path.join(home, 'hub') });
+  assert.deepStrictEqual(llamaServer.cacheEnv({}), {});
   assert.doesNotMatch(ini, /\[Qwen3/);
   assert.doesNotMatch(llamaServer.presetText({ ...cfg, speed: { device: 'gpu', keepAlive: '-1' } }), /n-gpu-layers|sleep-idle/);
   assert.deepStrictEqual(llamaServer.args(cfg, 'p.ini'), ['--host', '127.0.0.1', '--port', '8099', '--models-preset', 'p.ini',
@@ -139,7 +150,7 @@ test('the app starts llama-server, sees it answer, and stops it', { skip: proces
   process.env.FAKE_LLAMA_ARGS = argsFile;
   llamaServer.configure({ userData: dir });
   const port = 18000 + Math.floor(Math.random() * 1000);
-  const cfg = { localBackend: 'llamacpp', speed: { device: 'gpu', keepAlive: '30m' },
+  const cfg = { speed: { device: 'gpu', keepAlive: '30m' },
     llamacpp: { url: `http://127.0.0.1:${port}`, manage: true, exePath: exe, modelsMax: 3 } };
   try {
     const r = await llamaServer.start(cfg);
@@ -148,12 +159,12 @@ test('the app starts llama-server, sees it answer, and stops it', { skip: proces
     assert.strictEqual(llamaServer.status().running, true);
     assert.ok(fs.existsSync(path.join(dir, 'llama-presets.ini')));
     assert.deepStrictEqual(JSON.parse(fs.readFileSync(argsFile, 'utf8')).slice(0, 4), ['--host', '127.0.0.1', '--port', String(port)]);
-    // Same settings again: no restart. Ollama picked: it stops.
+    // Same settings again: no restart. "Start llama-server for me" switched off: it stops.
     await llamaServer.applySettings(cfg);
     assert.strictEqual(llamaServer.status().running, true);
-    await llamaServer.applySettings({ ...cfg, localBackend: 'ollama' });
+    await llamaServer.applySettings({ ...cfg, llamacpp: { ...cfg.llamacpp, manage: false } });
     assert.strictEqual(llamaServer.status().running, false);
-    // Not ours to start: llama.cpp off, or "manage" off.
+    // Not ours to start: "manage" off.
     assert.strictEqual((await llamaServer.start({ ...cfg, llamacpp: { ...cfg.llamacpp, manage: false } })).ok, false);
   } finally {
     await llamaServer.stop();
@@ -165,8 +176,50 @@ test('a missing llama-server says how to install it', async () => {
   const saved = process.env.PATH;
   process.env.PATH = '';
   try {
-    const r = await llamaServer.start({ localBackend: 'llamacpp', speed: {}, llamacpp: { url: 'http://127.0.0.1:1', manage: true, exePath: '' } });
+    const r = await llamaServer.start({ speed: {}, llamacpp: { url: 'http://127.0.0.1:1', manage: true, exePath: '' } });
     assert.strictEqual(r.ok, false);
     assert.match(r.message, /winget install llama\.cpp/);
   } finally { process.env.PATH = saved; }
+});
+
+test('📥 models download with progress, half-downloaded ones stay out of chat, and downloads can be deleted', async () => {
+  const id = 'unsloth/Qwen3.5-4B-GGUF:UD-Q4_K_XL';
+  await assert.rejects(localAi.download('not a model'), /Hugging Face name/);
+  await localAi.download(id);
+  const list = await localAi.modelList();
+  const m = list.models.find((x) => x.name === id);
+  assert.strictEqual(m.status, 'downloading');
+  assert.deepStrictEqual(m.progress, { done: 50, total: 300 }); // model + its mmproj, added up
+  const sug = list.suggestions.find((x) => x.id === id);
+  assert.strictEqual(sug.status, 'downloading');
+  assert.match(sug.page, /^https:\/\/huggingface\.co\/unsloth\/Qwen3\.5-4B-GGUF$/);
+  // Not in the drop-down, and a name can't land on it, until it's done.
+  assert.ok(!(await localAi.listModels()).includes(id));
+  assert.ok(!(await providers.listAll(s)).some((x) => x.id === id));
+  assert.strictEqual(await providers.routeSpec(s, 'Qwen3.5-4B'), 'Qwen3.5-4B');
+  // Done: now it's a normal model, and old names find it.
+  fake.state.models.find((x) => x.id === id).status = { value: 'unloaded' };
+  assert.strictEqual(await providers.routeSpec(s, 'qwen3.5-4b'), id);
+  await localAi.removeModel(id);
+  assert.ok(!(await localAi.listModels()).includes(id));
+  await assert.rejects(localAi.removeModel('Qwen3-8B-Q4_K_M'), /Only models downloaded by llama\.cpp/);
+});
+
+test('🔁 old Ollama settings are cleaned up once, with twins to download', () => {
+  const settings = require('../src/settings');
+  const saved = { localBackend: 'ollama', ollamaUrl: 'http://127.0.0.1:11434', model: 'UD-IQ4_XS',
+    routing: { quickModel: 'gpt-oss:20b', fallbackModel: 'qwen3-vl:8b' }, vision: { model: 'qwen3-vl:8b' },
+    memory: { embedModel: 'embeddinggemma' } };
+  assert.strictEqual(settings.migrateFromOllama(saved), true);
+  assert.ok(!('localBackend' in saved) && !('ollamaUrl' in saved));
+  assert.strictEqual(saved.model, 'UD-IQ4_XS');
+  assert.deepStrictEqual(saved.routing, { quickModel: '', fallbackModel: '' });
+  assert.strictEqual(saved.vision.model, 'auto');
+  assert.deepStrictEqual(saved.ollamaMigration.from, { quick: 'gpt-oss:20b', backup: 'qwen3-vl:8b', vision: 'qwen3-vl:8b' });
+  assert.strictEqual(settings.migrateFromOllama(saved), false); // only once
+  const catalog = require('../src/local/model-catalog');
+  assert.strictEqual(catalog.twinOf('gpt-oss:20b'), 'unsloth/gpt-oss-20b-GGUF:Q4_K_M');
+  assert.strictEqual(catalog.twinOf('ollama:embeddinggemma:latest'), catalog.DEFAULT_EMBED);
+  // Every suggestion is a real download name.
+  assert.ok(catalog.CATALOG.every((c) => catalog.isRepoId(c.id)));
 });

@@ -129,8 +129,9 @@ let indexing = null;    // promise while building
 let status = { state: 'idle', chunks: 0, notes: 0, detail: '' };
 
 function loadIndex() {
-  // Vectors from another model (or the other Local AI) don't mix: start over when it changes.
-  const key = `${cfg().localBackend === 'ollama' ? '' : 'llamacpp:'}${mem().embedModel}`;
+  // Vectors from another model don't mix: start over when it changes (also when
+  // "embeddinggemma" now points at another download, Settings → 🦙 Models).
+  const key = `llamacpp:${mem().embedModel}@${cfg().llamacpp?.embedRepo || ''}`;
   if (index && index.model === key) return index;
   try { index = JSON.parse(fs.readFileSync(indexFile(), 'utf8')); } catch { index = null; }
   if (!index || index.model !== key) index = { model: key, files: {} };
@@ -138,7 +139,7 @@ function loadIndex() {
 }
 
 async function embed(texts) {
-  // localai.js sends it to llama.cpp or Ollama, whichever is your Local AI.
+  // localai.js sends it to llama.cpp.
   return require('./localai').embed(mem().embedModel, texts);
 }
 
@@ -255,7 +256,7 @@ async function searchTool({ query }) {
 
 // ---------- What goes into each prompt ----------
 
-// Stable part (same every message, so Ollama can reuse its work = faster).
+// Stable part (same every message, so llama.cpp can reuse its work = faster).
 function stablePrompt(name, persona) {
   if (!mem().enabled) return '';
   let text = `\n\n=== Your personality (from your Personality file) ===\n${personality(name, persona)}`;

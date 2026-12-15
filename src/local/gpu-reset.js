@@ -11,7 +11,7 @@
 //                                   │    (fallback: disable + enable)
 //                                   └─ waits for nvidia-smi
 //     app (you) ──► restarts your Local AI as you (not admin):
-//                    llama.cpp ─► llama-server again (main.js)   Ollama ─► waits for :11434
+//                    llama.cpp ─► llama-server again (main.js)
 //
 //   copyToDesktop()  puts the .ps1 + a double-click .cmd on your Desktop,
 //                    for when the app itself is frozen.
@@ -47,31 +47,8 @@ const EXIT = {
   5: 'Admin rights were not given (the Windows pop-up was closed or said No), so nothing was changed.'
 };
 
-// Stop Ollama and start it again as the normal user, then wait until it answers.
-async function restartOllama(ollamaUrl = 'http://127.0.0.1:11434') {
-  await run('taskkill', ['/IM', 'ollama app.exe', '/F'], 10000);
-  await run('taskkill', ['/IM', 'ollama.exe', '/F'], 10000);
-  await sleep(1500);
-  const tray = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Ollama', 'ollama app.exe');
-  const [exe, args] = fs.existsSync(tray) ? [tray, []] : ['ollama', ['serve']];
-  try {
-    const child = spawn(exe, args, { detached: true, stdio: 'ignore', windowsHide: true });
-    child.on('error', () => {});
-    child.unref();
-  } catch { /* checked below */ }
-  for (let i = 0; i < 30; i++) {
-    await sleep(1000);
-    try {
-      const r = await fetch(`${ollamaUrl.replace(/\/$/, '')}/api/version`, { signal: AbortSignal.timeout(2000) });
-      if (r.ok) return true;
-    } catch { /* not up yet */ }
-  }
-  return false;
-}
-
-// restartAi: optional function that restarts the Local AI and returns a sentence about it
-// (main.js passes one that knows about llama.cpp). Without it, Ollama is restarted.
-async function resetNvidiaDriver({ ollamaUrl, restartAi } = {}) {
+// restartAi: function that restarts llama.cpp and returns a sentence about it (main.js passes it).
+async function resetNvidiaDriver({ restartAi } = {}) {
   if (!isWin) throw new Error('Resetting the NVIDIA driver needs Windows.');
   const ps1 = scriptPath('reset-nvidia-driver.ps1');
   if (!fs.existsSync(ps1)) throw new Error(`The reset script is missing: ${ps1}`);
@@ -79,15 +56,13 @@ async function resetNvidiaDriver({ ollamaUrl, restartAi } = {}) {
 
   // The script asks Windows for admin itself (UAC pop-up), waits, and passes back its exit code.
   const { code } = await run('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps1,
-    '-Yes', '-SkipOllama', '-LogPath', log], 120000);
+    '-Yes', '-SkipAi', '-LogPath', log], 120000);
   let details = '';
   try { details = fs.readFileSync(log, 'utf8').trim(); fs.unlinkSync(log); } catch { /* no log (cancelled early) */ }
 
   const result = { result: EXIT[code] || `The reset script stopped with code ${code}.`, details };
   if (code === 0 || code === 4) {
-    result.ai = restartAi ? await restartAi() : (await restartOllama(ollamaUrl))
-      ? 'Ollama restarted. Models will load on the GPU the next time they are used.'
-      : 'Ollama did not come back within 30 seconds. Start it from the Start menu.';
+    result.ai = restartAi ? await restartAi() : 'Restart llama.cpp now, so models load on the GPU again.';
   }
   return result;
 }
@@ -101,4 +76,4 @@ function copyToDesktop(desktop = path.join(os.homedir(), 'Desktop')) {
   return path.join(desktop, 'reset-nvidia-driver.cmd');
 }
 
-module.exports = { resetNvidiaDriver, restartOllama, copyToDesktop };
+module.exports = { resetNvidiaDriver, copyToDesktop };

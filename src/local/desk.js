@@ -15,9 +15,9 @@
 //   hide the cat's windows ─► screenshot ─► show them again
 //        │
 //        ▼
-//   vision model (Ollama, on your PC) describes it ─► the cat explains
+//   vision model (llama.cpp, on your PC) describes it ─► the cat explains
 //
-// Nothing leaves your PC: screenshots only go to your local Ollama.
+// Nothing leaves your PC: screenshots only go to your local llama.cpp.
 // ------------------------------------------------------------
 
 const fs = require('fs');

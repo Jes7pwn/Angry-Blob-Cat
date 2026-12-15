@@ -216,6 +216,15 @@ dialog { max-height: 90vh; overflow-y: auto; }
 .badge.warn { background: color-mix(in srgb, #f5c542 30%, transparent); color: var(--text); }
 .badge.bad { background: color-mix(in srgb, #e5484d 30%, transparent); color: var(--text); }
 
+/* ---------- 🦙 Models tab ---------- */
+.model-list h4 { margin: 10px 0 4px; }
+.model-row { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; margin-bottom: 6px; }
+.model-row .model-name { word-break: break-all; }
+.model-row progress { width: 100%; height: 8px; margin: 4px 0; accent-color: var(--accent); }
+.model-row .row { gap: 6px; align-items: center; flex-wrap: wrap; }
+.model-row code { font-size: 11px; }
+.model-row a { color: var(--accent); }
+
 /* ---------- Theme editor ---------- */
 .theme-top { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 .theme-pickers { flex: 1; }
