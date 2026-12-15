@@ -75,7 +75,21 @@ test('3D graphics chip choice: built-in graphics unless you pick NVIDIA', async 
   assert.strictEqual(preview3d.normalizeGpu('nvidia'), 'nvidia');
   assert.strictEqual(preview3d.normalizeGpu('rtx'), 'igpu');
   assert.strictEqual(preview3d.windowsGpuValue('igpu'), 'GpuPreference=1;');  // Windows "Power saving"
+  assert.strictEqual(preview3d.normalizeGpu('cpu'), 'igpu'); // old v0.39.1 choice, left the app blank
   assert.strictEqual(preview3d.windowsGpuValue('cpu'), 'GpuPreference=1;');
   assert.strictEqual(preview3d.windowsGpuValue('nvidia'), 'GpuPreference=2;'); // Windows "High performance"
   if (process.platform !== 'win32') assert.strictEqual(await preview3d.setWindowsGpuPreference('igpu'), false);
+});
+
+test('a saved "cpu" graphics choice is moved back to built-in graphics', () => {
+  const os = require('os');
+  const settings = require('../src/settings');
+  const file = path.join(os.tmpdir(), 'settings.json'); // stub electron's userData is the temp folder
+  const had = fs.existsSync(file) ? fs.readFileSync(file) : null;
+  try {
+    fs.writeFileSync(file, JSON.stringify({ preview3dGpu: 'cpu' }));
+    assert.strictEqual(settings.load().preview3dGpu, 'igpu');
+  } finally {
+    if (had) fs.writeFileSync(file, had); else fs.rmSync(file, { force: true });
+  }
 });

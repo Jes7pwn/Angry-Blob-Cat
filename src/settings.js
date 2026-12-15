@@ -65,7 +65,7 @@ const DEFAULTS = {
   // 🖱️ Computer control (src/local/control.js): the hotkey that stops it at once.
   control: { stopHotkey: 'Control+Shift+Backspace' },
   pcFolders: [],                        // folders the PC tools may look in (and code tools may write in)
-  preview3dGpu: 'igpu',                 // 🧊 who draws 3D: 'igpu' (CPU's built-in Radeon/Intel), 'nvidia' or 'cpu'
+  preview3dGpu: 'igpu',                 // 🧊 who draws 3D: 'igpu' (CPU's built-in Radeon/Intel) or 'nvidia'
   codeEditor: 'vscode',                 // 'vscode', 'zed' or 'system' (Windows' default app)
   roam: true,
   // 😺 Moods: focus = hold perfectly still; sleepAfter = minutes before napping (0 = never)
@@ -188,6 +188,8 @@ function load() {
     // 🚦 Crosswalk was removed: drop its old saved settings so they don't linger.
     delete saved.crosswalk;
     if (saved.services) delete saved.services.crosswalk;
+    // 🎮 'cpu' (v0.39.1) drew the WHOLE app in software and left the main window blank on Windows: back to built-in graphics.
+    if (saved.preview3dGpu !== undefined && !['igpu', 'nvidia'].includes(saved.preview3dGpu)) saved.preview3dGpu = 'igpu';
     // 🔁 Ollama is gone: clean up its names once and save, so this only happens one time.
     if (migrateFromOllama(saved)) {
       try { fs.writeFileSync(settingsPath(), JSON.stringify(saved, null, 2)); } catch { /* read-only: clean up again next time */ }

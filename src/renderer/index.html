@@ -374,10 +374,9 @@
             <select id="preview3dGpu">
               <option value="igpu">Built-in graphics (Radeon / Intel in the CPU): keeps NVIDIA memory for the model</option>
               <option value="nvidia">NVIDIA graphics card (fastest, shares memory with the model)</option>
-              <option value="cpu">CPU only (slowest, always works)</option>
             </select>
           </label>
-          <p class="note">Restart the app after changing this. Each 3D window shows which chip is drawing it (🎮 in its top bar).</p>
+          <p class="note">Restart the app after changing this. If the chip can't draw, the 3D window switches to the CPU by itself. Each 3D window shows which chip is drawing it (🎮 in its top bar).</p>
         </div>
       </section>
 
