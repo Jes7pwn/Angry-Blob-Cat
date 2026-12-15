@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>3D preview</title>
+  <link rel="stylesheet" href="/viewer/viewer.css" />
+  <script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+  <script type="module" src="/viewer/viewer.js"></script>
+</head>
+<body>
+  <!-- 🧊 Angry Blob Cat 3D preview: src/preview3d.js opens this page, src/preview3d/viewer.js runs it -->
+  <header id="bar">
+    <strong id="title">3D preview</strong>
+    <span id="stats"></span>
+    <span class="grow"></span>
+    <button id="btnReset" title="Fit the view (F)">⟲ Fit</button>
+    <button id="btnSpin" title="Spin by itself (S)">↻ Spin</button>
+    <button id="btnWire" title="Wireframe (W)">▦ Wire</button>
+    <button id="btnGrid" title="Floor grid (G)">▤ Grid</button>
+    <button id="btnBg" title="Light or dark background (B)">◐ Bg</button>
+    <button id="btnShot" title="Save a picture (P)">📷 Save</button>
+    <button id="btnCode" title="Show the scene code (C)">{ } Code</button>
+  </header>
+  <main id="stage">
+    <div id="hint">Drag to spin · right-drag to pan · scroll to zoom · drop a 3D file here</div>
+    <div id="error" hidden></div>
+    <div id="drop" hidden>Drop to open (.glb .gltf .obj .stl .ply .fbx .3mf)</div>
+  </main>
+  <aside id="codePanel" hidden><pre id="code"></pre></aside>
+</body>
+</html>

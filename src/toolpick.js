@@ -38,6 +38,7 @@ const KEYWORDS = {
   desk: /\b(screen|screenshot|clipboard|copied|paste|apps?|launch|open|volume|louder|quieter|mute|pause|play|media|remind|reminders?|timer|alarm|minutes?|hours?)\b/i,
   learn: /\b(calculate|math|convert|currency|formula|equation|flashcards?|quiz|study|units?)\b|\d\s*[-+*/^x×÷]\s*\d/i,
   control: /\b(click|type (it |this )?in(to)?|fill in|press|window|button|menu|tab|switch to|focus|in (the )?app)\b/i,
+  preview3d: /\b(3d|3-d|three\.?js|glb|gltf|stl|obj|ply|fbx|3mf|mesh|meshes|polygons?|low-?poly|sculpt|spin it|rotate it|orbit|scene|cube|sphere|torus|pyramid|molecules?|planets?|solar system|preview)\b/i,
   web: /\b(search|look up|news|weather|latest|current|price|https?|www)\b/i,
   memory: /\b(remember|forget|recall|my name|you know|preferences?|personality)\b/i
 };

@@ -1,0 +1,271 @@
+// preview3d.js
+// ------------------------------------------------------------
+// 🧊 3D preview windows.
+//
+// The cat can open a little window that shows something in 3D, that you
+// can spin, pan and zoom with the mouse. Two ways to fill it:
+//
+//   1. preview_3d_scene  the model WRITES a small three.js scene
+//                        ("show me a low-poly planet with a moon")
+//   2. preview_3d_file   it OPENS a 3D file from your allowed PC folders
+//                        (.glb .gltf .obj .stl .ply .fbx .3mf)
+//
+// You can also drop a 3D file onto any preview window yourself.
+//
+//   ┌──────────── model ────────────┐
+//   │ tool call: preview_3d_scene   │
+//   │   { title, code: "...js..." } │
+//   └──────────────┬────────────────┘
+//                  ▼
+//   ┌──────────── this file (main process) ─────────────────────┐
+//   │ opens a locked-down window: abc3d://app/viewer.html        │
+//   │  • no Node.js, sandboxed, own session                      │
+//   │  • no internet (Content-Security-Policy), no navigation    │
+//   │  • files only from YOUR allowed folders (pc.checkPath)     │
+//   └──────────────┬────────────────────────────────────────────┘
+//                  ▼
+//   ┌──────────── src/preview3d/viewer.js (the window) ─────────┐
+//   │ three.js + mouse controls; runs the scene code, reports    │
+//   │ any error back, so the model can fix its code and retry.   │
+//   └────────────────────────────────────────────────────────────┘
+// ------------------------------------------------------------
+
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { BrowserWindow, protocol, session, shell } = require('electron');
+const pc = require('./local/pc');
+const { isInside } = require('./local/safepath');
+
+const SCHEME = 'abc3d';
+const PARTITION = 'preview3d';
+const MAX_WINDOWS = 4;                       // oldest preview closes when a 5th opens
+const MAX_FILE_BYTES = 200 * 1024 * 1024;    // biggest 3D file we will open
+const MAX_CODE_CHARS = 60000;
+const FORMATS = ['glb', 'gltf', 'obj', 'stl', 'ply', 'fbx', '3mf'];
+
+// What the viewer page may load: our own page files and three.js.
+const ROOTS = {
+  viewer: path.join(__dirname, 'preview3d'),
+  three: path.join(__dirname, '..', 'node_modules', 'three')
+};
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ktx2': 'image/ktx2', '.gltf': 'model/gltf+json',
+  '.glb': 'model/gltf-binary', '.bin': 'application/octet-stream', '.mtl': 'text/plain', '.obj': 'text/plain'
+};
+
+let ctx = { icon: undefined };
+const windows = [];                 // open preview windows, oldest first
+const fileTokens = new Map();       // token -> folder of a file the cat was asked to open
+let handlerReady = false;
+
+function configure(options) { ctx = { ...ctx, ...options }; }
+
+// Must run BEFORE the app is ready (main.js calls it at the top).
+// Makes abc3d:// behave like a normal secure website origin.
+function registerScheme() {
+  protocol.registerSchemesAsPrivileged([
+    { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }
+  ]);
+}
+
+// ---------- Small helpers (exported for the tests) ----------
+
+// Models often paste a whole module. Imports aren't needed (THREE and the
+// add-ons are handed in), so drop them, plus a leading ```js fence.
+function cleanCode(code) {
+  let text = String(code || '').trim();
+  const fence = text.match(/^```[a-z]*\s*\n([\s\S]*?)\n?```\s*$/i);
+  if (fence) text = fence[1];
+  return text
+    .replace(/^\s*import\s+[\s\S]*?from\s*['"][^'"]+['"]\s*;?[ \t]*$/gm, '')
+    .replace(/^\s*import\s*['"][^'"]+['"]\s*;?[ \t]*$/gm, '')
+    .trim();
+}
+
+// Turn  abc3d://app/<area>/<rest>  into a real file path, or null if it
+// would step outside its folder (../../ tricks).
+function resolveRequest(urlString) {
+  let url;
+  try { url = new URL(urlString); } catch { return null; }
+  if (url.protocol !== `${SCHEME}:` || url.host !== 'app') return null;
+  const parts = decodeURIComponent(url.pathname).split('/').filter(Boolean);
+  const area = parts.shift();
+  if (area === 'file') {
+    const dir = fileTokens.get(parts.shift());
+    if (!dir || !parts.length) return null;
+    const full = path.resolve(dir, ...parts);
+    if (!isInside(dir, full)) return null;
+    try { return pc.checkPath(full); } catch { return null; } // still inside your allowed folders?
+  }
+  const root = ROOTS[area];
+  if (!root) return null;
+  const full = path.resolve(root, ...parts);
+  return isInside(root, full) && full !== root ? full : null;
+}
+
+// The viewer's import map is an inline <script>; allow exactly that one by its hash.
+let viewerHtml = null;
+function viewerPage() {
+  if (viewerHtml) return viewerHtml;
+  const html = fs.readFileSync(path.join(ROOTS.viewer, 'viewer.html'), 'utf8');
+  const map = html.match(/<script type="importmap">([\s\S]*?)<\/script>/);
+  const hash = map ? `'sha256-${crypto.createHash('sha256').update(map[1]).digest('base64')}'` : '';
+  viewerHtml = { html, csp: contentPolicy(hash) };
+  return viewerHtml;
+}
+
+// No internet at all: only our own page, three.js, and files you allowed.
+function contentPolicy(extraScript = '') {
+  return [
+    "default-src 'none'",
+    `script-src 'self' 'unsafe-eval' ${extraScript}`.trim(), // unsafe-eval: runs the model's scene code
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "connect-src 'self' data: blob:",
+    "worker-src 'self' blob:",
+    "font-src 'self' data:",
+    "base-uri 'none'",
+    "form-action 'none'"
+  ].join('; ');
+}
+
+function previewSession() {
+  const ses = session.fromPartition(PARTITION);
+  if (handlerReady) return ses;
+  handlerReady = true;
+  ses.protocol.handle(SCHEME, async (request) => {
+    const url = new URL(request.url);
+    if (url.host === 'app' && (url.pathname === '/' || url.pathname === '/viewer.html')) {
+      const page = viewerPage();
+      return new Response(page.html, { headers: { 'content-type': MIME['.html'], 'content-security-policy': page.csp } });
+    }
+    const file = resolveRequest(request.url);
+    if (!file) return new Response('Not allowed', { status: 403 });
+    try {
+      const data = await fs.promises.readFile(file);
+      return new Response(data, { headers: { 'content-type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream' } });
+    } catch {
+      return new Response('Not found', { status: 404 });
+    }
+  });
+  // No camera, mic, notifications... nothing.
+  ses.setPermissionRequestHandler((_wc, _p, cb) => cb(false));
+  ses.setPermissionCheckHandler(() => false);
+  return ses;
+}
+
+// ---------- The window ----------
+
+function openWindow(title) {
+  while (windows.length >= MAX_WINDOWS) {
+    const old = windows.shift();
+    if (old && !old.isDestroyed()) old.close();
+  }
+  const w = new BrowserWindow({
+    width: 900,
+    height: 680,
+    minWidth: 360,
+    minHeight: 280,
+    title: `🧊 ${title} · Angry Blob Cat`,
+    icon: ctx.icon,
+    autoHideMenuBar: true,
+    backgroundColor: '#15161c',
+    webPreferences: {
+      session: previewSession(),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      spellcheck: false
+    }
+  });
+  windows.push(w);
+  w.on('closed', () => { const i = windows.indexOf(w); if (i >= 0) windows.splice(i, 1); });
+  w.on('page-title-updated', (e) => e.preventDefault()); // keep our title
+  // The page can't open other windows or go anywhere else. Web links open in your browser.
+  w.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  w.webContents.on('will-navigate', (e) => e.preventDefault());
+  return w;
+}
+
+function loadViewer(w) {
+  return new Promise((resolve, reject) => {
+    w.webContents.once('did-finish-load', resolve);
+    w.webContents.once('did-fail-load', (_e, _code, desc) => reject(new Error(`the 3D window did not load (${desc})`)));
+    w.loadURL(`${SCHEME}://app/viewer.html`);
+  });
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Ask the page to do something, wait for its answer { ok, error, info }.
+async function inPage(w, call) {
+  // viewer.js loads as a module, so wait until it says it's ready.
+  for (let i = 0; i < 50; i++) {
+    if (await w.webContents.executeJavaScript('!!(window.preview && window.preview.ready)', true).catch(() => false)) break;
+    await sleep(100);
+  }
+  try {
+    return await w.webContents.executeJavaScript(call, true);
+  } catch {
+    throw new Error('the 3D window could not start its viewer (graphics problem?). Tell the user; trying again will not help.');
+  }
+}
+
+// After a scene starts, give its animation a moment, then collect late errors.
+async function report(w, result, what) {
+  if (/could not start 3D graphics/.test(result?.error || '')) return `Error: ${result.error}. Tell the user; trying again will not help.`;
+  if (!result?.ok) return `Error in the 3D ${what}: ${result?.error || 'unknown error'}. The window shows the error. Fix it and call the tool again.`;
+  await sleep(1200);
+  const late = w.isDestroyed() ? [] : await w.webContents.executeJavaScript('window.preview.errors()', true).catch(() => []);
+  const info = result.info ? ` (${result.info})` : '';
+  if (late.length) return `The 3D window opened${info}, but the animation threw: ${late.join(' | ')}. Fix it and call the tool again.`;
+  return `The 3D preview window is open${info}. The user can drag to spin it, right-drag to pan, scroll to zoom.`;
+}
+
+// ---------- Tools ----------
+
+async function showScene({ code, title = '3D preview', background } = {}) {
+  const body = cleanCode(code);
+  if (!body) throw new Error('give the three.js code for the scene in "code".');
+  if (body.length > MAX_CODE_CHARS) throw new Error(`the scene code is too long (${body.length} characters, max ${MAX_CODE_CHARS}).`);
+  const name = String(title || '3D preview').slice(0, 80);
+  const w = openWindow(name);
+  await loadViewer(w);
+  const result = await inPage(w, `window.preview.runScene(${JSON.stringify({ code: body, title: name, background: background || null })})`);
+  return report(w, result, 'scene code');
+}
+
+async function showFile({ path: p, title } = {}) {
+  const full = pc.checkPath(p);
+  const ext = path.extname(full).slice(1).toLowerCase();
+  if (!FORMATS.includes(ext)) throw new Error(`I can show ${FORMATS.map((f) => '.' + f).join(' ')} files, not .${ext || '?'}`);
+  const stat = await fs.promises.stat(full).catch(() => null);
+  if (!stat || !stat.isFile()) throw new Error(`"${p}" is not a file.`);
+  if (stat.size > MAX_FILE_BYTES) throw new Error(`that file is ${(stat.size / 1e6).toFixed(0)} MB; the most I open is ${MAX_FILE_BYTES / 1e6} MB.`);
+
+  // A one-time token lets the window fetch this file (and the textures next to it) and nothing else.
+  const token = crypto.randomBytes(12).toString('hex');
+  fileTokens.set(token, path.dirname(full));
+  const url = `${SCHEME}://app/file/${token}/${encodeURIComponent(path.basename(full))}`;
+  const name = String(title || path.basename(full)).slice(0, 80);
+  const w = openWindow(name);
+  w.on('closed', () => fileTokens.delete(token));
+  await loadViewer(w);
+  const result = await inPage(w, `window.preview.openUrl(${JSON.stringify({ url, name: path.basename(full), title: name })})`);
+  return report(w, result, 'file');
+}
+
+function closeAll() {
+  for (const w of windows.splice(0)) if (!w.isDestroyed()) w.close();
+  return 'Closed every 3D preview window.';
+}
+
+module.exports = { configure, registerScheme, showScene, showFile, closeAll, cleanCode, resolveRequest, contentPolicy, FORMATS, SCHEME };

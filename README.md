@@ -42,6 +42,7 @@ Current version: **0.36.0**
 | 👀 | Look at your screen, clipboard, open apps, media keys/volume, ⏰ timers and reminders | "What's this error on my screen?" · "Remind me in 20 minutes to stretch" |
 | 🎬 | Animate a picture or make a short video / GIF (Wan 2.2 in ComfyUI) | "/animate the cat waves" |
 | 🧮 | Exact calculator, units and currency, formula explainer, flashcards with spaced repetition | "Explain E = mc²" · "25 USD in EUR" · /quiz |
+| 🧊 | 3D preview windows you spin with the mouse: scenes the cat builds, or your .glb/.obj/.stl files | "Show me a low-poly planet with a moon in 3D" |
 | 🐍 | Run Python (asks first), explain errors, coach mode lessons, GitHub issues and PRs | "Run my game.py and explain the error" · /coach |
 | 🌐 | Read web pages you link | "Summarize https://…" |
 | 🎵 | YouTube Music with a player bar | "Play some lofi" / "next song" |
@@ -593,6 +594,32 @@ Pythagorean theorem: a² + b² = ?::c² (c = the long side)
 (`2026-12-12` = next review, `3` = days between reviews, `250` = ease. Don't worry about editing these; the cat updates them.)
 
 ---
+
+## 🧊 3D previews (v0.39)
+
+> **Quick tip:** ask *"show me a solar system in 3D"* and a window opens. Drag to spin, right-drag to pan, scroll to zoom. Drop any .glb .obj .stl file onto the window to look at it.
+
+Turn it on: ⚙ Settings → Services → **🧊 3D previews** (on by default). Works only from this PC's chat windows (not Discord or the browser dashboard).
+
+```
+ you: "show me a DNA helix in 3D"
+   │
+   ▼
+ model writes a small three.js scene ──► preview_3d_scene { title, code }
+   │
+   ▼
+ 🧊 a new window opens (up to 4 at once; the oldest closes)
+   │  error in the code? the window shows it AND the model gets it,
+   │  so it fixes its code and tries again by itself
+   ▼
+ toolbar:  ⟲ Fit (F) · ↻ Spin (S) · ▦ Wire (W) · ▤ Grid (G) · ◐ Bg (B) · 📷 Save PNG (P) · { } Code (C)
+```
+
+1. **Scenes from words** (`preview_3d_scene`): the model writes three.js code; the window gives it `THREE`, `scene`, `camera`, `controls`, `onFrame(fn)` for animation and a few add-ons (rounded boxes, noise, teapot...).
+2. **Your 3D files** (`preview_3d_file`): .glb .gltf .obj (+ .mtl) .stl .ply .fbx .3mf from your allowed PC folders. Animations in .glb/.fbx play by themselves.
+3. **Close them** (`preview_3d_close`), or just close the windows.
+
+Safety: the window is sandboxed, has no Node.js and **no internet** (a Content-Security-Policy blocks every outside address), can't navigate away, and can only read the one file you asked for (and the textures next to it) inside your allowed folders. Big files: up to 200 MB.
 
 ## Web: search, pages, weather, news
 
@@ -1201,6 +1228,7 @@ npm start
 | `src/dashboard.js` + `src/dashboard/` | 🌐 Browser dashboard: private local web server (secret link, cookie, host/origin checks) and the page |
 | `src/video.js` | 🎬 Videos/GIFs with Wan 2.2 in ComfyUI (picture → video, words → video) |
 | `src/learn.js` | 🧮 Calculator (mathjs), currency, 🃏 spaced-repetition flashcards |
+| `src/preview3d.js` + `src/preview3d/` | 🧊 3D preview windows: locked-down `abc3d://` window, three.js viewer, scene code and 3D files |
 | `src/local/desk.js` | 👀 Screenshot → vision, clipboard, open apps, media keys, ⏰ PC reminders |
 | `src/discord.js` · `src/discord-presence.js` | 💬 Discord bot (DMs, servers, slash commands, alerts, reminders) and Rich Presence |
 | `src/local/system.js` | 🖥️ Hardware and 🌐 network checks (PowerShell, nvidia-smi, ping...) |
