@@ -450,6 +450,23 @@
         </fieldset>
 
         <fieldset>
+          <legend>⚡ Speed-up (drafter)</legend>
+          <p class="note"><b>Quick tip:</b> pick <b>Guess from the chat</b> and Save. Nothing to download. It helps most when the cat edits code or repeats text.</p>
+          <label>Speed-up
+            <select id="llamaDraft">
+              <option value="off">Off</option>
+              <option value="guess">Guess from the chat (no download)</option>
+              <option value="model">Helper model (fastest, needs a small model)</option>
+            </select>
+          </label>
+          <div id="llamaDraftModelRow">
+            <label>Helper model: a .gguf file, or a Hugging Face name</label>
+            <div class="row left"><input id="llamaDraftModel" placeholder="D:\llama.cpp\models\small-helper.gguf" /> <button type="button" id="llamaPickDraft">Browse…</button></div>
+          </div>
+          <p class="note">How it works: something small <b>guesses</b> the next few words, and your big model only <b>checks</b> them. Checking is much faster than writing word by word. The helper must be the <b>same family</b> as your chat model (a small Qwen helps a big Qwen). Saving restarts llama-server.</p>
+        </fieldset>
+
+        <fieldset>
           <legend>🧠 Memory search</legend>
           <p id="memorySearchStatus" class="note"></p>
           <label>Memory-search model (downloaded by itself the first time)
@@ -671,6 +688,7 @@
             </select>
           </label>
           <label>Send only the newest <input id="historyLimit" type="number" min="6" max="200" step="2" /> messages of a long chat</label>
+          <label>⏱️ Stop an answer after <input id="answerMinutes" type="number" min="0" max="240" step="1" /> minutes (0 = never; time waiting for your Yes/No doesn't count)</label>
           <label class="check"><input type="checkbox" id="warmUp" /> Load the model when the app starts</label>
           <label class="check" title="Faster answers on local models. The cat can still ask for the other tools when it needs them."><input type="checkbox" id="toolPicking" /> Send only the tools a message needs</label>
         </fieldset>

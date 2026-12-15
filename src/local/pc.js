@@ -15,7 +15,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { shell, powerMonitor } = require('electron');
-const { isInside } = require('./safepath');
+const { isInside, realNearest } = require('./safepath');
 
 const MAX_READ_BYTES = 2 * 1024 * 1024;
 const MAX_TEXT = 8000;
@@ -39,10 +39,10 @@ function checkPath(p) {
   const roots = allowedRoots();
   const ok = roots.some((r) => isInside(path.resolve(r), full));
   if (!ok) throw new Error(`"${p}" is outside your allowed folders: ${roots.join(', ')}`);
-  if (fs.existsSync(full)) {
-    const real = fs.realpathSync(full);
-    if (!roots.some((r) => isInside(fs.realpathSync(r), real))) throw new Error('That path leads outside your allowed folders.');
-  }
+  // Follow shortcuts (junctions/symlinks). A file that doesn't exist yet is checked by
+  // the folder it would be written in, so "link-to-C-drive\new.txt" is refused too.
+  const real = realNearest(full);
+  if (!roots.some((r) => isInside(fs.realpathSync(r), real))) throw new Error('That path leads outside your allowed folders.');
   return full;
 }
 

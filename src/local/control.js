@@ -23,6 +23,11 @@
 // any time. The answer stops, and no more control actions run in that answer.
 //
 // Never: typing into password boxes, or clicking/typing into the cat's own windows.
+//
+// 🚧 Terminals (Command Prompt, PowerShell, Windows Terminal…): typed text there RUNS.
+// One innocent-looking command plus  >  |  &&  ;  can write files anywhere or chain more
+// commands, so typing text with those into a terminal is refused (test/fence.test.js
+// checks this). Plain commands still need your Yes, with a ⚠️ warning in the pop-up.
 // How it talks to Windows: PowerShell + user32.dll + UI Automation (built into Windows).
 // ------------------------------------------------------------
 
@@ -261,6 +266,20 @@ for ($i = 0; $i -lt ${times}; $i++) { [AbcWin]::mouse_event(${down}, 0, 0, 0, [U
   return `Clicked ${t.what} in "${t.w.title}".`;
 }
 
+// ---------- 🚧 Terminal fence ----------
+const TERMINAL_APPS = /^(cmd|powershell|powershell_ise|pwsh|windowsterminal|wt|openconsole|conhost|bash|wsl|mintty|alacritty|wezterm-gui|wezterm|git-bash|hyper|tabby|warp)$/i;
+const isTerminal = (w) => TERMINAL_APPS.test(String(w?.app || '')) || /command prompt|powershell|windows terminal/i.test(String(w?.title || ''));
+// > >> < (write/read files)  | (pipe)  & && || ; (more commands)  ` $( (run inside)  new lines
+const SHELL_TRICKS = /[<>|&;`]|\$\(|\r|\n/;
+function checkTerminalText(w, text) {
+  if (!isTerminal(w)) return '';
+  if (SHELL_TRICKS.test(String(text))) {
+    throw new Error('Refused: that text has > | & ; or a new line, and it is going into a terminal, where it would run. ' +
+      'Type one plain command at a time, or ask the user to run it themselves.');
+  }
+  return '\n\n⚠️ This is a TERMINAL: what is typed here RUNS as a command on your PC.';
+}
+
 // ---------- ⌨️ Type ----------
 // SendKeys treats + ^ % ~ ( ) { } [ ] as commands, so wrap each in {}.
 const sendKeysText = (text) => String(text).replace(/[+^%~(){}[\]]/g, (c) => `{${c}}`).replace(/\r?\n/g, '{ENTER}');
@@ -277,12 +296,14 @@ async function typePreview(args) {
   }
   const text = String(args.text ?? '');
   if (!text) throw new Error('Nothing to type.');
+  const warn = checkTerminalText(w, text);
   const shown = text.length > 300 ? `${text.slice(0, 300)}… (${text.length} characters)` : text;
-  return `Type this${into} in "${w.title}"${args.enter ? ', then press Enter' : ''}?\n\n${shown}\n\n🛑 Press Ctrl + Shift + Backspace any time to stop.`;
+  return `Type this${into} in "${w.title}"${args.enter ? ', then press Enter' : ''}?\n\n${shown}${warn}\n\n🛑 Press Ctrl + Shift + Backspace any time to stop.`;
 }
 async function type(args) {
   checkHalt();
   const w = await findWindow(args.window);
+  checkTerminalText(w, args.text); // checked again: the window may have changed since the pop-up
   let clickFirst = '';
   if (args.element) {
     const e = pickElement(await readElements(w), args.element);
@@ -327,7 +348,8 @@ async function keyPreview(args) {
   checkHalt();
   keysToSendKeys(args.keys);
   const w = await findWindow(args.window);
-  return `Press ${String(args.keys).toUpperCase()} in "${w.title}"?\n\n🛑 Press Ctrl + Shift + Backspace any time to stop.`;
+  const warn = isTerminal(w) ? '\n\n⚠️ This is a TERMINAL: Enter runs whatever is typed there.' : '';
+  return `Press ${String(args.keys).toUpperCase()} in "${w.title}"?${warn}\n\n🛑 Press Ctrl + Shift + Backspace any time to stop.`;
 }
 async function key(args) {
   checkHalt();
@@ -343,5 +365,5 @@ Focus-Abc ([IntPtr]${w.handle})
 
 module.exports = {
   configure, halt, newAnswer, listTool, focus, look, elements, clickPreview, click, typePreview, type, keyPreview, key,
-  _test: { sendKeysText, keysToSendKeys, pickElement }
+  _test: { sendKeysText, keysToSendKeys, pickElement, isTerminal, checkTerminalText }
 };

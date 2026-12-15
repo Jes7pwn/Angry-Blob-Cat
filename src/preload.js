@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('assistant', {
   localAiOpenLog: () => ipcRenderer.invoke('localai:openLog'),
   localAiPickExe: () => ipcRenderer.invoke('localai:pickExe'),
   localAiPickModels: () => ipcRenderer.invoke('localai:pickModels'),
+  localAiPickDraft: () => ipcRenderer.invoke('localai:pickDraft'),
   // 📊 Memory use (chip under the header) and 💤 unload
   getUsage: () => ipcRenderer.invoke('usage:get'),
   onUsage: (callback) => ipcRenderer.on('usage:update', (_event, snap) => callback(snap)),

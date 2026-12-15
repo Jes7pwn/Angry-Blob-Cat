@@ -603,6 +603,10 @@ function showLocalAiSettings(s) {
   $('llamaCtx').value = l.contextSize || 16384;
   $('llamaExtra').value = l.extraArgs || '';
   $('llamaCache').value = l.cacheDir || '';
+  // ⚡ Speed-up (drafter), in the 🦙 Models tab
+  $('llamaDraft').value = ['guess', 'model'].includes(l.draft?.mode) ? l.draft.mode : 'off';
+  $('llamaDraftModel').value = l.draft?.model || '';
+  showDraftRow();
   // The full list arrives when the 🦙 Models tab opens; until then keep the saved choice.
   if (l.embedRepo) { $('embedRepo').replaceChildren(new Option(l.embedRepo, l.embedRepo)); $('embedRepo').value = l.embedRepo; }
 }
@@ -619,6 +623,13 @@ async function showLlamaStatus() {
 $('llamaPickModels').addEventListener('click', async () => {
   const dir = await window.assistant.localAiPickModels();
   if (dir) $('llamaModelsDir').value = dir;
+});
+// The helper-model box only matters for "Helper model".
+function showDraftRow() { $('llamaDraftModelRow').hidden = $('llamaDraft').value !== 'model'; }
+$('llamaDraft').addEventListener('change', showDraftRow);
+$('llamaPickDraft').addEventListener('click', async () => {
+  const file = await window.assistant.localAiPickDraft();
+  if (file) $('llamaDraftModel').value = file;
 });
 $('llamaPickExe').addEventListener('click', async () => {
   const exe = await window.assistant.localAiPickExe();
@@ -887,7 +898,8 @@ async function saveSettings(event) {
       exePath: $('llamaExe').value.trim(),
       url: $('llamaUrl').value.trim().replace(/\/$/, '') || 'http://127.0.0.1:9931',
       contextSize: Number($('llamaCtx').value) || 16384,
-      extraArgs: $('llamaExtra').value.trim()
+      extraArgs: $('llamaExtra').value.trim(),
+      draft: { mode: $('llamaDraft').value, model: $('llamaDraftModel').value.trim() }
     },
     systemPrompt: $('systemPrompt').value,
     services: {
@@ -1559,6 +1571,7 @@ function fillMemoryTab(s) {
   $('thinking').value = s.speed.thinking;
   $('replyStyle').value = s.speed.style || 'normal';
   $('historyLimit').value = s.speed.historyLimit;
+  $('answerMinutes').value = s.speed.answerMinutes ?? 15;
   $('warmUp').checked = s.speed.warmUp;
   $('toolPicking').checked = s.speed.toolPicking !== false;
   fillModelsTab(s);
@@ -1658,6 +1671,7 @@ function readMemoryTab() {
       thinking: $('thinking').value,
       style: $('replyStyle').value,
       historyLimit: Math.max(6, Number($('historyLimit').value) || 30),
+      answerMinutes: $('answerMinutes').value === '' ? 15 : Math.max(0, Math.min(240, Number($('answerMinutes').value) || 0)),
       warmUp: $('warmUp').checked,
       toolPicking: $('toolPicking').checked,
       device: $('modelDevice').value

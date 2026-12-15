@@ -30,6 +30,7 @@ const localAi = require('./localai');
 const llamaServer = require('./local/llama-server');
 const usage = require('./local/usage');
 const toolpick = require('./toolpick');
+const timecap = require('./timecap');
 const providers = require('./providers');
 const mcp = require('./mcp');
 const control = require('./local/control');
@@ -721,6 +722,11 @@ ipcMain.handle('localai:pickExe', async () => {
     properties: ['openFile'], filters: [{ name: 'llama-server', extensions: process.platform === 'win32' ? ['exe'] : ['*'] }] });
   return canceled ? '' : filePaths[0];
 });
+ipcMain.handle('localai:pickDraft', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Pick a small helper model (.gguf)',
+    properties: ['openFile'], filters: [{ name: 'GGUF model', extensions: ['gguf'] }] });
+  return canceled ? '' : filePaths[0];
+});
 ipcMain.handle('localai:pickModels', async () => (await pickFolder('Pick your folder of .gguf models')) || '');
 
 // Models plus what each can do (tools, vision, thinking), for the marked drop-down.
@@ -1012,7 +1018,11 @@ async function runChat(history, io) {
   stopRoaming();
   buddyWin?.webContents.send('mini:start');
   let talking = false;
-  const ask = io.askUser || askUser;
+  // ⏱️ Time cap (src/timecap.js): stop the whole answer after N minutes. Paused while a Yes/No is open.
+  const capMinutes = Number(s.speed.answerMinutes ?? 15);
+  const cap = timecap.create(capMinutes, () => currentChat?.abort());
+  const askOnce = io.askUser || askUser;
+  const ask = (...a) => cap.whileWaiting(askOnce(...a));
 
   try {
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
@@ -1077,7 +1087,7 @@ async function runChat(history, io) {
         io.onTool?.(label);
         talking = false;
         setBuddyState('thinking', `${label}…`, name);
-        const result = await tools.runTool(name, args, ask, enabled);
+        const result = await timecap.raceSignal(tools.runTool(name, args, ask, enabled), currentChat.signal);
         if (tools.isAction(name) && !/^Error:|^The user said no/.test(result)) {
           alerts.actionFinished(label, result);
           if (io.from !== 'discord') discordBot.alert('action', `✅ ${label}: done.`);
@@ -1089,6 +1099,11 @@ async function runChat(history, io) {
     buddyWin?.webContents.send('mini:done', { text: '' });
     return { ok: true, text: '' };
   } catch (err) {
+    if (err.name === 'AbortError' && cap.expired) {
+      const text = timecap.capMessage(capMinutes);
+      buddyWin?.webContents.send('mini:done', { text });
+      return { ok: true, text, timedOut: true };
+    }
     if (err.name === 'AbortError') {
       buddyWin?.webContents.send('mini:done', { text: '(stopped)' });
       return { ok: true, stopped: true };
@@ -1098,6 +1113,7 @@ async function runChat(history, io) {
     reactBuddy('startled');
     return { ok: false, error: err.message };
   } finally {
+    cap.stop();
     hideControlBanner();
     busy = false;
     currentChat = null;

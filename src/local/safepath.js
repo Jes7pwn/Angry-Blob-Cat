@@ -10,6 +10,12 @@
 //   allowed:  C:\Users\you\Vault
 //   "Notes/a.md"        -> C:\Users\you\Vault\Notes\a.md   ✅
 //   "../secret.txt"     -> C:\Users\you\secret.txt          ❌ refused
+//
+// 🕳️ A new file inside a shortcut folder (a junction/symlink that points OUT):
+//   Vault\link  ─► C:\Windows        "link/new.txt" looks inside, but would land in C:\Windows.
+//   So for a path that doesn't exist yet, we check the real place of the
+//   nearest folder above it that DOES exist.                         ❌ refused
+//   (test/fence.test.js tries this and other ways out on every `npm test`.)
 // ------------------------------------------------------------
 
 const fs = require('fs');
@@ -18,6 +24,14 @@ const path = require('path');
 function isInside(root, target) {
   const rel = path.relative(root, target);
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+// The real location of `p`, or of the nearest folder above it that exists
+// (follows junctions/symlinks). Used to check paths that don't exist yet.
+function realNearest(p) {
+  let dir = path.resolve(p);
+  while (!fs.existsSync(dir) && path.dirname(dir) !== dir) dir = path.dirname(dir);
+  return fs.realpathSync(dir);
 }
 
 // Turn `relPath` into a full path inside `root`, or throw.
@@ -29,8 +43,11 @@ function resolveInside(root, relPath = '', { mustExist = false } = {}) {
   if (mustExist || fs.existsSync(target)) {
     const real = fs.realpathSync(target);
     if (!isInside(fs.realpathSync(rootFull), real)) throw new Error('That path is outside the allowed folder.');
+  } else if (fs.existsSync(rootFull) && !isInside(fs.realpathSync(rootFull), realNearest(target))) {
+    // Not there yet: the nearest existing folder above it must really be inside too.
+    throw new Error('That path is outside the allowed folder.');
   }
   return target;
 }
 
-module.exports = { resolveInside, isInside };
+module.exports = { resolveInside, isInside, realNearest };

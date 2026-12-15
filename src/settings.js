@@ -25,7 +25,9 @@ const DEFAULTS = {
   //   contextSize how much chat the model reads at once (tokens). More = more memory.
   //   modelsMax   how many models may be loaded together (chat + vision + memory search)
   //   extraArgs   more llama-server flags, e.g. "--flash-attn on"
-  llamacpp: { url: 'http://127.0.0.1:9931', manage: true, exePath: '', modelsDir: '', cacheDir: '', embedRepo: 'unsloth/embeddinggemma-2-GGUF:Q8_0', contextSize: 16384, modelsMax: 3, extraArgs: '' },
+  //   draft       ⚡ speed-up: mode 'off' | 'guess' (no download) | 'model' (a small helper .gguf
+  //               or Hugging Face name in `model`). See src/local/llama-server.js
+  llamacpp: { url: 'http://127.0.0.1:9931', manage: true, exePath: '', modelsDir: '', cacheDir: '', embedRepo: 'unsloth/embeddinggemma-2-GGUF:Q8_0', contextSize: 16384, modelsMax: 3, extraArgs: '', draft: { mode: 'off', model: '' } },
   model: '',                            // empty = pick the first model llama.cpp has
   hotkey: 'Control+Shift+Space',        // shortcut that shows/hides the window
   startWithWindows: false,             // open quietly (as the buddy) when you log in
@@ -49,7 +51,8 @@ const DEFAULTS = {
   //   lastThinking the level /think goes back to after /nothink
   //   historyLimit only send the newest N messages of a long chat
   //   warmUp       load the model when the app starts
-  speed: { keepAlive: '30m', thinking: 'low', lastThinking: 'low', historyLimit: 30, warmUp: true, style: 'normal', device: 'auto', toolPicking: true }, // style: normal | short | caveman; toolPicking: send only the tools a message needs (src/toolpick.js)
+  //   answerMinutes ⏱️ stop an answer that runs longer than this (0 = never; Yes/No time doesn't count). src/timecap.js
+  speed: { keepAlive: '30m', thinking: 'low', lastThinking: 'low', historyLimit: 30, answerMinutes: 15, warmUp: true, style: 'normal', device: 'auto', toolPicking: true }, // style: normal | short | caveman; toolPicking: send only the tools a message needs (src/toolpick.js)
   // device: where the chat model runs. gpu = graphics card (fastest), ram = system RAM on the CPU (slower,
   // leaves the graphics card free), auto = graphics card, but RAM while ComfyUI is drawing or animating.
   // 🧩 Models (src/providers.js). The default is ALWAYS a local model (llama.cpp).

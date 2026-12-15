@@ -12,7 +12,7 @@ A grumpy-but-helpful chibi cat (called **Neko**) that lives on your Windows desk
 > [!TIP]
 > **Quick tip:** press **Ctrl + Shift + Space** anywhere in Windows to open the cat, or to shrink it back to the floating buddy. Closing the window only hides it to the tray. To quit, right-click the tray icon → **Quit**.
 
-Current version: **0.44.0**
+Current version: **0.45.0**
 
 ---
 
@@ -406,6 +406,25 @@ The list lives in `src/local/model-catalog.js`.
 
 Some local models (Qwen, for example) sometimes *write* a tool call as text, like `<tool_call><function=blender_run>…`, instead of sending a real one. The cat spots this, runs the tool anyway, and hides the raw text from the chat. Nothing to set up.
 
+**⚡ Speed-up: the drafter (v0.45)**
+
+**Quick tip:** 🦙 Models → **⚡ Speed-up** → **Guess from the chat** → Save. Nothing to download.
+
+Something small **guesses** the next few words, and your big model only **checks** them. Checking many words at once is much faster than writing them one by one. In a test with Qwen 4 35B in llama.cpp, a helper model took code from 55 to 86-104 words per second.
+
+```
+Neko ──▶ llama-server ──┬─ your chat model (checks the guesses)
+                        └─ the guesser      (cheap guesses)   ⇒ faster replies
+```
+
+| Choice | What guesses | Download? | Best for |
+|---|---|---|---|
+| Off | nothing | no | the old behaviour |
+| **Guess from the chat** | text already in the chat (n-gram) | no | editing code, repeating notes |
+| **Helper model** | a small model of the **same family** (a small Qwen for a big Qwen), a `.gguf` file or a Hugging Face name | yes | the biggest speed-up |
+
+Behind the scenes it goes into `llama-presets.ini`: `spec-type = ngram-mod`, or `model-draft = …` in your chat model's section (`spec-type = draft-simple` for a plain small model; MTP, DFlash and EAGLE helpers are recognised by llama.cpp itself). Saving restarts llama-server. If it fails to start, set it back to Off and open the log.
+
 ---
 
 ## 🧩 Model extras: quick and backup models, other servers, Claude
@@ -457,6 +476,7 @@ every message the model gets ONE text:
    ```
    The index updates every 15 minutes (changed notes only). Without the embedding model, it falls back to word search.
 4. **Speed (Settings → Memory & Speed):** keep the model loaded (30 min), thinking **Low**, send only the newest 30 messages, and warm the model up at start.
+   - **⏱️ Stop an answer after 15 minutes** (v0.45): a stuck model or tool can't hang the cat anymore. Time waiting for your Yes/No doesn't count. 0 = never. Tests of local models found the same small job can take 1 minute in one run and 21 in another, so a limit is a safety net.
 5. **💭 Thinking:** *Off*, *Low*, *Medium*, *High* or *Model's default*. Works with gpt-oss, Qwen (like `qwen3.8`), DeepSeek and other models that think before answering. **Off** answers right away and is the fastest. gpt-oss can't fully stop thinking, so it uses Low instead. Switch it quickly with **`/nothink`** and **`/think`**. `/think` goes back to your last level, and `/think high` picks a level. If a model doesn't understand levels (only on/off), or can't think at all, the app notices and adjusts by itself.
 
    ```
@@ -1006,6 +1026,10 @@ Off by default: **⚙ Settings → Services → 🖱️ Computer control**. Wind
 
 It never types into password boxes and never controls its own windows.
 
+**🚧 Terminals (v0.45):** in Command Prompt, PowerShell or Windows Terminal, typed text *runs*. So the cat refuses to type anything with `>` `<` `|` `&` `;` `` ` `` `$(` or a new line there (those write files or chain more commands), and the Yes/No pop-up shows a ⚠️ for plain commands. It can't tell a terminal inside VS Code apart from the editor, so keep an eye on that one.
+
+**🐤 Canary test (v0.45):** `npm test` runs `test/fence.test.js`, which tries the ways *out* on purpose: `../` paths, a new file inside a shortcut folder that points outside your allowed folders, shell tricks typed into a terminal, and commands hidden in host names. Every one must be refused. v0.45 closed the shortcut-folder hole: before, a *new* file could be written through a junction to somewhere outside.
+
 ---
 
 ## 📈 System, network and GPU reset
@@ -1445,6 +1469,7 @@ flowchart TB
 | `src/local/system.js` | 🖥️ Hardware and 🌐 network checks (PowerShell, nvidia-smi, ping...) |
 | `src/providers.js` | 🧩 One interface for llama.cpp, OpenAI-compatible servers and optional ☁️ Claude; quick model routing; rescues tool calls written as text |
 | `src/toolpick.js` | ⚡ Picks which services' tools to send with each message (`tools_enable` for the rest) |
+| `src/timecap.js` | ⏱️ Time limit for one answer (paused during Yes/No), and unsticking a hung tool |
 | `src/mcp.js` | 🧩 MCP client: connects the servers in mcp.json and turns their tools into `mcp_<server>_<tool>` |
 | `src/local/control.js` | 🖱️ Computer control: windows, UI Automation elements, click/type/keys, Stop, action log |
 | `test/` | Smoke tests (`npm test`, Node's built-in test runner) |
