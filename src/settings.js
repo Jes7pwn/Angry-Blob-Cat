@@ -29,7 +29,7 @@ const DEFAULTS = {
   model: '',                            // empty = pick the first model llama.cpp has
   hotkey: 'Control+Shift+Space',        // shortcut that shows/hides the window
   startWithWindows: false,             // open quietly (as the buddy) when you log in
-  services: { google: true, web: true, obsidian: true, pc: true, code: true, music: true, images: false, system: true, github: false, desk: true, learn: true, mcp: false, control: false, preview3d: true }, // the service linker: which services are on
+  services: { google: true, web: true, obsidian: true, pc: true, code: true, music: true, images: false, system: true, github: false, desk: true, learn: true, mcp: false, control: false, preview3d: true, blender: false, meshy: false }, // the service linker: which services are on
   obsidian: { vault: '', tasksNote: 'Tasks.md' }, // your vault folder, and where new to-dos go
   // 🎨 Images: ComfyUI on this PC draws pictures.
   //   comfyUrl   where ComfyUI listens (Desktop app 8000, portable 8188)
@@ -65,6 +65,10 @@ const DEFAULTS = {
   // 🖱️ Computer control (src/local/control.js): the hotkey that stops it at once.
   control: { stopHotkey: 'Control+Shift+Backspace' },
   pcFolders: [],                        // folders the PC tools may look in (and code tools may write in)
+  // 🧱 Blender (src/local/blender.js): exePath '' = find it (C:\Program Files\Blender Foundation\…); timeout in seconds per step
+  blender: { exePath: '', timeout: 180 },
+  // 📁 Where Blender and Meshy save 3D models ('' = Documents\Angry Blob Cat 3D). ☁️ Meshy's key is in meshy-key.bin.
+  models3dFolder: '',
   preview3dGpu: 'igpu',                 // 🧊 who draws 3D: 'igpu' (CPU's built-in Radeon/Intel) or 'nvidia'
   codeEditor: 'vscode',                 // 'vscode', 'zed' or 'system' (Windows' default app)
   roam: true,
@@ -209,6 +213,7 @@ function load() {
       vision: { ...DEFAULTS.vision, ...(saved.vision || {}) },
       search: { ...DEFAULTS.search, ...(saved.search || {}) },
       coach: { ...DEFAULTS.coach, ...(saved.coach || {}) },
+      blender: { ...DEFAULTS.blender, ...(saved.blender || {}) },
       dashboard: { ...DEFAULTS.dashboard, ...(saved.dashboard || {}) },
       providers: {
         openai: { ...DEFAULTS.providers.openai, ...(saved.providers?.openai || {}) },

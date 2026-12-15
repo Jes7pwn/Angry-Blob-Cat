@@ -53,7 +53,7 @@ const isLocal = (spec) => parseSpec(spec).provider === 'llamacpp';
 let keyDir = () => (electron?.app ? electron.app.getPath('userData') : require('os').tmpdir());
 const keyFile = (kind) => path.join(keyDir(), `${kind}-key.bin`);
 function saveKey(kind, key) {
-  if (!['claude', 'openai'].includes(kind)) throw new Error('Unknown provider');
+  if (!['claude', 'openai', 'meshy'].includes(kind)) throw new Error('Unknown provider');
   const k = String(key || '').trim().replace(/^(Authorization:\s*)?Bearer\s+/i, '').replace(/^x-api-key:\s*/i, '');
   if (!k) { try { fs.unlinkSync(keyFile(kind)); } catch {} return; }
   const ss = electron?.safeStorage;
@@ -368,7 +368,7 @@ async function chat(opts) {
 }
 
 module.exports = {
-  parseSpec, isCloud, isLocal, llamaUrl, DEFAULT_URL, listAll, chooseModel, canUseTools, canSee, capabilities, routeSpec, chat, saveKey, hasKey, CLAUDE_MODELS,
+  parseSpec, isCloud, isLocal, llamaUrl, DEFAULT_URL, listAll, chooseModel, canUseTools, canSee, capabilities, routeSpec, chat, saveKey, hasKey, readKey, CLAUDE_MODELS,
   // for tests
   _test: { withIds, toOpenAI, toClaude, readOpenAIStream, claudeTools, setKeyDir: (fn) => { keyDir = fn; } }
 };

@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('assistant', {
   mcpOpenConfig: () => ipcRenderer.invoke('mcp:openConfig'),
   onMcpStatus: (fn) => ipcRenderer.on('mcp:status', (_e, st) => fn(st)),
   providersSaveKey: (kind, key) => ipcRenderer.invoke('providers:saveKey', kind, key),
+  blenderInfo: (exePath) => ipcRenderer.invoke('blender:info', exePath),
+  models3dOpenFolder: () => ipcRenderer.invoke('models3d:openFolder'),
   checkLocalAi: () => ipcRenderer.invoke('localai:check'),
   // 🦙 Local AI (llama.cpp)
   localAiStatus: () => ipcRenderer.invoke('localai:status'),

@@ -43,6 +43,8 @@ Current version: **0.36.0**
 | 🎬 | Animate a picture or make a short video / GIF (Wan 2.2 in ComfyUI) | "/animate the cat waves" |
 | 🧮 | Exact calculator, units and currency, formula explainer, flashcards with spaced repetition | "Explain E = mc²" · "25 USD in EUR" · /quiz |
 | 🧊 | 3D preview windows you spin with the mouse: scenes the cat builds, or your .glb/.obj/.stl files | "Show me a low-poly planet with a moon in 3D" |
+| 🧱 | Blender, hidden: the cat models in Blender in the background and shows the result in its 3D viewer | "Make a low-poly tree in Blender, then save it as STL" |
+| ☁️ | Meshy AI (opt-in, uses credits): words or a picture become a detailed 3D model | "Use Meshy to make a chubby cat wizard" |
 | 🐍 | Run Python (asks first), explain errors, coach mode lessons, GitHub issues and PRs | "Run my game.py and explain the error" · /coach |
 | 🌐 | Read web pages you link | "Summarize https://…" |
 | 🎵 | YouTube Music with a player bar | "Play some lofi" / "next song" |
@@ -620,6 +622,36 @@ Turn it on: ⚙ Settings → Services → **🧊 3D previews** (on by default). 
 3. **Close them** (`preview_3d_close`), or just close the windows.
 
 Safety: the window is sandboxed, has no Node.js and **no internet** (a Content-Security-Policy blocks every outside address), can't navigate away, and can only read the one file you asked for (and the textures next to it) inside your allowed folders. Big files: up to 200 MB.
+
+## 🧱 Blender and ☁️ Meshy AI (v0.41)
+
+> **Quick tip:** install Blender (free, blender.org), turn on ⚙ Settings → Services → **🧱 Blender**, then ask *"make a low-poly tree in Blender"*. No Blender window opens: the tree appears in the cat's 3D viewer.
+
+```
+ you: "make a low-poly tree"           you: "use Meshy to make a cat wizard"
+   │                                      │  (asks: this spends Meshy credits)
+   ▼                                      ▼
+ blender_run (asks Yes/No,            meshy_text_to_3d ──► api.meshy.ai (1-5 min)
+ shows the script)                        │
+   │                                      ▼
+   ▼                                  meshy-cat-wizard-….glb in your 3D folder
+ Blender runs HIDDEN                      │
+ (blender.exe -b workshop.blend)          │  "now make its hat red"
+   │  saves workshop.blend                ▼
+   │  exports workshop.glb ◄──────── blender_import + blender_run
+   ▼
+ 🧊 the cat's 3D viewer opens it   (+ render: true shows a picture in the chat)
+```
+
+1. **Turn on 🧱 Blender** in Settings → Services. Click **Check**: it finds `C:\Program Files\Blender Foundation\Blender x.y\blender.exe` by itself, or paste the path.
+2. **Ask for a model.** Each step builds on the same scene (the "workshop"); say "start over" for an empty scene.
+3. **Save it:** "save it as STL for printing" (`blender_export`: glb, gltf, fbx, obj, stl, blend).
+4. **Take over by hand:** "open it in Blender" (`blender_open_window`) opens the real Blender window.
+5. **Meshy (optional, cloud):** turn on ☁️ Meshy AI, paste your key from meshy.ai → Developers → API keys, **Save key**. Then "use Meshy to make …" or "turn this photo into 3D" (`meshy_text_to_3d`, `meshy_image_to_3d`, `meshy_balance`). If it takes longer than 10 minutes, `meshy_check` picks the same job up again (never a second paid job).
+
+Everything is saved in **Documents\Angry Blob Cat 3D** (📁 Open 3D folder in Settings). Both work only from this PC's chat windows.
+
+Safety: a Blender script is Python running as you, so every `blender_run` asks Yes/No and shows the whole script, with a 3-minute limit. Files come only from your allowed PC folders or the 3D folder. Meshy is off until you save a key, and each new model asks first because it spends credits; your prompt or picture is sent to Meshy.
 
 ## Web: search, pages, weather, news
 
@@ -1236,6 +1268,8 @@ npm start
 | `src/video.js` | 🎬 Videos/GIFs with Wan 2.2 in ComfyUI (picture → video, words → video) |
 | `src/learn.js` | 🧮 Calculator (mathjs), currency, 🃏 spaced-repetition flashcards |
 | `src/preview3d.js` + `src/preview3d/` | 🧊 3D preview windows: locked-down `abc3d://` window, three.js viewer, scene code and 3D files |
+| `src/local/blender.js` + `src/local/blender-runner.py` | 🧱 Hidden Blender: finds blender.exe, runs scripts on the workshop .blend, exports .glb for the viewer |
+| `src/meshy.js` | ☁️ Meshy AI: text/picture to 3D, waits for the job, downloads the .glb into the 3D folder |
 | `src/local/desk.js` | 👀 Screenshot → vision, clipboard, open apps, media keys, ⏰ PC reminders |
 | `src/discord.js` · `src/discord-presence.js` | 💬 Discord bot (DMs, servers, slash commands, alerts, reminders) and Rich Presence |
 | `src/local/system.js` | 🖥️ Hardware and 🌐 network checks (PowerShell, nvidia-smi, ping...) |
