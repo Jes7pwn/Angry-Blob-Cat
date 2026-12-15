@@ -2,7 +2,7 @@
 // ------------------------------------------------------------
 // 🔎 Knowing new things: web search, weather and news.
 //
-//   web_search "ollama new models"
+//   web_search "llama.cpp new models"
 //     │  engine (Settings → Services → Web):
 //     ├─ DuckDuckGo  (default: free, no account)
 //     ├─ SearXNG     (your own private search server, e.g. in Docker)

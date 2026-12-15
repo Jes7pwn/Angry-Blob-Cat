@@ -1,8 +1,8 @@
 // llama-server.js
 // ------------------------------------------------------------
 // 🦙 Starts and stops llama.cpp's llama-server for you.
-// Ollama has a tray app that is always running; llama.cpp doesn't,
-// so the cat starts the server when it opens and stops it when it quits.
+// llama.cpp has no tray app that is always running, so the cat starts
+// the server when it opens and stops it when it quits.
 //
 //   app starts ─► someone already answers at the address? ─ yes ─► use it (not ours)
 //                         │ no
@@ -11,15 +11,21 @@
 //                                                                    └─ log: llama-server.log
 //
 // Router mode = started with no model. It lists every .gguf in your models folder
-// and loads one when a message asks for it (like Ollama).
+// plus every model it downloaded (its cache folder), and loads one when a message asks for it.
 //
 // llama-presets.ini (made fresh each start, in the app's settings folder):
 //   [*]                      settings for every model
 //   n-gpu-layers = 0         only when "Run the chat model on" is RAM
 //   c = 16384                context size (how much chat it can read at once)
 //   sleep-idle-seconds = …   "Keep the model loaded" (frees memory when idle)
-//   [embeddinggemma-300M…]   any model with "embed" in its name
+//   [embeddinggemma]         🧠 the memory-search model:
+//   hf-repo = unsloth/…      llama.cpp downloads it by itself the first time (~300 MB)
 //   embeddings = true        runs in memory-search mode
+//   [embeddinggemma-300M…]   any .gguf in your folder with "embed" in its name gets the same
+//
+// Cache folder (Settings → 🦙 Models → "Download folder") = where downloads go.
+// It is passed to llama-server as LLAMA_CACHE. An HF_HOME-style folder (with a "hub"
+// folder inside, like D:\hf-cache) works too.
 // ------------------------------------------------------------
 
 const fs = require('fs');
@@ -27,8 +33,10 @@ const os = require('os');
 const path = require('path');
 const { spawn, execFile } = require('child_process');
 const llamacpp = require('../llamacpp');
+const catalog = require('./model-catalog');
 
 const isWin = process.platform === 'win32';
+const DEFAULT_URL = 'http://127.0.0.1:9931'; // llama-server's own default port
 const EXE = isWin ? 'llama-server.exe' : 'llama-server';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -81,6 +89,9 @@ function keepAliveSeconds(v) {
   return Number(m[1]) * ({ s: 1, m: 60, h: 3600, '': 1 }[m[2]]);
 }
 
+// Memory-search settings: one whole note chunk must fit in one batch.
+const EMBED_LINES = ['embeddings = true', 'c = 0', 'b = 2048', 'ub = 2048'];
+
 function presetText(s) {
   const cfg = s.llamacpp || {};
   const lines = ['; Made by Angry Blob Cat each time it starts llama-server. Edits here are overwritten.', 'version = 1', '', '[*]'];
@@ -88,16 +99,30 @@ function presetText(s) {
   if (cfg.contextSize) lines.push(`c = ${Number(cfg.contextSize)}`);
   const idle = keepAliveSeconds(s.speed?.keepAlive);
   if (idle > 0) lines.push(`sleep-idle-seconds = ${idle}`);
+  // Don't list the memory-search download twice (once as itself, once as [embeddinggemma]).
+  lines.push('dedup-cache-models = true');
+  // 🧠 The memory-search model, downloaded by llama.cpp the first time it's used.
+  const repo = catalog.isRepoId(cfg.embedRepo) ? cfg.embedRepo : catalog.DEFAULT_EMBED;
+  lines.push('', `[${catalog.EMBED_ALIAS}]`, `hf-repo = ${repo}`, ...EMBED_LINES);
   for (const name of scanModels(cfg.modelsDir).filter((n) => /embed/i.test(n))) {
-    lines.push('', `[${name}]`, 'embeddings = true', 'c = 0');
+    lines.push('', `[${name}]`, ...EMBED_LINES);
   }
   return lines.join('\n') + '\n';
 }
 
+// Where llama-server keeps downloads. A folder with "hub" inside is an HF_HOME (like
+// D:\hf-cache): llama.cpp wants the hub folder itself. '' = llama.cpp's own default.
+function cacheEnv(cfg = {}) {
+  const dir = String(cfg.cacheDir || '').trim();
+  if (!dir) return {};
+  const hub = path.join(dir, 'hub');
+  return { LLAMA_CACHE: fs.existsSync(hub) ? hub : dir };
+}
+
 function args(s, presetFile) {
   const cfg = s.llamacpp || {};
-  const u = new URL(cfg.url || 'http://127.0.0.1:8080');
-  const a = ['--host', u.hostname, '--port', u.port || '8080', '--models-preset', presetFile, '--models-max', String(cfg.modelsMax || 2)];
+  const u = new URL(cfg.url || DEFAULT_URL);
+  const a = ['--host', u.hostname, '--port', u.port || '9931', '--models-preset', presetFile, '--models-max', String(cfg.modelsMax || 2)];
   if (cfg.modelsDir) a.push('--models-dir', cfg.modelsDir);
   // Extra flags you typed yourself, e.g. "--flash-attn on -fit on". Quotes keep spaces together.
   const extra = String(cfg.extraArgs || '').match(/"[^"]*"|\S+/g) || [];
@@ -105,7 +130,7 @@ function args(s, presetFile) {
 }
 
 // Settings that need a restart when they change.
-const configKey = (s) => JSON.stringify([s.localBackend, s.llamacpp, s.speed?.device === 'ram', s.speed?.keepAlive]);
+const configKey = (s) => JSON.stringify([s.llamacpp, s.speed?.device === 'ram', s.speed?.keepAlive]);
 
 const isOurs = () => !!child && child.exitCode === null;
 function status() {
@@ -115,8 +140,8 @@ function status() {
 // Start the server if we should. Returns { ok, ours, message }.
 async function start(s) {
   const cfg = s.llamacpp || {};
-  if (s.localBackend === 'ollama' || cfg.manage === false) return { ok: false, ours: false, message: 'Not managed by the app.' };
-  const url = cfg.url || 'http://127.0.0.1:8080';
+  if (cfg.manage === false) return { ok: false, ours: false, message: 'Not managed by the app.' };
+  const url = cfg.url || DEFAULT_URL;
   if (isOurs()) return { ok: true, ours: true, message: 'Already running.' };
   if (await llamacpp.health(url).catch(() => false)) return { ok: true, ours: false, message: 'Another llama-server already answers there.' };
 
@@ -132,7 +157,7 @@ async function start(s) {
   const log = fs.openSync(logFile, 'w');
   lastError = '';
   try {
-    child = spawn(exe, args(s, presetFile), { cwd: path.dirname(exe), stdio: ['ignore', log, log], windowsHide: true });
+    child = spawn(exe, args(s, presetFile), { cwd: path.dirname(exe), env: { ...process.env, ...cacheEnv(cfg) }, stdio: ['ignore', log, log], windowsHide: true });
   } catch (err) {
     lastError = `llama-server could not start: ${err.message}`;
     return { ok: false, ours: false, message: lastError };
@@ -162,9 +187,9 @@ async function restart(s) { await stop(); return start(s); }
 
 // After Settings are saved: restart only if something it was started with changed.
 async function applySettings(s) {
-  if (s.localBackend === 'ollama' || s.llamacpp?.manage === false) { await stop(); return; }
+  if (s.llamacpp?.manage === false) { await stop(); return; }
   if (isOurs() && configKey(s) === startedKey) return;
   await restart(s);
 }
 
-module.exports = { configure, findExe, scanModels, presetText, args, keepAliveSeconds, start, stop, restart, applySettings, status };
+module.exports = { configure, findExe, scanModels, presetText, cacheEnv, args, keepAliveSeconds, start, stop, restart, applySettings, status };

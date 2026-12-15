@@ -21,14 +21,20 @@ contextBridge.exposeInMainWorld('assistant', {
   mcpOpenConfig: () => ipcRenderer.invoke('mcp:openConfig'),
   onMcpStatus: (fn) => ipcRenderer.on('mcp:status', (_e, st) => fn(st)),
   providersSaveKey: (kind, key) => ipcRenderer.invoke('providers:saveKey', kind, key),
-  checkOllama: () => ipcRenderer.invoke('ollama:check'),
-  // 🦙 Local AI (llama.cpp or Ollama)
+  checkLocalAi: () => ipcRenderer.invoke('localai:check'),
+  // 🦙 Local AI (llama.cpp)
   localAiStatus: () => ipcRenderer.invoke('localai:status'),
   localAiRestart: () => ipcRenderer.invoke('localai:restart'),
   localAiOpenLog: () => ipcRenderer.invoke('localai:openLog'),
   localAiPickExe: () => ipcRenderer.invoke('localai:pickExe'),
   localAiPickModels: () => ipcRenderer.invoke('localai:pickModels'),
-  onOllamaStatus: (callback) => ipcRenderer.on('ollama:status', (_event, st) => callback(st)),
+  onLocalAiStatus: (callback) => ipcRenderer.on('localai:up', (_event, st) => callback(st)),
+  // 📥 Settings → 🦙 Models
+  localAiModels: () => ipcRenderer.invoke('localai:models'),
+  localAiDownload: (id) => ipcRenderer.invoke('localai:download', id),
+  localAiPause: (id) => ipcRenderer.invoke('localai:pause', id),
+  localAiRemove: (id) => ipcRenderer.invoke('localai:remove', id),
+  localAiPickCache: () => ipcRenderer.invoke('localai:pickCache'),
   send: (messages) => ipcRenderer.invoke('chat:send', messages),
   stop: () => ipcRenderer.invoke('chat:stop'),
 

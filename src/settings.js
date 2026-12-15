@@ -14,21 +14,19 @@ const { app } = require('electron');
 
 // The values used the very first time, before you change anything.
 const DEFAULTS = {
-  // 🦙 Local AI: the program on this PC that runs the models (src/localai.js).
-  //   'llamacpp' (default) = llama.cpp's llama-server, started by the app (src/local/llama-server.js)
-  //   'ollama'             = Ollama (its own tray app)
-  localBackend: 'llamacpp',
-  // llama.cpp settings
-  //   url         where llama-server listens
+  // 🦙 Local AI = llama.cpp's llama-server, started by the app (src/local/llama-server.js).
+  // (Ollama was removed in v0.38.)
+  //   url         where llama-server listens (9931 = llama.cpp's default)
   //   manage      true = the app starts/stops llama-server; false = you run it yourself
   //   exePath     llama-server.exe ('' = look in PATH and the usual install folders)
-  //   modelsDir   your folder of .gguf models ('' = llama.cpp's download cache)
+  //   modelsDir   your own folder of .gguf models ('' = none, only downloads)
+  //   cacheDir    where 📥 downloads go ('' = llama.cpp's default). A folder with "hub" inside works too.
+  //   embedRepo   🧠 the memory-search model llama.cpp downloads by itself (src/local/model-catalog.js)
   //   contextSize how much chat the model reads at once (tokens). More = more memory.
   //   modelsMax   how many models may be loaded together (chat + vision + memory search)
   //   extraArgs   more llama-server flags, e.g. "--flash-attn on"
-  llamacpp: { url: 'http://127.0.0.1:8080', manage: true, exePath: '', modelsDir: '', contextSize: 16384, modelsMax: 3, extraArgs: '' },
-  ollamaUrl: 'http://127.0.0.1:11434', // where Ollama listens on your PC
-  model: '',                            // empty = pick the first model the Local AI has
+  llamacpp: { url: 'http://127.0.0.1:9931', manage: true, exePath: '', modelsDir: '', cacheDir: '', embedRepo: 'unsloth/embeddinggemma-2-GGUF:Q8_0', contextSize: 16384, modelsMax: 3, extraArgs: '' },
+  model: '',                            // empty = pick the first model llama.cpp has
   hotkey: 'Control+Shift+Space',        // shortcut that shows/hides the window
   startWithWindows: false,             // open quietly (as the buddy) when you log in
   services: { google: true, web: true, obsidian: true, pc: true, code: true, music: true, images: false, system: true, github: false, desk: true, learn: true, mcp: false, control: false }, // the service linker: which services are on
@@ -37,24 +35,24 @@ const DEFAULTS = {
   //   comfyUrl   where ComfyUI listens (Desktop app 8000, portable 8188)
   //   saveFolder where pictures are saved ('' = Pictures\Angry Blob Cat)
   //   workflow   '' = built-in Z-Image Turbo, or your own "Export (API)" .json
-  //   freeVram   unload the chat model while drawing (needed on 24 GB with gpt-oss:20b)
+  //   freeVram   unload the chat model while drawing (needed on 24 GB with a big chat model)
   images: { comfyUrl: 'http://127.0.0.1:8000', saveFolder: '', workflow: '', freeVram: true },
   // 🎬 Videos (src/video.js): Wan 2.2 5B in ComfyUI. quality fast = 864×480, hd = 1280×704. gif = also make a .gif
   video: { enabled: true, quality: 'fast', seconds: 4, gif: false, workflow: '' },
   // 🧠 Memory: Personality.md + Memories.md in your vault ("Angry Blob Cat" folder),
   // and meaning-search (RAG) over your notes with a small embedding model
-  // (llama.cpp: the closest name in your models folder, e.g. embeddinggemma-300M-Q8_0).
+  // ("embeddinggemma" = the one llama.cpp downloads by itself; see llamacpp.embedRepo).
   memory: { enabled: true, folder: 'Angry Blob Cat', autoRecall: true, indexVault: true, embedModel: 'embeddinggemma', minScore: 0.4 },
   // ⚡ Speed
   //   keepAlive    keep the chat model loaded this long after answering (no reload wait)
-  //   thinking     'off' | 'low' | 'medium' | 'high' | 'default' (gpt-oss, Qwen and other thinking models; see ollama.js thinkValue)
+  //   thinking     'off' | 'low' | 'medium' | 'high' | 'default' (gpt-oss, Qwen and other thinking models; see llamacpp.js thinkFields)
   //   lastThinking the level /think goes back to after /nothink
   //   historyLimit only send the newest N messages of a long chat
   //   warmUp       load the model when the app starts
   speed: { keepAlive: '30m', thinking: 'low', lastThinking: 'low', historyLimit: 30, warmUp: true, style: 'normal', device: 'auto', toolPicking: true }, // style: normal | short | caveman; toolPicking: send only the tools a message needs (src/toolpick.js)
   // device: where the chat model runs. gpu = graphics card (fastest), ram = system RAM on the CPU (slower,
   // leaves the graphics card free), auto = graphics card, but RAM while ComfyUI is drawing or animating.
-  // 🧩 Models (src/providers.js). The default is ALWAYS a local model (llama.cpp or Ollama).
+  // 🧩 Models (src/providers.js). The default is ALWAYS a local model (llama.cpp).
   //   openai  another OpenAI-compatible server (LM Studio :1234, vLLM :8000)
   //   claude  ☁️ optional cloud model; off until you turn it on and save a key (encrypted in claude-key.bin)
   providers: {
@@ -62,7 +60,7 @@ const DEFAULTS = {
     claude: { enabled: false, effort: 'medium' }   // effort: low | medium | high | xhigh | max
   },
   // 🚦 Routing: quickModel answers short everyday messages; fallbackModel is tried when a model fails.
-  //   '' = off. Values are model ids as in the drop-down ("qwen3:4b", "openai:…", "claude:…").
+  //   '' = off. Values are model ids as in the drop-down ("unsloth/Qwen3.5-4B-GGUF:UD-Q4_K_XL", "openai:…", "claude:…").
   routing: { quickModel: '', fallbackModel: '', quickMaxChars: 160 },
   // 🖱️ Computer control (src/local/control.js): the hotkey that stops it at once.
   control: { stopHotkey: 'Control+Shift+Backspace' },
@@ -135,6 +133,46 @@ const DEFAULTS = {
     'When explaining code, explain what each part does in plain words.'
 };
 
+// ---------- 🔁 Moving off Ollama (v0.38) ----------
+// Settings from before v0.38 can still name Ollama models ("gpt-oss:20b") or Ollama itself.
+// Once, on load, we clean them up and remember what they were, so Settings → 🦙 Models can
+// show "your old model ─► its llama.cpp twin, 📥 Download":
+//
+//   localBackend / ollamaUrl          ─► removed
+//   "ollama:" prefix                  ─► removed (llama.cpp finds the closest name)
+//   quick / backup = an Ollama name   ─► off ('') until you pick a llama.cpp model
+//   vision = an Ollama name           ─► 'auto'
+//   main model = an Ollama name       ─► kept: llama.cpp uses the closest name it has
+//   memory model = another Ollama one ─► 'embeddinggemma' (downloaded by llama.cpp)
+// An Ollama name has a tag after a colon and no "/" ("gpt-oss:20b", "qwen3-vl:8b").
+const isOllamaName = (v) => /^[\w.-]+:[\w.-]+$/.test(String(v || '')) && !/^(openai|claude|llamacpp):/.test(String(v));
+function migrateFromOllama(saved) {
+  const had = saved.localBackend !== undefined || saved.ollamaUrl !== undefined;
+  const from = {};
+  const strip = (v) => String(v || '').replace(/^ollama:/, '');
+  const touch = (obj, key, label, to) => {
+    if (!obj || !obj[key]) return;
+    const old = obj[key];
+    const clean = strip(old);
+    if (isOllamaName(clean) || clean !== old) {
+      from[label] = clean;
+      obj[key] = to === undefined ? clean : to;
+    }
+  };
+  touch(saved, 'model', 'chat');
+  touch(saved.routing, 'quickModel', 'quick', '');
+  touch(saved.routing, 'fallbackModel', 'backup', '');
+  touch(saved.vision, 'model', 'vision', 'auto');
+  if (isOllamaName(strip(saved.memory?.embedModel))) {
+    from.memory = saved.memory.embedModel; saved.memory.embedModel = 'embeddinggemma';
+  }
+  if (!had && !Object.keys(from).length) return false;
+  delete saved.localBackend;
+  delete saved.ollamaUrl;
+  if (Object.keys(from).length) saved.ollamaMigration = { from, at: new Date().toISOString() };
+  return true;
+}
+
 function settingsPath() {
   return path.join(app.getPath('userData'), 'settings.json');
 }
@@ -143,16 +181,16 @@ function settingsPath() {
 function load() {
   try {
     const saved = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
-    // "localhost" can mean the IPv6 address ::1 in Node.js, but Ollama on Windows only
-    // listens on 127.0.0.1, so "localhost" can fail even while Ollama runs. Use the number.
+    // "localhost" can mean the IPv6 address ::1 in Node.js, but llama-server listens on
+    // 127.0.0.1 by default, so "localhost" can fail even while it runs. Use the number.
     if (saved.llamacpp?.url) saved.llamacpp.url = String(saved.llamacpp.url).replace(/\/\/localhost(?=[:/]|$)/i, '//127.0.0.1');
-    if (saved.ollamaUrl) saved.ollamaUrl = String(saved.ollamaUrl).replace(/\/\/localhost(?=[:/]|$)/i, '//127.0.0.1');
     // 🚦 Crosswalk was removed: drop its old saved settings so they don't linger.
     delete saved.crosswalk;
     if (saved.services) delete saved.services.crosswalk;
-    // 👀 The old default vision model was an Ollama name. On llama.cpp, "auto" finds the
-    // model that can see (often the chat model itself) instead.
-    if (saved.vision?.model === 'qwen3-vl:8b' && saved.localBackend !== 'ollama') saved.vision.model = 'auto';
+    // 🔁 Ollama is gone: clean up its names once and save, so this only happens one time.
+    if (migrateFromOllama(saved)) {
+      try { fs.writeFileSync(settingsPath(), JSON.stringify(saved, null, 2)); } catch { /* read-only: clean up again next time */ }
+    }
     // saved values win over defaults; services are merged so new ones get their default
     return { ...DEFAULTS, ...saved, services: { ...DEFAULTS.services, ...(saved.services || {}) },
       obsidian: { ...DEFAULTS.obsidian, ...(saved.obsidian || {}) },
@@ -197,4 +235,4 @@ function save(changes) {
   return next;
 }
 
-module.exports = { load, save, DEFAULTS };
+module.exports = { load, save, DEFAULTS, migrateFromOllama };

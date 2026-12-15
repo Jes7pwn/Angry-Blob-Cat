@@ -1,8 +1,8 @@
 // images.js
 // ------------------------------------------------------------
 // 🎨 Image generation with ComfyUI (a free program that runs image
-// models on YOUR graphics card). Ollama can't draw on Windows yet,
-// so the cat hands drawing jobs to ComfyUI.
+// models on YOUR graphics card). llama.cpp only does text and
+// pictures-in, so the cat hands drawing jobs to ComfyUI.
 //
 //   you: "draw a grumpy cat in a wizard hat"
 //     │
@@ -27,7 +27,7 @@ const crypto = require('crypto');
 let ctx = {
   settings: null,                 // settings.js
   picturesPath: () => '',         // Windows "Pictures" folder
-  unloadChatModel: async () => {},// makes Ollama let go of the graphics card
+  unloadChatModel: async () => {},// makes llama.cpp let go of the graphics card
   getSignal: () => null,          // the Stop button
   onImages: () => {},             // shows finished pictures in the chat
   resolveImage: () => null,       // attachment id / "last" -> { path, width, height }

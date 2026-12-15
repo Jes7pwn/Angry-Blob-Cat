@@ -1,12 +1,13 @@
 <#
   reset-nvidia-driver.ps1
   ------------------------------------------------------------
-  Restarts the NVIDIA graphics driver after a crash, then restarts
-  Ollama so your models load back onto the GPU.
+  Restarts the NVIDIA graphics driver after a crash, then stops
+  llama-server so Angry Blob Cat starts it again and your models load
+  back onto the GPU.
 
   QUICK TIP: try Win + Ctrl + Shift + B first. That is Windows' own
   "reset the graphics driver" key combo (screen blinks, you hear a beep).
-  Use this script when that is not enough, for example when Ollama
+  Use this script when that is not enough, for example when llama.cpp
   is stuck on the CPU or nvidia-smi says "No devices were found".
 
   What it does, in order:
@@ -17,7 +18,7 @@
                     if that fails: Disable-PnpDevice, then Enable-PnpDevice
        Your screen goes black for a few seconds. That is normal.
     4. Wait until nvidia-smi can see the card again.
-    5. Stop Ollama and start it again (as you, not as admin).
+    5. Stop llama-server. The cat notices and starts it again (as you, not as admin).
 
   How to run it:
     - Double-click reset-nvidia-driver.cmd (sits next to this file), or
@@ -26,14 +27,16 @@
 
   Options:
     -Yes         skip the "Are you sure?" question
-    -SkipOllama  only restart the driver (the app restarts Ollama itself)
+    -SkipAi      only restart the driver (the app restarts llama.cpp itself)
+                 (-SkipOllama, the old name, still works)
     -LogPath     also write what happened to this text file
   ------------------------------------------------------------
 #>
 [CmdletBinding()]
 param(
   [switch]$Yes,
-  [switch]$SkipOllama,
+  [Alias('SkipOllama')]
+  [switch]$SkipAi,
   [string]$LogPath = ''
 )
 
@@ -52,7 +55,7 @@ if (-not $isAdmin) {
   Write-Host 'Asking Windows for admin rights (say Yes on the pop-up)...'
   $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"")
   if ($Yes) { $argList += '-Yes' }
-  if ($SkipOllama) { $argList += '-SkipOllama' }
+  if ($SkipAi) { $argList += '-SkipAi' }
   if ($LogPath) { $argList += @('-LogPath', "`"$LogPath`"") }
   try {
     $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $argList -Verb RunAs -Wait -PassThru
@@ -123,21 +126,15 @@ for ($i = 0; $i -lt 20; $i++) {
 }
 if (-not $back) { Say 'The GPU did not answer within 20 seconds. If the screen or apps still act strange, restart the PC.' }
 
-# ---------- 5. Restart Ollama ----------
-if (-not $SkipOllama) {
-  Say 'Restarting Ollama so models load on the GPU again...'
-  Get-Process -Name 'ollama app', 'ollama' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-  Start-Sleep -Seconds 2
-  $tray = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama app.exe'
-  if (Test-Path -LiteralPath $tray) {
-    # Starting through explorer.exe runs it as you, not as admin.
-    Start-Process -FilePath 'explorer.exe' -ArgumentList "`"$tray`""
-    Say '  Ollama started.'
-  } elseif (Get-Command ollama.exe -ErrorAction SilentlyContinue) {
-    Start-Process -FilePath 'ollama.exe' -ArgumentList 'serve' -WindowStyle Hidden
-    Say '  Ollama started (ollama serve).'
+# ---------- 5. Restart llama.cpp ----------
+if (-not $SkipAi) {
+  $running = Get-Process -Name 'llama-server' -ErrorAction SilentlyContinue
+  if ($running) {
+    Say 'Stopping llama-server so it starts again on the GPU...'
+    $running | Stop-Process -Force -ErrorAction SilentlyContinue
+    Say '  Done. Angry Blob Cat starts it again within a few seconds (or start your own llama-server again).'
   } else {
-    Say '  Could not find Ollama. Start it from the Start menu.'
+    Say 'llama-server was not running. Angry Blob Cat starts it when it needs it.'
   }
 }
 

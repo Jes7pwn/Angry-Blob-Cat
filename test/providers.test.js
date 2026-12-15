@@ -5,11 +5,11 @@ const assert = require('node:assert');
 const providers = require('../src/providers');
 const { withIds, toOpenAI, toClaude, readOpenAIStream } = providers._test;
 
-test('model ids name their provider; a bare name is your Local AI (llama.cpp unless you picked Ollama)', () => {
+test('model ids name their provider; a bare name is llama.cpp (an old ollama: prefix too)', () => {
   assert.deepStrictEqual(providers.parseSpec('gpt-oss:20b'), { provider: 'llamacpp', name: 'gpt-oss:20b' });
-  assert.deepStrictEqual(providers.parseSpec('gpt-oss:20b', { localBackend: 'ollama' }), { provider: 'ollama', name: 'gpt-oss:20b' });
-  assert.deepStrictEqual(providers.parseSpec('ollama:gpt-oss:20b'), { provider: 'ollama', name: 'gpt-oss:20b' });
-  assert.deepStrictEqual(providers.parseSpec('llamacpp:Qwen3-8B', { localBackend: 'ollama' }), { provider: 'llamacpp', name: 'Qwen3-8B' });
+  assert.deepStrictEqual(providers.parseSpec('ollama:gpt-oss:20b'), { provider: 'llamacpp', name: 'gpt-oss:20b' });
+  assert.deepStrictEqual(providers.parseSpec('unsloth/Qwen3.5-9B-GGUF:UD-Q4_K_XL'), { provider: 'llamacpp', name: 'unsloth/Qwen3.5-9B-GGUF:UD-Q4_K_XL' });
+  assert.deepStrictEqual(providers.parseSpec('llamacpp:Qwen3-8B'), { provider: 'llamacpp', name: 'Qwen3-8B' });
   assert.strictEqual(providers.isLocal('Qwen3-8B'), true);
   assert.strictEqual(providers.isLocal('claude:claude-opus-5-5'), false);
   assert.deepStrictEqual(providers.parseSpec('openai:qwen2.5-7b'), { provider: 'openai', name: 'qwen2.5-7b' });
@@ -86,9 +86,9 @@ test('OpenAI streams are put back together (text and split-up tool calls)', asyn
 
 test('Claude is never listed without being turned on', async () => {
   const realFetch = global.fetch;
-  global.fetch = async () => ({ ok: true, json: async () => ({ models: [{ name: 'gpt-oss:20b' }], capabilities: ['completion', 'tools'] }) });
+  global.fetch = async () => ({ ok: true, json: async () => ({ data: [{ id: 'gpt-oss:20b', status: { value: 'loaded' } }] }) });
   try {
-    const list = await providers.listAll({ ollamaUrl: 'http://x', providers: { claude: { enabled: false } } });
+    const list = await providers.listAll({ llamacpp: { url: 'http://x' }, providers: { claude: { enabled: false } } });
     assert.ok(list.every((m) => !m.cloud));
     assert.strictEqual(list[0].id, 'gpt-oss:20b');
   } finally { global.fetch = realFetch; }

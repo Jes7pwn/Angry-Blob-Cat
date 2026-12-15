@@ -253,13 +253,11 @@ async function send() {
 
   if (!modelEl.value) {
     // Maybe the Local AI only just started: check once more before complaining.
-    const { up } = await window.assistant.checkOllama();
+    const { up } = await window.assistant.checkLocalAi();
     if (up) await loadModels();
   }
   if (!modelEl.value) {
-    addBubble('error', localAiName === 'Ollama'
-      ? 'I can\'t reach Ollama yet. Make sure it\'s running (llama icon in the tray), then click ↻ at the top. If it is running, check the address in ⚙ Settings → Services.'
-      : 'I can\'t reach llama.cpp yet, or it has no models. Open ⚙ Settings → Services → Local AI: pick your models folder (and llama-server.exe if it wasn\'t found), then click ↻ at the top.');
+    addBubble('error', 'I can\'t reach llama.cpp yet, or it has no models. Open ⚙ Settings → 🦙 Models to download one (or Services → Local AI to pick your models folder and llama-server.exe), then click ↻ at the top.');
     return;
   }
 
@@ -339,41 +337,37 @@ async function send() {
 
 function friendlyError(message) {
   if (/fetch failed|ECONNREFUSED/i.test(message)) {
-    return localAiName === 'Ollama'
-      ? 'I can\'t reach Ollama. Start the Ollama app (look for the llama icon in your tray), then try again.'
-      : 'I can\'t reach llama.cpp. Check ⚙ Settings → Services → Local AI (click "Open log" to see why it stopped), then try again.';
+    return 'I can\'t reach llama.cpp. Check ⚙ Settings → Services → Local AI (click "Open log" to see why it stopped), then try again.';
   }
   if (/does not support tools/i.test(message)) {
-    return 'This model can\'t use tools (Gmail, Calendar, Drive). Pick a model like gpt-oss:20b at the top, or disconnect Google in ⚙ Settings.';
+    return 'This model can\'t use tools (Gmail, Calendar, Drive). Pick a model marked 🔧 at the top, or disconnect Google in ⚙ Settings.';
   }
   return `Something went wrong: ${message}`;
 }
 
 // ---------- Models ----------
 
-// Each model is marked with what it can do (Ollama's /api/show, or llama.cpp's /models):
+// Each model is marked with what it can do (llama.cpp's /models list):
 //   🔧 tools   👀 vision   💭 thinking   ⚠️ no tools   🧠 memory only (embedding model)
 function modelLabel({ id, name, capabilities: caps, cloud, provider }) {
   const shown = provider === 'openai' ? `${name} (server)` : (id || name);
   name = cloud ? `☁️ ${name}` : shown;
-  if (!caps) return name; // older Ollama or another server: we don't know, so no marks
+  if (!caps) return name; // another server: we don't know, so no marks
   if (caps.includes('embedding') && !caps.includes('completion')) return `${name}  🧠 memory only`;
   const marks = [caps.includes('tools') ? '🔧' : '⚠️ no tools', caps.includes('vision') ? '👀' : '', caps.includes('thinking') ? '💭' : ''];
   return `${name}  ${marks.filter(Boolean).join(' ')}`;
 }
 let modelCaps = {}; // id -> capabilities (or null)
-let localAiName = 'llama.cpp'; // which Local AI is on: 'llama.cpp' or 'Ollama' (from Settings)
+const localAiName = 'llama.cpp';
 let modelInfos = []; // everything the drop-down lists (also fills the quick/backup model pickers)
 
 async function loadModels() {
   const s = await window.assistant.getSettings();
-  localAiName = s.localBackend === 'ollama' ? 'Ollama' : 'llama.cpp';
   modelEl.replaceChildren();
   try {
     const infos = await window.assistant.modelInfo();
     if (infos.length === 0) {
-      modelEl.add(new Option(localAiName === 'Ollama' ? 'No models yet: run "ollama pull llama3.2"'
-        : 'No models yet: put .gguf files in your models folder (⚙ Settings → Services)', ''));
+      modelEl.add(new Option('No models yet: download one in ⚙ Settings → 🦙 Models', ''));
       return;
     }
     modelCaps = Object.fromEntries(infos.map((m) => [m.id, m.capabilities]));
@@ -395,8 +389,8 @@ async function loadModels() {
     if (modelEl.value !== s.model) await window.assistant.saveSettings({ model: modelEl.value });
     showModelWarning();
   } catch (err) {
-    // Not an error bubble: Ollama is often just still starting. main.js keeps
-    // checking and tells us the moment it answers (onOllamaStatus below).
+    // Not an error bubble: llama-server is often just still starting. main.js keeps
+    // checking and tells us the moment it answers (onLocalAiStatus below).
     modelEl.add(new Option(`⏳ Waiting for ${localAiName}…`, ''));
   }
 }
@@ -410,8 +404,8 @@ function showModelWarning() {
   modelEl.classList.toggle('no-tools', !!caps && !caps.includes('tools'));
 }
 
-// main.js keeps checking Ollama and tells us when it comes up or goes away.
-window.assistant.onOllamaStatus(({ up }) => {
+// main.js keeps checking llama.cpp and tells us when it comes up or goes away.
+window.assistant.onLocalAiStatus(({ up }) => {
   if (up) loadModels();
   else { modelEl.replaceChildren(new Option(`⏳ Waiting for ${localAiName}…`, '')); }
 });
@@ -421,8 +415,8 @@ $('refreshModels').addEventListener('click', async () => {
   const btn = $('refreshModels');
   btn.classList.add('spinning');
   modelEl.replaceChildren(new Option(`Checking ${localAiName}…`, ''));
-  await window.assistant.checkOllama();
-  await loadModels(); // other servers or Claude may answer even while Ollama is off
+  await window.assistant.checkLocalAi();
+  await loadModels(); // other servers or Claude may answer even while llama.cpp is off
   setTimeout(() => btn.classList.remove('spinning'), 400);
 });
 
@@ -447,7 +441,6 @@ async function openSettings() {
   const s = await window.assistant.getSettings();
   $('hotkey').value = s.hotkey;
   $('startWithWindows').checked = !!s.startWithWindows;
-  $('ollamaUrl').value = s.ollamaUrl;
   showLocalAiSettings(s);
   $('systemPrompt').value = s.systemPrompt;
   $('svcGoogle').checked = s.services.google;
@@ -499,7 +492,7 @@ async function openSettings() {
   showPcFolders(s.pcFolders);
   $('settingsNote').textContent = '';
   showGoogleStatus(await window.assistant.googleStatus());
-  checkOllama();
+  checkLocalAiBadge();
 
   // Theme editor with a live preview cat.
   savedTheme = s.theme;
@@ -578,9 +571,9 @@ function showPcFolders(folders) {
 }
 $('addPcFolder').addEventListener('click', async () => showPcFolders(await window.assistant.addPcFolder()));
 
-// Is the Local AI (llama.cpp or Ollama) answering? Shown as a badge in Services.
-async function checkOllama() {
-  const badge = $('ollamaBadge');
+// Is llama.cpp answering? Shown as a badge in Services.
+async function checkLocalAiBadge() {
+  const badge = $('localAiBadge');
   try {
     const models = await window.assistant.listModels();
     badge.textContent = `Running · ${models.length} model${models.length === 1 ? '' : 's'}`;
@@ -592,26 +585,20 @@ async function checkOllama() {
   showLlamaStatus();
 }
 
-// ---------- 🦙 Local AI: llama.cpp or Ollama ----------
+// ---------- 🦙 Local AI: llama.cpp ----------
 function showLocalAiSettings(s) {
-  $('localBackend').value = s.localBackend === 'ollama' ? 'ollama' : 'llamacpp';
   const l = s.llamacpp || {};
   $('llamaManage').checked = l.manage !== false;
   $('llamaModelsDir').value = l.modelsDir || '';
   $('llamaExe').value = l.exePath || '';
-  $('llamaUrl').value = l.url || 'http://127.0.0.1:8080';
+  $('llamaUrl').value = l.url || 'http://127.0.0.1:9931';
   $('llamaCtx').value = l.contextSize || 16384;
   $('llamaExtra').value = l.extraArgs || '';
-  toggleLocalAiBoxes();
+  $('llamaCache').value = l.cacheDir || '';
+  // The full list arrives when the 🦙 Models tab opens; until then keep the saved choice.
+  if (l.embedRepo) { $('embedRepo').replaceChildren(new Option(l.embedRepo, l.embedRepo)); $('embedRepo').value = l.embedRepo; }
 }
-function toggleLocalAiBoxes() {
-  const llama = $('localBackend').value === 'llamacpp';
-  $('llamaBox').hidden = !llama;
-  $('ollamaBox').hidden = llama;
-}
-$('localBackend').addEventListener('change', toggleLocalAiBoxes);
 async function showLlamaStatus() {
-  if ($('localBackend').value !== 'llamacpp') return;
   const st = await window.assistant.localAiStatus();
   const lines = [];
   lines.push(st.exe ? `✅ llama-server: ${st.exe}` : '⚠️ llama-server not found. In a terminal run: winget install llama.cpp (or click Browse…).');
@@ -634,8 +621,158 @@ $('llamaRestart').addEventListener('click', async () => {
   $('llamaStatus').textContent = '⏳ Restarting llama-server…';
   const r = await window.assistant.localAiRestart();
   $('llamaStatus').textContent = r.ok ? '✅ llama-server is running.' : `❌ ${r.message}`;
-  setTimeout(checkOllama, 1500);
+  setTimeout(checkLocalAiBadge, 1500);
 });
+
+// ---------- 🦙 Models tab: download, compare, replace ----------
+//
+//   open the tab ─► localai:models ─► three lists:
+//     📦 Your models        Use for chat / quick / backup, 🗑️ delete (downloads only)
+//     📥 Get more models    suggestions (src/local/model-catalog.js) with 📥 Download
+//     🔁 Old Ollama models  only right after the v0.38 update
+//   a download is running ─► ask again every 2 s, so the bar moves
+let modelsTimer = null;
+const JOB_LABEL = { chat: '💬 Chat', quick: '⚡ Quick', vision: '👀 Vision', embed: '🧠 Memory search', backup: '🔁 Backup', memory: '🧠 Memory search' };
+const gb = (bytes) => (bytes / 1e9).toFixed(1);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null)); return e; };
+function progressText(m) {
+  if (m.status === 'downloading') {
+    const p = m.progress;
+    return p && p.total ? `⏬ ${gb(p.done)} / ${gb(p.total)} GB (${Math.floor((p.done / p.total) * 100)}%)` : '⏬ starting…';
+  }
+  if (m.status === 'incomplete') return '⏸️ paused';
+  return '';
+}
+function progressBar(m) {
+  if (m.status !== 'downloading' || !m.progress?.total) return null;
+  return el('progress', { max: m.progress.total, value: m.progress.done });
+}
+function setModelsStatus(text) { $('modelsStatus').textContent = text || ''; }
+
+async function startDownload(id) {
+  setModelsStatus(`📥 Asking llama.cpp to download ${id}…`);
+  const r = await window.assistant.localAiDownload(id);
+  setModelsStatus(r.ok ? `📥 Downloading ${id}. You can close Settings; it keeps going.` : `❌ ${r.message}`);
+  refreshModelsTab();
+}
+async function useModel(id, job) {
+  const s = await window.assistant.getSettings();
+  if (job === 'chat') {
+    await window.assistant.saveSettings({ model: id });
+    await loadModels();
+  } else {
+    const key = job === 'quick' ? 'quickModel' : 'fallbackModel';
+    await window.assistant.saveSettings({ routing: { ...s.routing, [key]: id } });
+  }
+  setModelsStatus(`✅ ${id} is now your ${JOB_LABEL[job] || job} model.`);
+}
+
+async function refreshModelsTab() {
+  clearTimeout(modelsTimer);
+  if (document.querySelector('[data-panel="models"]')?.hidden) return;
+  let info;
+  try { info = await window.assistant.localAiModels(); } catch { return; }
+  const s = await window.assistant.getSettings();
+
+  // 📦 Your models
+  const badge = $('modelsBadge');
+  badge.textContent = info.up ? `${info.models.length} in llama.cpp` : 'llama.cpp not running';
+  badge.className = `badge ${info.up ? 'ok' : 'bad'}`;
+  const have = info.models.filter((m) => !['downloading', 'incomplete'].includes(m.status));
+  const busy = info.models.filter((m) => ['downloading', 'incomplete'].includes(m.status));
+  const rows = [];
+  for (const m of [...busy, ...have]) {
+    const caps = m.capabilities || [];
+    const memoryOnly = caps.includes('embedding');
+    const marks = memoryOnly ? '🧠 memory only' : [caps.includes('tools') ? '🔧' : '', caps.includes('vision') ? '👀' : ''].join(' ');
+    const roles = [s.model === m.name && '💬 chat', s.routing?.quickModel === m.name && '⚡ quick', s.routing?.fallbackModel === m.name && '🔁 backup'].filter(Boolean).join(' · ');
+    const row = el('div', { className: 'model-row' },
+      el('div', { className: 'model-name' }, el('b', { textContent: m.name }), el('span', { className: 'note', textContent: `  ${marks}  ${roles ? `(${roles})` : ''}  ${progressText(m)}` })),
+      progressBar(m));
+    const btns = el('div', { className: 'row left' });
+    if (!memoryOnly && !busy.includes(m)) {
+      btns.append(el('button', { type: 'button', textContent: 'Use for chat', onclick: () => useModel(m.name, 'chat') }),
+        el('button', { type: 'button', textContent: 'Quick', title: 'Answers short everyday messages', onclick: () => useModel(m.name, 'quick') }),
+        el('button', { type: 'button', textContent: 'Backup', title: 'Tried when a model fails', onclick: () => useModel(m.name, 'backup') }));
+    }
+    if (m.status === 'downloading') btns.append(el('button', { type: 'button', textContent: '⏸️ Pause', onclick: async () => { await window.assistant.localAiPause(m.name); refreshModelsTab(); } }));
+    if (m.status === 'incomplete') btns.append(el('button', { type: 'button', textContent: '▶️ Resume', onclick: () => startDownload(m.name) }));
+    // Only llama.cpp's own downloads ("user/repo:quant") can be deleted here.
+    if (m.name.includes('/')) {
+      btns.append(el('button', { type: 'button', textContent: '🗑️', title: 'Delete this download', onclick: async () => {
+        const r = await window.assistant.localAiRemove(m.name);
+        setModelsStatus(r.ok ? `🗑️ Deleted ${m.name}.` : r.message === 'Kept.' ? '' : `❌ ${r.message}`);
+        refreshModelsTab();
+      } }));
+    }
+    row.append(btns);
+    rows.push(row);
+  }
+  $('haveList').replaceChildren(...(rows.length ? rows : [el('p', { className: 'note', textContent: info.up
+    ? 'No models yet. Download one below.' : 'llama.cpp is not running. Check Services → Local AI (Open log shows why).' })]));
+
+  // 📥 Get more models, grouped by job (a model can show under two jobs)
+  const groups = ['chat', 'quick', 'vision', 'embed'];
+  const getRows = [];
+  for (const job of groups) {
+    getRows.push(el('h4', { textContent: JOB_LABEL[job] }));
+    for (const c of info.suggestions.filter((x) => x.job === job)) {
+      const state = c.status === 'not downloaded' ? '' : c.status === 'downloading' || c.status === 'incomplete' ? progressText(c) : '✅ have it';
+      const row = el('div', { className: 'model-row' },
+        el('div', { className: 'model-name' },
+          el('b', { textContent: c.name }),
+          el('span', { className: 'note', textContent: `  ${c.gb} GB  ${c.fits ? '✅ fits' : '⚠️ part in RAM'}  ${c.sees ? '👀' : ''}  ${state}` })),
+        el('div', { className: 'note', textContent: c.note }),
+        progressBar(c),
+        el('div', { className: 'row left' },
+          c.status === 'not downloaded' || c.status === 'incomplete'
+            ? el('button', { type: 'button', textContent: c.status === 'incomplete' ? '▶️ Resume' : '📥 Download', onclick: () => startDownload(c.id) })
+            : null,
+          el('a', { href: c.page, target: '_blank', textContent: 'Model page ↗' }),
+          el('code', { className: 'note', textContent: c.id })));
+      getRows.push(row);
+    }
+  }
+  $('getList').replaceChildren(...getRows);
+
+  // 🧠 Memory-search choices
+  const embeds = info.suggestions.filter((c) => c.job === 'embed');
+  const sel = $('embedRepo');
+  const cur = info.embedRepo;
+  sel.replaceChildren(...embeds.map((c) => new Option(`${c.name} (${c.gb} GB)`, c.id)),
+    ...(embeds.some((c) => c.id === cur) ? [] : [new Option(cur, cur)]));
+  sel.value = cur;
+
+  // 🔁 Old Ollama models
+  const mig = info.migration || [];
+  $('migrateBox').hidden = !mig.length;
+  $('migrateList').replaceChildren(...mig.map((m) => {
+    const twin = info.suggestions.find((c) => c.id === m.twin);
+    return el('div', { className: 'model-row' },
+      el('div', { className: 'model-name' },
+        el('span', { textContent: `${JOB_LABEL[m.job] || m.job}: ` }), el('s', { textContent: m.old }),
+        el('span', { textContent: m.twin ? `  ─►  ${twin?.name || m.twin}` : '  ─►  pick any model above' })),
+      m.twin && twin && twin.status === 'not downloaded'
+        ? el('div', { className: 'row left' }, el('button', { type: 'button', textContent: `📥 Download (${twin.gb} GB)`, onclick: () => startDownload(m.twin) }))
+        : null);
+  }));
+
+  // A download is running: look again soon so the bar moves.
+  if (info.models.some((m) => m.status === 'downloading')) modelsTimer = setTimeout(refreshModelsTab, 2000);
+}
+$('customDownload').addEventListener('click', () => {
+  const id = $('customModel').value.trim();
+  if (id) startDownload(id);
+});
+$('llamaPickCache').addEventListener('click', async () => {
+  const dir = await window.assistant.localAiPickCache();
+  if (dir) $('llamaCache').value = dir;
+});
+$('migrateDone').addEventListener('click', async () => {
+  await window.assistant.saveSettings({ ollamaMigration: null });
+  $('migrateBox').hidden = true;
+});
+document.querySelector('.tab[data-tab="models"]').addEventListener('click', () => refreshModelsTab());
 
 // ---------- 🎨 Images (ComfyUI) ----------
 
@@ -700,14 +837,14 @@ async function saveSettings(event) {
   const { hotkeyOk } = await window.assistant.saveSettings({
     hotkey: $('hotkey').value.trim(),
     startWithWindows: $('startWithWindows').checked,
-    ollamaUrl: $('ollamaUrl').value.trim().replace(/\/$/, ''),
-    localBackend: $('localBackend').value,
     llamacpp: {
       ...((await window.assistant.getSettings()).llamacpp || {}),
       manage: $('llamaManage').checked,
       modelsDir: $('llamaModelsDir').value.trim(),
+      cacheDir: $('llamaCache').value.trim(),
+      ...($('embedRepo').value ? { embedRepo: $('embedRepo').value } : {}),
       exePath: $('llamaExe').value.trim(),
-      url: $('llamaUrl').value.trim().replace(/\/$/, '') || 'http://127.0.0.1:8080',
+      url: $('llamaUrl').value.trim().replace(/\/$/, '') || 'http://127.0.0.1:9931',
       contextSize: Number($('llamaCtx').value) || 16384,
       extraArgs: $('llamaExtra').value.trim()
     },
@@ -814,7 +951,7 @@ async function showVisionBadge(model) {
   if ($('visionModel').value.trim() !== model) return; // typed something else meanwhile
   badge.textContent = !st.model ? 'No model can see'
     : st.why === 'chat' ? `Ready: the chat model (${st.model})`
-    : st.why === 'ollama' ? `Ready: ${st.model} (Ollama)` : `Ready: ${st.model}`;
+    : `Ready: ${st.model}`;
   badge.className = `badge ${st.model ? 'ok' : 'warn'}`;
 }
 $('visionModel').addEventListener('change', () => showVisionBadge($('visionModel').value.trim()));

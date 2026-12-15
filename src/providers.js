@@ -1,13 +1,11 @@
 // providers.js
 // ------------------------------------------------------------
-// 🧩 Where the AI model lives. One small interface, four kinds of "brain":
+// 🧩 Where the AI model lives. One small interface, three kinds of "brain":
 //
 //   model id in Settings            provider        where it runs
 //   ─────────────────────────────   ─────────────   ─────────────────────────────
-//   Qwen3-8B-Q4_K_M  (no prefix)    your Local AI   this PC: llama.cpp (the default)
-//                                                   or Ollama (Settings → Services → Local AI)
-//   llamacpp:Qwen3-8B-Q4_K_M        llamacpp        llama.cpp's llama-server on this PC
-//   ollama:gpt-oss:20b              ollama          Ollama on this PC
+//   Qwen3-8B-Q4_K_M  (no prefix)    llamacpp        🦙 llama.cpp's llama-server on this PC
+//   llamacpp:Qwen3-8B-Q4_K_M        llamacpp        (the same, said out loud)
 //   openai:qwen2.5-7b-instruct      openai          any OpenAI-compatible server:
 //                                                   LM Studio, vLLM, Jan…
 //   claude:claude-opus-5-5          claude          ☁️ Anthropic's cloud (optional,
@@ -21,13 +19,13 @@
 //   chat({ spec, messages, tools, onToken, signal, ... })
 //      └─► { content, thinking, toolCalls: [{ id, function: { name, arguments } }], raw }
 //
-// Messages use Ollama's shape everywhere ({ role, content, tool_calls, tool_name }).
+// Inside the app, messages use one simple shape ({ role, content, tool_calls, images }).
 // Each provider translates them to its own shape on the way out.
+// (Ollama support was removed in v0.38: llama.cpp is faster.)
 // ------------------------------------------------------------
 
 const fs = require('fs');
 const path = require('path');
-const ollama = require('./ollama');
 const llamacpp = require('./llamacpp');
 
 let electron = null;
@@ -38,17 +36,18 @@ const CLAUDE_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5
 const CLAUDE_CAPS = ['completion', 'tools', 'vision', 'thinking'];
 
 // ---------- Model ids ----------
-// "gpt-oss:20b" has a colon too, so only these exact prefixes mean another provider.
-// No prefix = your Local AI (s.localBackend): llama.cpp unless you picked Ollama.
-const LOCAL = ['llamacpp', 'ollama'];
-const localBackend = (s) => (s && s.localBackend === 'ollama' ? 'ollama' : 'llamacpp');
-const llamaUrl = (s) => trimUrl(s?.llamacpp?.url || 'http://127.0.0.1:8080');
-function parseSpec(spec = '', s) {
+// Download names have a colon too ("unsloth/Qwen3.5-9B-GGUF:UD-Q4_K_XL"), so only these
+// exact prefixes mean another provider. No prefix = llama.cpp.
+// An old "ollama:" prefix from before v0.38 is read as llama.cpp (the closest name wins).
+const DEFAULT_URL = 'http://127.0.0.1:9931';
+const llamaUrl = (s) => trimUrl(s?.llamacpp?.url || DEFAULT_URL);
+function parseSpec(spec = '') {
   const m = /^(openai|claude|ollama|llamacpp):(.+)$/.exec(String(spec));
-  return m ? { provider: m[1], name: m[2] } : { provider: localBackend(s), name: String(spec) };
+  if (!m) return { provider: 'llamacpp', name: String(spec) };
+  return { provider: m[1] === 'ollama' ? 'llamacpp' : m[1], name: m[2] };
 }
 const isCloud = (spec) => parseSpec(spec).provider === 'claude';
-const isLocal = (spec, s) => LOCAL.includes(parseSpec(spec, s).provider);
+const isLocal = (spec) => parseSpec(spec).provider === 'llamacpp';
 
 // ---------- 🔐 API keys (encrypted on disk, never in settings.json) ----------
 let keyDir = () => (electron?.app ? electron.app.getPath('userData') : require('os').tmpdir());
@@ -75,10 +74,10 @@ const hasKey = (kind) => !!readKey(kind);
 async function listAll(s) {
   const out = [];
   let localErr = null;
-  const backend = localBackend(s);
   try {
-    const models = backend === 'ollama' ? await ollama.listModelInfo(s.ollamaUrl) : await llamacpp.listModelInfo(llamaUrl(s));
-    for (const m of models) out.push({ id: m.name, name: m.name, provider: backend, capabilities: m.capabilities, cloud: false });
+    // Half-downloaded models can't answer yet: they stay out of the drop-down.
+    const models = (await llamacpp.listModelInfo(llamaUrl(s))).filter(llamacpp.usable);
+    for (const m of models) out.push({ id: m.name, name: m.name, provider: 'llamacpp', capabilities: m.capabilities, cloud: false });
   } catch (err) { localErr = err; }
 
   const oa = s.providers?.openai;
@@ -100,40 +99,36 @@ async function listAll(s) {
   return out;
 }
 
-// ---------- 🤝 llama.cpp and Ollama side by side ----------
-// Settings made before llama.cpp became the default still name Ollama models with no
-// prefix ("gpt-oss:20b" as the quick model, "qwen3-vl:8b" as the backup). On llama.cpp
-// those names don't exist, so every short message failed. Now a bare name goes to:
+// ---------- 🔎 Which llama.cpp model is meant? ----------
+// Settings can hold a short or old name ("UD-IQ4_XS", "gpt-oss:20b" from the Ollama days),
+// but llama.cpp knows the full names. We pick the closest one that can chat:
 //
-//   bare name ─► llama.cpp has it? ─ yes ─► llama.cpp
+//   name ─► llama.cpp has exactly that? ─ yes ─► use it
 //                     │ no
 //                     ▼
-//               Ollama is running and has it? ─ yes ─► "ollama:<name>"
-//                     │ no
+//          closest name that chats (every word matches) ─► use it
+//                     │ none
 //                     ▼
-//               llama.cpp anyway (its error says what's missing)
-const ollamaHas = (names, name) => names.includes(name) || (!name.includes(':') && names.includes(`${name}:latest`));
+//          keep the name (llama.cpp's error says what's missing)
 async function routeSpec(s, spec) {
-  const m = /^(openai|claude|ollama|llamacpp):/.exec(String(spec || ''));
-  if (m || !spec || localBackend(s) !== 'llamacpp') return spec;
+  if (!spec) return spec;
+  const { provider, name } = parseSpec(spec);
+  if (provider !== 'llamacpp') return spec;
   try {
-    if ((await llamacpp.listModels(llamaUrl(s))).includes(spec)) return spec;
-  } catch { /* llama.cpp is off: maybe Ollama has it */ }
-  try {
-    if (s.ollamaUrl && ollamaHas(await ollama.listModels(s.ollamaUrl), spec)) return `ollama:${spec}`;
-  } catch { /* Ollama is off too */ }
-  return spec;
+    const models = await llamacpp.listModelInfo(llamaUrl(s));
+    if (models.some((m) => m.name === name && llamacpp.usable(m))) return name;
+    const w = name.toLowerCase().split(/[^a-z0-9.]+/).filter(Boolean);
+    const hit = w.length && models.filter(llamacpp.usable).find((m) => !m.capabilities.includes('embedding') && w.every((x) => m.name.toLowerCase().includes(x)));
+    if (hit) return hit.name;
+  } catch { /* llama.cpp is off: its error will say so */ }
+  return name;
 }
 
 // What can this model do? ['completion', 'tools', 'vision', …], or null (don't know).
 async function capabilities(s, spec) {
-  const { provider, name } = parseSpec(await routeSpec(s, spec), s);
+  const { provider, name } = parseSpec(await routeSpec(s, spec));
   if (provider === 'claude') return CLAUDE_CAPS;
   try {
-    if (provider === 'ollama') {
-      const infos = await ollama.listModelInfo(s.ollamaUrl);
-      return (infos.find((x) => x.name === name) || infos.find((x) => x.name === `${name}:latest`))?.capabilities ?? null;
-    }
     if (provider === 'llamacpp') return (await llamacpp.listModelInfo(llamaUrl(s))).find((x) => x.name === name)?.capabilities ?? null;
   } catch { /* server off */ }
   return null;
@@ -143,7 +138,7 @@ async function capabilities(s, spec) {
 async function canUseTools(s, spec) {
   const caps = await capabilities(s, spec);
   if (caps) return caps.includes('tools');
-  return parseSpec(spec, s).provider === 'claude' ? true : null;
+  return parseSpec(spec).provider === 'claude' ? true : null;
 }
 
 // 👀 Can this model see pictures itself? (Then pictures go straight to it,
@@ -154,8 +149,8 @@ async function canSee(s, spec) {
 }
 
 // ---------- Message helpers ----------
-// Some providers need an id on each tool call and its result. Ollama doesn't give
-// ids, so we make them up and pair each tool result with the call before it, in order.
+// Every provider here needs an id on each tool call and its result. Models don't
+// always give one, so we make them up and pair each tool result with the call before it, in order.
 function withIds(messages) {
   let pending = [];
   return messages.map((m, i) => {
@@ -177,17 +172,7 @@ const argsObject = (a) => {
 };
 const trimUrl = (u) => String(u || '').replace(/\/+$/, '');
 
-// ---------- Provider: Ollama (this PC) ----------
-async function chatOllama({ s, name, messages, tools, onToken, signal, keepAlive, think, options }) {
-  // Ollama only needs its own fields; drop the other providers' extras.
-  const clean = messages.map(({ role, content, thinking, tool_calls: tc, tool_name: tn, images }) => ({
-    role, content, ...(thinking ? { thinking } : {}), ...(tc ? { tool_calls: tc.map((c) => ({ function: c.function })) } : {}),
-    ...(tn ? { tool_name: tn } : {}), ...(images ? { images } : {})
-  }));
-  return ollama.chat({ baseUrl: s.ollamaUrl, model: name, messages: clean, tools, onToken, signal, keepAlive, think, options });
-}
-
-// ---------- Provider: OpenAI-compatible server (LM Studio, llama.cpp, vLLM…) ----------
+// ---------- Provider: OpenAI-compatible server (LM Studio, vLLM, Jan…) ----------
 function openaiHeaders() {
   const key = readKey('openai');
   return { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) };
@@ -227,7 +212,7 @@ async function chatOpenAI({ s, name, messages, tools, onToken, signal }) {
   return readOpenAIStream(res.body, onToken);
 }
 
-// ---------- Provider: 🦙 llama.cpp (this PC, the default) ----------
+// ---------- Provider: 🦙 llama.cpp (this PC, the default and only local AI) ----------
 // Same OpenAI-style chat as above, plus thinking on/off. If the model's template
 // doesn't accept our thinking setting, we ask once more without it.
 async function chatLlamaCpp({ s, name, messages, tools, onToken, signal, think }) {
@@ -376,15 +361,14 @@ function chooseModel(s, { text = '', attachments = false, active = {} } = {}) {
 
 // ---------- The one entry point ----------
 async function chat(opts) {
-  const { provider, name } = parseSpec(await routeSpec(opts.s, opts.spec), opts.s);
+  const { provider, name } = parseSpec(await routeSpec(opts.s, opts.spec));
   if (provider === 'openai') return chatOpenAI({ ...opts, name });
   if (provider === 'claude') return chatClaude({ ...opts, name });
-  if (provider === 'llamacpp') return chatLlamaCpp({ ...opts, name });
-  return chatOllama({ ...opts, name });
+  return chatLlamaCpp({ ...opts, name });
 }
 
 module.exports = {
-  parseSpec, isCloud, isLocal, localBackend, llamaUrl, listAll, chooseModel, canUseTools, canSee, capabilities, routeSpec, chat, saveKey, hasKey, CLAUDE_MODELS,
+  parseSpec, isCloud, isLocal, llamaUrl, DEFAULT_URL, listAll, chooseModel, canUseTools, canSee, capabilities, routeSpec, chat, saveKey, hasKey, CLAUDE_MODELS,
   // for tests
   _test: { withIds, toOpenAI, toClaude, readOpenAIStream, claudeTools, setKeyDir: (fn) => { keyDir = fn; } }
 };

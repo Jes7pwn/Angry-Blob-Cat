@@ -22,7 +22,19 @@ function makeServer() {
       seen.push({ method: req.method, url: req.url, body: json });
       const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
       if (req.url === '/health') return send(200, { status: 'ok' });
-      if (req.url === '/models') return send(200, { data: state.models });
+      if (req.url === '/models' && req.method === 'GET') return send(200, { data: state.models });
+      // 📥 Download: the model shows up as "downloading" with progress, like the real router.
+      if (req.url === '/models' && req.method === 'POST') {
+        if (!/^[\w.-]+\/[\w.-]+(:[\w.-]+)?$/.test(json.model)) return send(400, { error: { code: 400, message: 'model validation failed, unable to download' } });
+        state.models.push({ id: json.model, status: { value: 'downloading', progress: { 'https://x/a.gguf': { done: 50, total: 200 }, 'https://x/mmproj.gguf': { done: 0, total: 100 } } }, architecture: { input_modalities: ['text'] } });
+        return send(200, { success: true });
+      }
+      if (req.url.startsWith('/models?model=') && req.method === 'DELETE') {
+        const name = decodeURIComponent(req.url.split('=')[1]);
+        if (!name.includes('/')) return send(400, { error: { message: 'only model stored in cache can be deleted' } });
+        state.models = state.models.filter((m) => m.id !== name);
+        return send(200, { success: true });
+      }
       if (req.url.startsWith('/models/unload')) {
         const m = state.models.find((x) => x.id === json.model); if (m) m.status = { value: 'unloaded' };
         return send(200, { success: true });

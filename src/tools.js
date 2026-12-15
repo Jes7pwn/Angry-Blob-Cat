@@ -145,7 +145,7 @@ const TOOLS = {
   },
   gpu_reset_driver: {
     service: 'system',
-    description: 'Restart the NVIDIA graphics driver and then Ollama, to recover after a GPU driver crash ' +
+    description: 'Restart the NVIDIA graphics driver and then llama.cpp, to recover after a GPU driver crash ' +
       '(screen flicker, "display driver stopped responding", models suddenly slow or on the CPU, nvidia-smi errors). ' +
       'Windows shows an admin pop-up and the screen goes black for a few seconds. Only use it when the user asks to reset ' +
       'or fix the graphics/NVIDIA driver. Tip to share: Win+Ctrl+Shift+B is the quicker built-in reset to try first.',
@@ -154,7 +154,7 @@ const TOOLS = {
       '• Windows will ask for admin rights.\n• Your screen goes black for a few seconds.\n' +
       '• Games or apps using the GPU may close.\n\nQuick tip: Win + Ctrl + Shift + B is a lighter reset to try first.',
     run: async () => {
-      const r = await gpuReset.resetNvidiaDriver({ ollamaUrl: require('./settings').load().ollamaUrl, restartAi: () => require('./localai').restart() });
+      const r = await gpuReset.resetNvidiaDriver({ restartAi: () => require('./localai').restart() });
       return [r.result, r.ai].filter(Boolean).join('\n');
     }
   },
@@ -1065,7 +1065,7 @@ const label = (name) => LABELS[name] || getTool(name)?.label || name;
 
 const serviceOf = (name) => getTool(name)?.service || 'google';
 
-// Turn our list into the format Ollama expects.
+// Turn our list into the OpenAI-style tool format the models expect.
 // `enabled` is like { google: true, web: false }: only those services' tools are offered.
 function definitions(enabled) {
   return [...Object.entries(TOOLS), ...Object.entries(EXTERNAL)]

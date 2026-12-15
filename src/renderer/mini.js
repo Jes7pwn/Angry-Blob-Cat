@@ -8,7 +8,7 @@
 // The mini chat shares the SAME conversation as the big window:
 //
 //   mini box --(text)--> main.js --(text)--> big chat window sends it
-//   mini box <--(reply pieces)-- main.js <--(reply pieces)-- Ollama
+//   mini box <--(reply pieces)-- main.js <--(reply pieces)-- llama.cpp
 //
 // How we tell a click from a drag:
 //   mouse down  -> remember where the pointer started
