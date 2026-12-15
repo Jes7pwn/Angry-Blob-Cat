@@ -82,7 +82,10 @@ function registerScheme() {
 //
 //   'igpu'   (default) the graphics built into the CPU (Radeon / Intel)
 //   'nvidia' the big graphics card
-//   'cpu'    no graphics chip at all (slowest, always works)
+//
+// (There is no "CPU only" choice: forcing the whole app into software
+// drawing left the main window blank on Windows. The CPU is still used
+// automatically, for 3D only, when a chip can't draw: see the safety net.)
 //
 // Two switches, because Windows needs both to really listen:
 //   1. Chromium flag  --force_low_power_gpu / --force_high_performance_gpu
@@ -91,7 +94,7 @@ function registerScheme() {
 //
 // A CPU safety net is always on: if the chip can't draw, WebGL falls back to
 // SwiftShader (software) instead of failing.
-const GPU_CHOICES = ['igpu', 'nvidia', 'cpu'];
+const GPU_CHOICES = ['igpu', 'nvidia'];
 const GPU_PREFS_KEY = 'HKCU\\Software\\Microsoft\\DirectX\\UserGpuPreferences';
 let gpuChoice = 'igpu';
 
@@ -105,7 +108,6 @@ function applyGpuChoice(choice) {
   app.commandLine.appendSwitch('enable-unsafe-swiftshader'); // CPU safety net
   if (gpuChoice === 'igpu') app.commandLine.appendSwitch('force_low_power_gpu');
   if (gpuChoice === 'nvidia') app.commandLine.appendSwitch('force_high_performance_gpu');
-  if (gpuChoice === 'cpu') app.commandLine.appendSwitch('use-angle', 'swiftshader');
   setWindowsGpuPreference(gpuChoice).catch(() => {});
 }
 
