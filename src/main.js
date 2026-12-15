@@ -800,7 +800,7 @@ const LEARN_PROMPT =
   'QUIZ: for "quiz me" or /quiz, get cards with flashcard_due, ask ONE question, wait for the answer, show the right answer, ' +
   'then flashcard_grade it (again/hard/good/easy) before the next question. Keep it encouraging.';
 
-function buildSystemPrompt(s, enabled) {
+function buildSystemPrompt(s, enabled, allowed = enabled) {
   const now = new Date();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const who = PERSONAS[s.character] || PERSONAS.cat;
@@ -816,8 +816,15 @@ function buildSystemPrompt(s, enabled) {
   }
   if (enabled.obsidian) {
     text += '\n\nThe user keeps notes and to-dos in Obsidian. Use the obsidian_ tools for their notes, ' +
-      'ideas and checkbox to-dos. When asked about to-dos, check Obsidian and Google Tasks if both are available.';
+      'ideas and checkbox to-dos. When asked about to-dos, check Obsidian and Google Tasks if both are available. ' +
+      'If they ask whether the vault, notes or memory are connected or working, call obsidian_status and answer from its result.';
   }
+  // 🔌 What is on or off RIGHT NOW, so "is X connected?" is answered from the app, not from old notes.
+  const off = Object.keys(SERVICE_LABELS).filter((k) => !allowed[k]).map((k) => SERVICE_LABELS[k]);
+  text += '\n\nLIVE STATE: questions like "is X connected / set up / working?" are about the app RIGHT NOW. Check with a tool ' +
+    '(obsidian_status, or tools_enable to get one) and answer from the result. Notes and memories pasted into a message can be OLD ' +
+    'or setup guides: never report them as the current state.' +
+    (off.length ? ` Switched off now (no tools; turn on in Settings -> Services): ${off.join(', ')}.` : '');
   if (enabled.pc) {
     text += '\n\nYou can look at files on the user\'s PC with the pc_ tools, only inside folders they allowed. ' +
       'Call pc_allowed_folders first to learn the full paths. You cannot delete files or run programs (except Python, with the code_run_ tools, which ask first).';
@@ -992,7 +999,7 @@ async function runChat(history, io) {
     recent[recent.length - 1] = { role: 'user', content: last.content + extra, ...(last.images ? { images: last.images } : {}) };
   }
   for (const m of recent) delete m.original;
-  const system = buildSystemPrompt(s, active) + (io.extraSystem ? `\n\n${io.extraSystem}` : '');
+  const system = buildSystemPrompt(s, active, enabled) + (io.extraSystem ? `\n\n${io.extraSystem}` : '');
   const messages = [{ role: 'system', content: system }, ...recent];
   // 🔧 A model that can't use tools would fail with "does not support tools".
   // Ask first; if it says no, chat without tools instead of failing.

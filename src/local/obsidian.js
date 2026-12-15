@@ -68,6 +68,27 @@ function allNotes() {
 
 // ---------- Tools ----------
 
+// Live check: is the vault there and readable right now? (Never from old notes.)
+//   { connected, vault, looksLikeVault, notes, newest: [3 latest notes], tasksNote }
+async function status() {
+  const { vault, tasksNote } = getConfig();
+  if (!vault) return { connected: false, problem: 'No vault chosen. Settings -> Services -> Obsidian -> "Choose vault folder".' };
+  if (!fs.existsSync(vault)) return { connected: false, vault, problem: 'That folder does not exist (drive unplugged or folder moved?).' };
+  const notes = allNotes();
+  const newest = notes
+    .map((f) => ({ path: rel(f), changed: fs.statSync(f).mtime.toISOString().slice(0, 16).replace('T', ' ') }))
+    .sort((a, b) => b.changed.localeCompare(a.changed))
+    .slice(0, 3);
+  return {
+    connected: true,
+    vault,
+    looksLikeVault: fs.existsSync(path.join(vault, '.obsidian')),
+    notes: notes.length,
+    newest,
+    tasksNote: tasksNote || 'Tasks.md'
+  };
+}
+
 // Search note names and contents.
 async function search({ query, max = 10 }) {
   const q = String(query || '').toLowerCase();
@@ -169,4 +190,4 @@ async function completeTask({ path: notePath, line }) {
   return `Checked off: ${m[4].trim()} ✅`;
 }
 
-module.exports = { configure, search, listNotes, read, createNote, append, listTasks, addTask, completeTask };
+module.exports = { configure, status, search, listNotes, read, createNote, append, listTasks, addTask, completeTask };

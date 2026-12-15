@@ -295,6 +295,14 @@ const TOOLS = {
   },
 
   // ---------- Obsidian ----------
+  obsidian_status: {
+    service: 'obsidian',
+    description: 'LIVE check of the Obsidian connection: vault folder, whether it can be read, how many notes, the newest notes, ' +
+      'and the memory-search index. Call it whenever the user asks if the vault/notes/memory are connected, set up or working. ' +
+      'Never answer that from recalled notes.',
+    parameters: { type: 'object', properties: {} },
+    run: async () => ({ ...(await obsidian.status()), memorySearch: memory.getStatus() })
+  },
   obsidian_search: {
     service: 'obsidian',
     description: 'Search the user\'s Obsidian notes by name and content. Returns note paths and snippets.',
@@ -1131,6 +1139,7 @@ const LABELS = {
   drive_search: 'Searching Google Drive',
   drive_read: 'Reading a Drive file',
   web_fetch: 'Reading a web page',
+  obsidian_status: '🔌 Checking your vault',
   obsidian_search: 'Searching your notes',
   obsidian_list_notes: 'Looking through your notes',
   obsidian_read: 'Reading a note',

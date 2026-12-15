@@ -268,13 +268,24 @@ function stablePrompt(name, persona) {
   return text;
 }
 
+// "Github/Project/03 Setup, written 2026-12-14": where a recalled passage came from, and how old it is.
+function noteLabel(file) {
+  const vault = cfg().obsidian.vault;
+  const name = vault && file.startsWith(vault) ? path.relative(vault, file).split(path.sep).join('/') : path.basename(file);
+  let when = '';
+  try { when = `, last changed ${fs.statSync(file).mtime.toISOString().slice(0, 10)}`; } catch { /* note was deleted */ }
+  return `${name.replace(/\.md$/i, '')}${when}`;
+}
+
 // Changing part, added to the newest message only: notes that match this question.
 async function recall(question) {
   if (!mem().enabled || !mem().autoRecall) return '';
   const hits = await search({ query: question, max: 4 }).catch(() => []);
   if (!hits.length) return '';
-  return '\n\n[Notes from memory that may help. Ignore them if they don\'t fit:]\n' +
-    hits.map((h) => `• (${path.basename(h.file, '.md')}) ${h.text.split('\n').slice(1).join(' ').slice(0, 500)}`).join('\n');
+  return '\n\n[Passages from the user\'s notes that matched this message by meaning. They are the user\'s own writing, ' +
+    'can be OLD and can be how-to guides, so they are NOT the app\'s current state (check that with tools). ' +
+    'Use them only if they help; ignore them if they don\'t fit:]\n' +
+    hits.map((h) => `• (${noteLabel(h.file)}) ${h.text.split('\n').slice(1).join(' ').slice(0, 500)}`).join('\n');
 }
 
 function getStatus() {
@@ -285,5 +296,5 @@ function getStatus() {
 
 module.exports = {
   configure, save, forget, learnTrait, search, searchTool, buildIndex, scheduleIndex,
-  stablePrompt, recall, getStatus, memoryDir, chunk, cosine
+  stablePrompt, recall, getStatus, memoryDir, chunk, cosine, noteLabel
 };
