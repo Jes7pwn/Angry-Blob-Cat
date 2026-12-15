@@ -61,8 +61,7 @@ try {
   });
 } catch (err) {
   // No 3D graphics (graphics driver crashed or turned off): say so clearly, then stop here.
-  const why = 'This PC could not start 3D graphics (WebGL) for the preview window. ' +
-    'Updating or resetting the graphics driver (🛠️ GPU menu in the tray) usually fixes it';
+  const why = `This PC could not start 3D graphics (WebGL) for the preview window (${err?.message || err})`;
   $('error').textContent = '⚠️ ' + why;
   $('error').hidden = false;
   const fail = async () => ({ ok: false, error: why });

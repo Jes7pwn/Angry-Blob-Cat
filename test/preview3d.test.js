@@ -93,3 +93,14 @@ test('a saved "cpu" graphics choice is moved back to built-in graphics', () => {
     if (had) fs.writeFileSync(file, had); else fs.rmSync(file, { force: true });
   }
 });
+
+test('the installer ships the three.js add-ons (builders drop "examples" folders)', () => {
+  const pkg = require('../package.json');
+  const extra = (pkg.build.extraResources || []).find((r) => r.to === 'three-addons');
+  assert.ok(extra, 'package.json build.extraResources must copy three add-ons to resources/three-addons');
+  assert.strictEqual(extra.from, 'node_modules/three/examples/jsm');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'preview3d.js'), 'utf8');
+  assert.match(src, /process\.resourcesPath, 'three-addons'/);
+  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'preview3d', 'viewer.html'), 'utf8');
+  assert.ok(html.indexOf('boot.js') > 0 && html.indexOf('boot.js') < html.indexOf('viewer.js'), 'boot.js loads before viewer.js');
+});

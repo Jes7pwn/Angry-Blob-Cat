@@ -46,9 +46,15 @@ const MAX_CODE_CHARS = 60000;
 const FORMATS = ['glb', 'gltf', 'obj', 'stl', 'ply', 'fbx', '3mf'];
 
 // What the viewer page may load: our own page files and three.js.
+// three.js add-ons live in examples/jsm, and the installer builder always
+// leaves "examples" folders out of the app. So package.json copies them next
+// to the app as resources/three-addons (that was why v0.38-0.39 viewers failed).
 const ROOTS = {
   viewer: path.join(__dirname, 'preview3d'),
-  three: path.join(__dirname, '..', 'node_modules', 'three')
+  three: path.join(__dirname, '..', 'node_modules', 'three'),
+  addons: app.isPackaged && process.resourcesPath
+    ? path.join(process.resourcesPath, 'three-addons')
+    : path.join(__dirname, '..', 'node_modules', 'three', 'examples', 'jsm')
 };
 
 const MIME = {
@@ -244,6 +250,13 @@ function openWindow(title) {
     return { action: 'deny' };
   });
   w.webContents.on('will-navigate', (e) => e.preventDefault());
+  // Keep the page's own error lines, so a failure can say what went wrong.
+  w.pageProblems = [];
+  w.webContents.on('console-message', (e, level, message) => {
+    const lvl = e?.level ?? level; const msg = e?.message ?? message;
+    if ((lvl === 'error' || lvl === 3) && w.pageProblems.length < 5) w.pageProblems.push(String(msg).slice(0, 300));
+  });
+  w.webContents.on('render-process-gone', (_e, d) => w.pageProblems.push(`the window's process stopped (${d?.reason})`));
   return w;
 }
 
@@ -257,23 +270,43 @@ function loadViewer(w) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// What Chromium says about 3D on this PC: which chip is active and whether WebGL works.
+async function gpuReport() {
+  const parts = [];
+  try {
+    const status = app.getGPUFeatureStatus?.() || {};
+    if (status.webgl) parts.push(`WebGL: ${status.webgl}`);
+    const info = await app.getGPUInfo('basic');
+    const active = (info.gpuDevice || []).find((d) => d.active) || (info.gpuDevice || [])[0];
+    if (active) parts.push(`active GPU: ${active.deviceString || `vendor 0x${Number(active.vendorId).toString(16)} device 0x${Number(active.deviceId).toString(16)}`}`);
+  } catch { /* GPU info not available */ }
+  parts.push(`chosen in Settings: ${gpuChoice === 'nvidia' ? 'NVIDIA' : 'built-in graphics'}`);
+  return parts.join(', ');
+}
+
 // Ask the page to do something, wait for its answer { ok, error, info }.
 async function inPage(w, call) {
-  // viewer.js loads as a module, so wait until it says it's ready.
-  for (let i = 0; i < 50; i++) {
+  // viewer.js loads as a module (three.js is big), so give it time: a busy PC
+  // running a 26B model can be slow. boot.js answers instead if it failed.
+  for (let i = 0; i < 200; i++) {
+    if (w.isDestroyed()) throw new Error('the 3D window was closed.');
     if (await w.webContents.executeJavaScript('!!(window.preview && window.preview.ready)', true).catch(() => false)) break;
     await sleep(100);
   }
   try {
     return await w.webContents.executeJavaScript(call, true);
-  } catch {
-    throw new Error('the 3D window could not start its viewer (graphics problem?). Tell the user; trying again will not help.');
+  } catch (err) {
+    const seen = (w.pageProblems || []).join(' | ');
+    throw new Error(`the 3D window could not start its viewer${seen ? ` (${seen})` : ''}. ${await gpuReport()}. Tell the user this exact message.`);
   }
 }
 
 // After a scene starts, give its animation a moment, then collect late errors.
 async function report(w, result, what) {
-  if (/could not start 3D graphics/.test(result?.error || '')) return `Error: ${result.error}. Tell the user; trying again will not help.`;
+  if (/could not start 3D graphics|did not start/.test(result?.error || '')) {
+    const other = gpuChoice === 'nvidia' ? 'built-in graphics' : 'NVIDIA';
+    return `Error: ${result.error}. ${await gpuReport()}. Tell the user this, and that they can try ⚙ Settings → Services → 🧊 3D previews → "Draw 3D with" → ${other}, then restart the app.`;
+  }
   if (!result?.ok) return `Error in the 3D ${what}: ${result?.error || 'unknown error'}. The window shows the error. Fix it and call the tool again.`;
   await sleep(1200);
   const late = w.isDestroyed() ? [] : await w.webContents.executeJavaScript('window.preview.errors()', true).catch(() => []);
