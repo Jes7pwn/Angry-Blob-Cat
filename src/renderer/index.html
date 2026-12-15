@@ -451,10 +451,11 @@
 
         <fieldset>
           <legend>🧠 Memory search</legend>
+          <p id="memorySearchStatus" class="note"></p>
           <label>Memory-search model (downloaded by itself the first time)
             <select id="embedRepo"></select>
           </label>
-          <p class="note">Changing it rebuilds the memory index once (a few minutes on a big vault).</p>
+          <p class="note">It runs in its own small llama-server (port 9932), so it works next to any chat model. Changing it rebuilds the memory index once (a few minutes on a big vault).</p>
         </fieldset>
 
         <fieldset>
