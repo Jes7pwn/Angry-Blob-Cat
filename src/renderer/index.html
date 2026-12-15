@@ -31,6 +31,13 @@
     <div id="buddyStatus">Hmph. What do you need?</div>
   </section>
 
+  <!-- 📊 Memory use + 📥 downloads (src/local/usage.js). Click 💤 to free the memory now. -->
+  <div id="usageBar" hidden>
+    <span id="usageText" title="Memory in use right now"></span>
+    <progress id="usageDownload" hidden></progress>
+    <button id="usageUnload" type="button" title="Unload every model now (frees RAM and graphics memory). It loads again on your next message.">💤</button>
+  </div>
+
   <!-- YouTube Music player (hidden until something plays) -->
   <div id="player" hidden></div>
 
@@ -104,6 +111,14 @@
               <option value="10">10 minutes</option>
               <option value="30">30 minutes</option>
               <option value="0">Never</option>
+            </select>
+          </label>
+          <label>Clicking the buddy
+            <select id="buddyClick">
+              <option value="ask">Ask me each time (small chat, big chat, or big + maximized)</option>
+              <option value="mini">Open the small chat above it</option>
+              <option value="full">Open the chat window</option>
+              <option value="max">Open the chat window, maximized</option>
             </select>
           </label>
           <label>Floating buddy size <span id="buddySizeLabel">100%</span>
@@ -591,14 +606,18 @@
 
         <fieldset>
           <legend>⚡ Speed</legend>
-          <label>Keep the model loaded
+          <label>💤 Unload the model after it sits idle for
             <select id="keepAlive">
+              <option value="1m">1 minute</option>
               <option value="5m">5 minutes</option>
+              <option value="10m">10 minutes</option>
               <option value="30m">30 minutes</option>
               <option value="2h">2 hours</option>
-              <option value="-1">Always (uses graphics memory)</option>
+              <option value="-1">Never: keep it loaded (uses graphics memory)</option>
             </select>
           </label>
+          <div class="row left"><button type="button" id="unloadNow">💤 Unload models now</button> <span id="unloadNote" class="note"></span></div>
+          <p class="note">Unloaded models load again by themselves on your next message (a few seconds). Also in the tray menu, and the 💤 button under the chat header.</p>
           <label>Reply style (shorter = faster answers; also type /short, /caveman or /normal in the chat)
             <select id="replyStyle">
               <option value="normal">Normal</option>

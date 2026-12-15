@@ -28,6 +28,13 @@ contextBridge.exposeInMainWorld('assistant', {
   localAiOpenLog: () => ipcRenderer.invoke('localai:openLog'),
   localAiPickExe: () => ipcRenderer.invoke('localai:pickExe'),
   localAiPickModels: () => ipcRenderer.invoke('localai:pickModels'),
+  // 📊 Memory use (chip under the header) and 💤 unload
+  getUsage: () => ipcRenderer.invoke('usage:get'),
+  onUsage: (callback) => ipcRenderer.on('usage:update', (_event, snap) => callback(snap)),
+  unloadModels: () => ipcRenderer.invoke('localai:unload'),
+  // 🐱 Clicking the floating buddy: main.js asks (or follows the setting). Returns 'mini' or ''.
+  buddyClicked: () => ipcRenderer.invoke('buddy:clicked'),
+  onOpenSettings: (callback) => ipcRenderer.on('settings:open', (_event, tab) => callback(tab)),
   onLocalAiStatus: (callback) => ipcRenderer.on('localai:up', (_event, st) => callback(st)),
   // 📥 Settings → 🦙 Models
   localAiModels: () => ipcRenderer.invoke('localai:models'),

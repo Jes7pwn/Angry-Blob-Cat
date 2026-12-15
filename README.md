@@ -908,6 +908,13 @@ Ollama was removed in v0.38. llama.cpp is faster, and it can now download models
 
 The list lives in `src/local/model-catalog.js`.
 
+**📊 Memory use and 💤 unloading (v0.40)**
+
+1. Under the chat header: `🧠 RAM 41/128 GB · 🎮 VRAM 21.3/24 GB · 💬 the loaded model`, plus a bar while a model downloads.
+2. Hover the tray icon or the taskbar button to see the same numbers. The taskbar button turns into a progress bar while a model downloads.
+3. **💤** (next to the numbers, in the tray menu, or in Settings → Memory & Speed) unloads every model now. They load again on your next message.
+4. **Settings → Memory & Speed → ⚡ Speed → "💤 Unload the model after it sits idle for"** = the automatic unload timer (1 minute to never). **"Load the model when the app starts"** is right under it.
+
 **Settings (Services → 🧠 Local AI)**
 
 | Setting | What it does |

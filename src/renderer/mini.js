@@ -1,7 +1,8 @@
 // mini.js
 // ------------------------------------------------------------
 // Runs inside the small floating cat window.
-//   - click the cat   -> open/close the mini chat box
+//   - click the cat   -> ask: small chat / big chat / big + maximized
+//                        (or what Settings → General → "Clicking the buddy" says)
 //   - drag the cat    -> move it anywhere on screen
 //   - "⤢ Full chat"   -> open the big chat window
 //
@@ -215,7 +216,8 @@ buddyEl.addEventListener('pointermove', (e) => {
 buddyEl.addEventListener('pointerup', () => {
   if (pressed && !dragging) {
     moods?.poke(); // a click wakes him up
-    setChatOpen(chatEl.hidden);
+    if (!chatEl.hidden) setChatOpen(false); // small chat open: a click closes it
+    else window.assistant.buddyClicked().then((how) => { if (how === 'mini') setChatOpen(true); });
   }
   if (pressed && dragging) {
     clearTimeout(angryTimer);

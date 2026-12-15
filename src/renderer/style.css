@@ -216,6 +216,12 @@ dialog { max-height: 90vh; overflow-y: auto; }
 .badge.warn { background: color-mix(in srgb, #f5c542 30%, transparent); color: var(--text); }
 .badge.bad { background: color-mix(in srgb, #e5484d 30%, transparent); color: var(--text); }
 
+/* ---------- 📊 Memory chip under the header ---------- */
+#usageBar { display: flex; align-items: center; gap: 6px; padding: 2px 10px; font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--line); }
+#usageText { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#usageDownload { width: 90px; height: 6px; accent-color: var(--accent); }
+#usageUnload { padding: 0 6px; font-size: 12px; border-radius: 8px; }
+
 /* ---------- 🦙 Models tab ---------- */
 .model-list h4 { margin: 10px 0 4px; }
 .model-row { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; margin-bottom: 6px; }
