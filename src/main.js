@@ -56,6 +56,8 @@ const desk = require('./local/desk');
 const gpuReset = require('./local/gpu-reset');
 const learn = require('./learn');
 const video = require('./video');
+const preview3d = require('./preview3d');
+preview3d.registerScheme(); // 🧊 must happen before the app is ready
 learn.configure({ memoryDir: () => memory.memoryDir() });
 runner.configure({ settings, memoryDir: () => memory.memoryDir() });
 github.configure({ settings });
@@ -853,6 +855,8 @@ function enabledServices(s, { guest = false, from = 'app' } = {}) {
     learn: s.services.learn,
     // 🖱️ Clicking and typing only from this PC's own windows, never from Discord or the browser dashboard.
     control: s.services.control && from === 'app',
+    // 🧊 3D windows open on this PC, so only when you're chatting on it.
+    preview3d: s.services.preview3d && from === 'app',
     memory: s.memory.enabled,
     // 🧩 Each connected MCP tool server is its own service: mcp_<name>
     ...(s.services.mcp ? mcp.services() : {})
@@ -1563,7 +1567,7 @@ ipcMain.handle('chat:stop', () => {
 // What the status cards in the browser show.
 const SERVICE_LABELS = {
   google: 'Google', web: 'Web & search', obsidian: 'Obsidian', pc: 'PC files', code: 'Code & Python', music: 'YouTube Music',
-  images: 'Pictures & videos', system: 'System info', github: 'GitHub', desk: 'Desk', learn: 'Learn', memory: 'Memory'
+  images: 'Pictures & videos', system: 'System info', github: 'GitHub', desk: 'Desk', learn: 'Learn', preview3d: '3D previews', memory: 'Memory'
 };
 async function dashboardStatus() {
   const s = settings.load();
@@ -1631,6 +1635,8 @@ app.whenReady().then(() => {
       presence.update({ state: 'idle', label: '', music: nowPlaying });
     }
   });
+
+  preview3d.configure({ icon: path.join(__dirname, '..', 'assets', 'icon-256.png') });
 
   alerts.configure({
     settings,

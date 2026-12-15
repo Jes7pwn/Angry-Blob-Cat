@@ -473,6 +473,7 @@ async function openSettings() {
   $('svcLearn').checked = s.services.learn;
   $('svcMcp').checked = !!s.services.mcp;
   $('svcControl').checked = !!s.services.control;
+  $('svcPreview3d').checked = s.services.preview3d !== false;
   window.assistant.mcpStatus().then(showMcpStatus);
   $('dashEnabled').checked = s.dashboard.enabled;
   $('dashPort').value = String(s.dashboard.port);
@@ -725,7 +726,8 @@ async function saveSettings(event) {
       desk: $('svcDesk').checked,
       learn: $('svcLearn').checked,
       mcp: $('svcMcp').checked,
-      control: $('svcControl').checked
+      control: $('svcControl').checked,
+      preview3d: $('svcPreview3d').checked
     },
     dashboard: {
       enabled: $('dashEnabled').checked,

@@ -1,0 +1,71 @@
+// test/preview3d.test.js
+// 🧊 3D preview windows: the parts that can be checked without a screen.
+// Run with:  npm test
+require('./stub-electron');
+const test = require('node:test');
+const assert = require('node:assert');
+const path = require('path');
+const fs = require('fs');
+const preview3d = require('../src/preview3d');
+const tools = require('../src/tools');
+const toolpick = require('../src/toolpick');
+
+test('cleanCode drops ``` fences and import lines (THREE is handed in)', () => {
+  const code = "```js\nimport * as THREE from 'three';\nimport { OrbitControls } from 'three/addons/controls/OrbitControls.js';\nconst m = new THREE.Mesh();\nscene.add(m);\n```";
+  assert.strictEqual(preview3d.cleanCode(code), 'const m = new THREE.Mesh();\nscene.add(m);');
+  assert.strictEqual(preview3d.cleanCode('scene.add(x);'), 'scene.add(x);');
+  assert.strictEqual(preview3d.cleanCode(''), '');
+});
+
+test('the window may load three.js and its own page files', () => {
+  const three = preview3d.resolveRequest('abc3d://app/three/build/three.module.js');
+  assert.ok(three && three.endsWith(path.join('three', 'build', 'three.module.js')));
+  assert.ok(fs.existsSync(three), 'three.js is installed (npm install)');
+  const viewer = preview3d.resolveRequest('abc3d://app/viewer/viewer.js');
+  assert.ok(viewer && fs.existsSync(viewer));
+});
+
+test('the window can not climb out of its folders or read random files', () => {
+  for (const url of [
+    'abc3d://app/three/%2e%2e/%2e%2e/package.json',
+    'abc3d://app/viewer/..%2f..%2fmain.js',
+    'abc3d://app/secret.txt',
+    'abc3d://app/file/not-a-token/a.glb',
+    'abc3d://other/three/build/three.module.js',
+    'file:///C:/Windows/win.ini',
+    'abc3d://app/three'
+  ]) assert.strictEqual(preview3d.resolveRequest(url), null, url);
+});
+
+test('no internet in the window: the policy only allows our own origin', () => {
+  const csp = preview3d.contentPolicy();
+  assert.match(csp, /default-src 'none'/);
+  assert.doesNotMatch(csp, /https?:|\*/);
+});
+
+test('the viewer import map matches the files the window serves', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'preview3d', 'viewer.html'), 'utf8');
+  const map = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]);
+  assert.ok(preview3d.resolveRequest('abc3d://app' + map.imports.three));
+  // every add-on the viewer imports exists
+  const js = fs.readFileSync(path.join(__dirname, '..', 'src', 'preview3d', 'viewer.js'), 'utf8');
+  for (const [, spec] of js.matchAll(/from '(three\/addons\/[^']+)'/g)) {
+    const url = 'abc3d://app' + spec.replace('three/addons/', map.imports['three/addons/']);
+    const file = preview3d.resolveRequest(url);
+    assert.ok(file && fs.existsSync(file), `${spec} is missing`);
+  }
+});
+
+test('3D tools are in the preview3d service and wake on 3D words', () => {
+  for (const name of ['preview_3d_scene', 'preview_3d_file', 'preview_3d_close']) {
+    assert.strictEqual(tools.serviceOf(name), 'preview3d');
+  }
+  const picked = toolpick.pick({ preview3d: true, web: true }, ['show me a low-poly planet in 3D']);
+  assert.ok(picked.preview3d);
+  assert.ok(!toolpick.pick({ preview3d: true }, ['what is the weather']).preview3d);
+});
+
+test('preview_3d_scene refuses empty code before opening a window', async () => {
+  const out = await tools.runTool('preview_3d_scene', { code: '   ' }, async () => true, { preview3d: true });
+  assert.match(out, /^Error: give the three\.js code/);
+});

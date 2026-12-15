@@ -1,0 +1,351 @@
+// preview3d/viewer.js
+// ------------------------------------------------------------
+// 🧊 The inside of a 3D preview window (runs in a sandboxed page,
+// no Node.js, no internet). src/preview3d.js opens the window and calls:
+//
+//   window.preview.runScene({ code, title, background })   model-written three.js
+//   window.preview.openUrl({ url, name, title })           a 3D file you allowed
+//   window.preview.errors()                                errors thrown since
+//
+// Scene code is the BODY of an async function. It gets these ready-made:
+//
+//   THREE      the whole three.js library
+//   scene      add your meshes here (lights + floor grid are already there)
+//   camera     a PerspectiveCamera (auto-fitted if you don't move it)
+//   renderer   the WebGLRenderer (don't make another one)
+//   controls   OrbitControls (mouse spin / pan / zoom)
+//   addons     { OrbitControls, GLTFLoader, RoundedBoxGeometry, ConvexGeometry,
+//                ParametricGeometry, TeapotGeometry, SimplexNoise, ImprovedNoise,
+//                BufferGeometryUtils, RoomEnvironment }
+//   onFrame    onFrame((time, delta) => { ... })  runs every frame (animation)
+//   fit        fit()  points the camera at everything again
+// ------------------------------------------------------------
+
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { ThreeMFLoader } from 'three/addons/loaders/3MFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
+import { ParametricGeometry } from 'three/addons/geometries/ParametricGeometry.js';
+import { TeapotGeometry } from 'three/addons/geometries/TeapotGeometry.js';
+import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
+import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
+import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
+
+const addons = {
+  OrbitControls, GLTFLoader, RoundedBoxGeometry, ConvexGeometry, ParametricGeometry,
+  TeapotGeometry, SimplexNoise, ImprovedNoise, BufferGeometryUtils, RoomEnvironment
+};
+
+const $ = (id) => document.getElementById(id);
+const stage = $('stage');
+const DARK = new THREE.Color('#15161c');
+const LIGHT = new THREE.Color('#e9eaf0');
+
+// ---------- Renderer, camera, controls, default lights ----------
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); // keep pixels for 📷 Save
+} catch (err) {
+  // No 3D graphics (graphics driver crashed or turned off): say so clearly, then stop here.
+  const why = 'This PC could not start 3D graphics (WebGL) for the preview window. ' +
+    'Updating or resetting the graphics driver (🛠️ GPU menu in the tray) usually fixes it';
+  $('error').textContent = '⚠️ ' + why;
+  $('error').hidden = false;
+  const fail = async () => ({ ok: false, error: why });
+  window.preview = { ready: true, runScene: fail, openUrl: fail, errors: () => [why], code: () => '' };
+  throw err;
+}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+stage.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, 1, 0.01, 2000);
+const START = new THREE.Vector3(4, 3, 6);
+camera.position.copy(START);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+// Soft "studio" reflections, so shiny/metal materials don't look black.
+const pmrem = new THREE.PMREMGenerator(renderer);
+const studio = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+// Everything we add ourselves; the rest of the scene is "content".
+const builtins = new Set();
+const hemi = new THREE.HemisphereLight(0xffffff, 0x444455, 1.2);
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(5, 10, 7);
+const grid = new THREE.GridHelper(10, 20, 0x666a80, 0x33354a);
+grid.material.transparent = true;
+grid.material.opacity = 0.6;
+
+let dark = true;
+let customBackground = false;
+let mixers = [];
+let frameFns = [];
+let errors = [];
+let lastCode = '';
+
+function resetScene() {
+  for (const child of [...scene.children]) scene.remove(child);
+  for (const o of [hemi, sun, grid]) { scene.add(o); builtins.add(o); }
+  scene.environment = studio;
+  scene.background = dark ? DARK : LIGHT;
+  scene.fog = null;
+  customBackground = false;
+  grid.visible = $('btnGrid').classList.contains('on');
+  grid.scale.setScalar(1);
+  grid.position.set(0, 0, 0);
+  camera.position.copy(START);
+  camera.near = 0.01; camera.far = 2000; camera.updateProjectionMatrix();
+  controls.target.set(0, 0, 0);
+  controls.autoRotate = $('btnSpin').classList.contains('on');
+  mixers = [];
+  frameFns = [];
+  errors = [];
+  hideError();
+}
+
+// ---------- Errors (shown in the window AND sent back to the model) ----------
+function errorText(err) {
+  const msg = err?.message || String(err);
+  // new Function adds 2 lines before the code, so line N in the stack is line N-2 of the scene code.
+  const m = String(err?.stack || '').match(/<anonymous>:(\d+):(\d+)/);
+  return m ? `${msg} (scene code line ${Math.max(1, Number(m[1]) - 2)})` : msg;
+}
+function addError(err) {
+  const text = errorText(err);
+  if (!errors.includes(text)) errors.push(text);
+  $('error').textContent = '⚠️ ' + errors.join('\n');
+  $('error').hidden = false;
+  return text;
+}
+function hideError() { $('error').hidden = true; $('error').textContent = ''; }
+window.addEventListener('error', (e) => addError(e.error || e.message));
+window.addEventListener('unhandledrejection', (e) => addError(e.reason));
+
+// ---------- Camera fitting and stats ----------
+function contentBox() {
+  const box = new THREE.Box3();
+  for (const child of scene.children) {
+    if (builtins.has(child) || child.isLight || child.isCamera) continue;
+    box.expandByObject(child);
+  }
+  return box;
+}
+
+function fit() {
+  const box = contentBox();
+  if (box.isEmpty()) return;
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const radius = Math.max(size.length() / 2, 1e-3);
+  const dist = radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.1;
+  camera.position.copy(center).add(new THREE.Vector3(1, 0.7, 1.2).normalize().multiplyScalar(dist));
+  camera.near = dist / 1000; camera.far = dist * 100; camera.updateProjectionMatrix();
+  controls.target.copy(center);
+  controls.update();
+  const span = Math.max(size.x, size.z, size.y * 0.5, 1e-3) * 2;
+  grid.scale.setScalar(span / 10);
+  grid.position.set(center.x, box.min.y, center.z);
+}
+
+function stats() {
+  let meshes = 0; let tris = 0; let points = 0;
+  scene.traverse((o) => {
+    if (builtins.has(o)) return;
+    if (o.isMesh && o.geometry) {
+      meshes++;
+      const g = o.geometry;
+      tris += (g.index ? g.index.count : g.attributes.position?.count || 0) / 3 * (o.isInstancedMesh ? o.count : 1);
+    } else if (o.isPoints && o.geometry) points += o.geometry.attributes.position?.count || 0;
+  });
+  const parts = [`${meshes} mesh${meshes === 1 ? '' : 'es'}`, `${Math.round(tris).toLocaleString()} triangles`];
+  if (points) parts.push(`${points.toLocaleString()} points`);
+  const text = parts.join(', ');
+  $('stats').textContent = text;
+  return text;
+}
+
+function setTitle(t) { $('title').textContent = t; document.title = t; }
+
+// ---------- 1. Model-written scene code ----------
+const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+
+async function runScene({ code, title, background }) {
+  resetScene();
+  setTitle(title || '3D preview');
+  lastCode = code;
+  $('code').textContent = code;
+  if (background) { try { scene.background = new THREE.Color(background); customBackground = true; } catch { /* keep default */ } }
+  const before = camera.position.clone();
+  try {
+    const fn = new AsyncFunction('THREE', 'scene', 'camera', 'renderer', 'controls', 'addons', 'onFrame', 'fit', code);
+    await fn(THREE, scene, camera, renderer, controls, addons, (f) => { if (typeof f === 'function') frameFns.push(f); }, fit);
+  } catch (err) {
+    return { ok: false, error: addError(err) };
+  }
+  if (scene.background !== DARK && scene.background !== LIGHT) customBackground = true;
+  if (camera.position.equals(before)) fit();   // the code didn't place the camera: we do
+  return { ok: true, info: stats() };
+}
+
+// ---------- 2. 3D files ----------
+const extOf = (name) => (String(name).toLowerCase().match(/\.([a-z0-9]+)$/) || [])[1] || '';
+
+function playAnimations(root, clips) {
+  if (!clips?.length) return '';
+  const mixer = new THREE.AnimationMixer(root);
+  for (const clip of clips) mixer.clipAction(clip).play();
+  mixers.push(mixer);
+  return `, ${clips.length} animation${clips.length === 1 ? '' : 's'} playing`;
+}
+
+function meshFromGeometry(geometry, asPoints) {
+  if (!geometry.attributes.normal && !asPoints) geometry.computeVertexNormals();
+  const colors = !!geometry.attributes.color;
+  if (asPoints) return new THREE.Points(geometry, new THREE.PointsMaterial({ size: 0.01, vertexColors: colors, sizeAttenuation: true }));
+  return new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: colors ? 0xffffff : 0xb8bccc, vertexColors: colors, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide }));
+}
+
+// `base` is the folder URL, so a .gltf/.obj can find textures next to it.
+async function loadBuffer(buffer, name, base = '') {
+  const ext = extOf(name);
+  let root; let extra = '';
+  if (ext === 'glb' || ext === 'gltf') {
+    const gltf = await new GLTFLoader().parseAsync(buffer, base);
+    root = gltf.scene;
+    extra = playAnimations(root, gltf.animations);
+  } else if (ext === 'obj') {
+    const text = new TextDecoder().decode(buffer);
+    const loader = new OBJLoader();
+    const mtl = text.match(/^mtllib\s+(.+)$/m);
+    if (mtl && base) {
+      try {
+        const materials = await new MTLLoader().setResourcePath(base).loadAsync(base + encodeURIComponent(mtl[1].trim()));
+        materials.preload();
+        loader.setMaterials(materials);
+      } catch { /* no .mtl next to it: plain grey */ }
+    }
+    root = loader.parse(text);
+  } else if (ext === 'stl') {
+    root = meshFromGeometry(new STLLoader().parse(buffer));
+    root.rotation.x = -Math.PI / 2; // STL files are usually "Z up"
+  } else if (ext === 'ply') {
+    const g = new PLYLoader().parse(buffer);
+    root = meshFromGeometry(g, !g.index);
+  } else if (ext === 'fbx') {
+    root = new FBXLoader().parse(buffer, base);
+    extra = playAnimations(root, root.animations);
+  } else if (ext === '3mf') {
+    root = new ThreeMFLoader().parse(buffer);
+    root.rotation.x = -Math.PI / 2; // 3MF is "Z up" too
+  } else {
+    throw new Error(`can't open .${ext || '?'} files (try .glb .gltf .obj .stl .ply .fbx .3mf)`);
+  }
+  resetScene();
+  scene.add(root);
+  fit();
+  return stats() + extra;
+}
+
+async function openUrl({ url, name, title }) {
+  setTitle(title || name);
+  $('code').textContent = `(opened a file: ${name})`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`could not read the file (${res.status})`);
+    const base = url.slice(0, url.lastIndexOf('/') + 1);
+    return { ok: true, info: await loadBuffer(await res.arrayBuffer(), name, base) };
+  } catch (err) {
+    return { ok: false, error: addError(err) };
+  }
+}
+
+// Drop your own file onto the window.
+let dragDepth = 0;
+window.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; $('drop').hidden = false; });
+window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('drop').hidden = true; } });
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  dragDepth = 0; $('drop').hidden = true;
+  const file = e.dataTransfer?.files?.[0];
+  if (!file) return;
+  setTitle(file.name);
+  $('code').textContent = `(dropped file: ${file.name})`;
+  try { await loadBuffer(await file.arrayBuffer(), file.name); } catch (err) {
+    addError(extOf(file.name) === 'gltf' ? new Error(`${err.message}. A .gltf that uses separate files can't be dropped; use a .glb or ask the cat to open it.`) : err);
+  }
+});
+
+// ---------- Toolbar ----------
+function toggle(id, on) { const b = $(id); const v = on ?? !b.classList.contains('on'); b.classList.toggle('on', v); return v; }
+$('btnReset').onclick = () => fit();
+$('btnSpin').onclick = () => { controls.autoRotate = toggle('btnSpin'); };
+$('btnWire').onclick = () => {
+  const on = toggle('btnWire');
+  scene.traverse((o) => {
+    if (builtins.has(o) || !o.material) return;
+    for (const m of [].concat(o.material)) if ('wireframe' in m) m.wireframe = on;
+  });
+};
+$('btnGrid').onclick = () => { grid.visible = toggle('btnGrid'); };
+$('btnBg').onclick = () => {
+  dark = !dark;
+  document.documentElement.style.setProperty('--bg', dark ? '#15161c' : '#e9eaf0');
+  if (!customBackground) scene.background = dark ? DARK : LIGHT;
+};
+$('btnShot').onclick = () => {
+  renderer.domElement.toBlob((blob) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${($('title').textContent || '3d-preview').replace(/[^\w .-]+/g, '_')}.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  });
+};
+$('btnCode').onclick = () => { $('codePanel').hidden = !toggle('btnCode'); };
+window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const map = { f: 'btnReset', s: 'btnSpin', w: 'btnWire', g: 'btnGrid', b: 'btnBg', p: 'btnShot', c: 'btnCode' };
+  const id = map[e.key.toLowerCase()];
+  if (id) $(id).click();
+});
+toggle('btnGrid', true);
+
+// ---------- Draw loop ----------
+function resize() {
+  const w = stage.clientWidth || 1; const h = stage.clientHeight || 1;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage);
+resize();
+
+const timer = new THREE.Timer();
+renderer.setAnimationLoop((now) => {
+  timer.update(now);
+  const delta = timer.getDelta();
+  const time = timer.getElapsed();
+  for (const m of mixers) m.update(delta);
+  for (const f of [...frameFns]) {
+    try { f(time, delta); } catch (err) { frameFns.splice(frameFns.indexOf(f), 1); addError(err); }
+  }
+  controls.update();
+  renderer.render(scene, camera);
+});
+setTimeout(() => { $('hint').style.opacity = '0'; }, 8000);
+
+resetScene();
+window.preview = { ready: true, runScene, openUrl, errors: () => [...errors], code: () => lastCode };

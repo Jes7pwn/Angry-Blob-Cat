@@ -41,6 +41,7 @@ const learn = require('./learn');
 const video = require('./video');
 const control = require('./local/control');
 const gpuReset = require('./local/gpu-reset');
+const preview3d = require('./preview3d');
 
 // First lines of some text, for the Yes/No pop-up preview.
 const preview = (text, lines = 12) => {
@@ -955,6 +956,40 @@ const TOOLS = {
     precheck: async (args) => { args._preview = await control.keyPreview(args); },
     confirm: (args) => args._preview,
     run: control.key
+  },
+
+  // ---------- 🧊 3D previews (src/preview3d.js): a window you can spin with the mouse ----------
+  preview_3d_scene: {
+    service: 'preview3d',
+    description: 'Open a 3D preview window on the user\'s screen that shows a three.js scene you write. ' +
+      'Use it when the user wants to SEE something in 3D (a shape, object, molecule, planet, room, idea, math surface). ' +
+      '"code" is the BODY of an async JavaScript function (no import lines, no new renderer, no requestAnimationFrame). ' +
+      'Ready to use: THREE, scene (lights + grid already in it), camera, renderer, controls (OrbitControls), ' +
+      'addons {RoundedBoxGeometry, ConvexGeometry, ParametricGeometry, TeapotGeometry, SimplexNoise, ImprovedNoise, BufferGeometryUtils}, ' +
+      'onFrame((time, delta) => {...}) for animation, fit() to aim the camera. The camera is aimed for you if you leave it. ' +
+      'No internet: build everything from code. If the result says there was an error, fix the code and call again.',
+    parameters: { type: 'object', properties: {
+      code: { type: 'string', description: 'three.js code, e.g. const m = new THREE.Mesh(new THREE.TorusKnotGeometry(1, 0.3, 128, 16), new THREE.MeshStandardMaterial({ color: "hotpink" })); scene.add(m); onFrame((t) => { m.rotation.y = t; });' },
+      title: { type: 'string', description: 'Short window title, like "Torus knot"' },
+      background: { type: 'string', description: 'Optional background colour, like "#101018" or "skyblue"' }
+    }, required: ['code'] },
+    run: preview3d.showScene
+  },
+  preview_3d_file: {
+    service: 'preview3d',
+    description: 'Open a 3D model file from the user\'s allowed PC folders in a 3D preview window (spin, pan, zoom, animations play). ' +
+      'Formats: .glb .gltf .obj .stl .ply .fbx .3mf. Find files first with pc_search_files if you need the full path.',
+    parameters: { type: 'object', properties: {
+      path: { type: 'string', description: 'Full path to the 3D file' },
+      title: { type: 'string', description: 'Optional window title' }
+    }, required: ['path'] },
+    run: preview3d.showFile
+  },
+  preview_3d_close: {
+    service: 'preview3d',
+    description: 'Close every open 3D preview window.',
+    parameters: { type: 'object', properties: {} },
+    run: preview3d.closeAll
   }
 };
 
@@ -1051,7 +1086,10 @@ const LABELS = {
   window_focus: '🪟 Switching windows',
   ui_click: '🖱️ Clicking',
   ui_type: '⌨️ Typing',
-  ui_key: '🎹 Pressing keys'
+  ui_key: '🎹 Pressing keys',
+  preview_3d_scene: '🧊 Building a 3D preview',
+  preview_3d_file: '🧊 Opening the 3D model',
+  preview_3d_close: '🧊 Closing the 3D previews'
 };
 
 // Which service (in Settings -> Services) each tool belongs to.
