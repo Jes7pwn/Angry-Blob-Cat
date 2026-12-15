@@ -21,6 +21,20 @@
 //   [embeddinggemma-300M…]   any .gguf in your folder with "embed" in its name
 //   embeddings = true        runs in memory-search mode
 //
+// ⚡ Speed-up ("drafter" = speculative decoding, Settings → 🦙 Models → ⚡ Speed-up):
+//   something cheap GUESSES the next few words, the big model only CHECKS them.
+//   Checking many words at once is much faster than writing them one by one.
+//
+//     off    nothing added
+//     guess  [*] spec-type = ngram-mod     guesses from text already in the chat
+//                                          (no download, ~16 MB, great when it edits code)
+//     model  [your chat model]             a small helper model of the SAME family guesses
+//            model-draft = D:\…\small.gguf   (or spec-draft-hf = user/repo:quant)
+//            spec-type = draft-simple      only for a plain small model; MTP / DFlash /
+//                                          EAGLE helpers are detected by llama.cpp itself
+//
+//   The helper must share the chat model's words (tokenizer): Qwen helps Qwen.
+//
 // 🧠 Memory search runs in its OWN small llama-server next door (port + 1, so :9932).
 // v0.38 put it inside the router as a preset that pointed at Hugging Face, but the
 // router never downloaded it and hid the real download, so memory search found nothing.
@@ -99,15 +113,48 @@ function keepAliveSeconds(v) {
 // Memory-search settings: one whole note chunk must fit in one batch.
 const EMBED_LINES = ['embeddings = true', 'c = 0', 'b = 2048', 'ub = 2048'];
 
+// ---------- ⚡ Speed-up (drafter) ----------
+// settings.llamacpp.draft = { mode: 'off' | 'guess' | 'model', model: '<.gguf path or user/repo:quant>' }
+const DRAFT_MODES = ['off', 'guess', 'model'];
+function draftSettings(s) {
+  const d = s.llamacpp?.draft || {};
+  const mode = DRAFT_MODES.includes(d.mode) ? d.mode : 'off';
+  const model = String(d.model || '').trim().replace(/^"|"$/g, '');
+  return { mode: mode === 'model' && !model ? 'off' : mode, model };
+}
+// Helpers that llama.cpp recognises by itself (they read the big model's insides).
+const SMART_DRAFT = /mtp|dflash|dspark|eagle|lilicorr/i;
+// The chat model's own preset section: "llamacpp:Qwen…" ─► "Qwen…". Cloud picks have none.
+function chatSection(s) {
+  const m = String(s.model || '').trim();
+  if (!m || /^(openai|claude):/i.test(m)) return '';
+  return m.replace(/^llamacpp:/i, '');
+}
+// Returns { global: [...lines for [*]], section, lines: [...lines for that section] }
+function draftPreset(s) {
+  const d = draftSettings(s);
+  if (d.mode === 'guess') return { global: ['spec-type = ngram-mod'], section: '', lines: [] };
+  if (d.mode !== 'model') return { global: [], section: '', lines: [] };
+  const lines = catalog.isRepoId(d.model) && !/\.gguf$/i.test(d.model) ? [`spec-draft-hf = ${d.model}`] : [`model-draft = ${path.resolve(d.model)}`];
+  if (!SMART_DRAFT.test(d.model)) lines.push('spec-type = draft-simple');
+  const section = chatSection(s);
+  return section ? { global: [], section, lines } : { global: lines, section: '', lines: [] };
+}
+
 function presetText(s) {
   const cfg = s.llamacpp || {};
+  const draft = draftPreset(s);
   const lines = ['; Made by Angry Blob Cat each time it starts llama-server. Edits here are overwritten.', 'version = 1', '', '[*]'];
   if (s.speed?.device === 'ram') lines.push('n-gpu-layers = 0');
   if (cfg.contextSize) lines.push(`c = ${Number(cfg.contextSize)}`);
   const idle = keepAliveSeconds(s.speed?.keepAlive);
   if (idle > 0) lines.push(`sleep-idle-seconds = ${idle}`);
+  lines.push(...draft.global);
+  if (draft.section) lines.push('', `[${draft.section}]`, ...draft.lines);
+  // Memory-search models never guess ahead (they don't write words).
+  const embedLines = draft.global.length ? [...EMBED_LINES, 'spec-type = none'] : EMBED_LINES;
   for (const name of scanModels(cfg.modelsDir).filter((n) => /embed/i.test(n))) {
-    lines.push('', `[${name}]`, ...EMBED_LINES);
+    lines.push('', `[${name}]`, ...embedLines);
   }
   return lines.join('\n') + '\n';
 }
@@ -132,7 +179,8 @@ function args(s, presetFile) {
 }
 
 // Settings that need a restart when they change.
-const configKey = (s) => JSON.stringify([s.llamacpp, s.speed?.device === 'ram', s.speed?.keepAlive]);
+// The helper model sits in the chat model's section, so a new chat model needs a restart too.
+const configKey = (s) => JSON.stringify([s.llamacpp, s.speed?.device === 'ram', s.speed?.keepAlive, draftSettings(s).mode === 'model' ? chatSection(s) : '']);
 
 const isOurs = () => !!child && child.exitCode === null;
 function status() {
@@ -259,6 +307,6 @@ async function applySettings(s) {
 }
 
 module.exports = {
-  configure, findExe, scanModels, presetText, cacheEnv, args, keepAliveSeconds, start, stop, restart, applySettings, status,
+  configure, findExe, scanModels, presetText, draftSettings, draftPreset, cacheEnv, args, keepAliveSeconds, start, stop, restart, applySettings, status,
   embedUrl, embedArgs, ensureEmbed, embedStatus
 };
