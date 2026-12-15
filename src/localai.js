@@ -44,9 +44,15 @@ async function warmUp(spec, s = load()) {
 }
 
 // Free the graphics card (before ComfyUI draws). The router loads them again when needed.
-async function unloadAll(s = load()) {
-  if (s.speed.device === 'ram') return; // the models aren't on the graphics card anyway
+// force = "💤 Unload now" (frees RAM too, so it runs even in RAM mode).
+async function unloadAll(s = load(), { force = false } = {}) {
+  if (s.speed.device === 'ram' && !force) return; // the models aren't on the graphics card anyway
   return llamacpp.unloadAll(url(s));
+}
+
+// 📊 Every model with its status (for the memory chip). [] when llama.cpp is off.
+async function modelStatus(s = load()) {
+  try { return await llamacpp.listModelInfo(url(s)); } catch { return []; }
 }
 
 // 🧠 Memory search vectors.
@@ -141,5 +147,5 @@ const removeModel = (id, s = load()) => llamacpp.remove(url(s), id);
 
 module.exports = {
   configure, name, listModels, online, warmUp, unloadAll, embed, pickVision, visionStatus, describe, restart,
-  modelList, download, pauseDownload, removeModel
+  modelList, download, pauseDownload, removeModel, modelStatus
 };

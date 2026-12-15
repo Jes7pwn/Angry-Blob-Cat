@@ -28,6 +28,7 @@ app.setAppUserModelId('com.jes7pwn.desktopassistant'); // groups the taskbar ico
 const settings = require('./settings');
 const localAi = require('./localai');
 const llamaServer = require('./local/llama-server');
+const usage = require('./local/usage');
 const toolpick = require('./toolpick');
 const providers = require('./providers');
 const mcp = require('./mcp');
@@ -452,6 +453,7 @@ function createTray() {
       { label: '🎯 Focus mode (hold still)', type: 'checkbox', checked: !!settings.load().buddy.focus, click: (item) => setFocusMode(item.checked) },
       ...(dashboard.info().running ? [{ label: '🌐 Open in browser', click: () => shell.openExternal(dashboard.link()) }] : []),
       ...(settings.load().services.control ? [{ label: '🛑 Stop computer control', click: stopControl }] : []),
+      { label: '💤 Unload models now (free RAM + VRAM)', click: () => unloadNow() },
       { label: '🛠️ GPU', submenu: [
         { label: 'Reset NVIDIA driver…', click: trayResetGpu },
         { label: 'Copy reset script to Desktop', click: trayCopyGpuScript }
@@ -464,6 +466,40 @@ function createTray() {
   createTray.refresh = buildMenu; // re-draw the checkbox when focus mode changes elsewhere
   tray.on('click', toggleWindow); // left-click the icon to show/hide
 }
+
+// ---------- 📊 Memory use: chat chip, tray hover, taskbar hover + 📥 download bar ----------
+//
+//   every 5 s (every 2 s while a model downloads)
+//     usage.snapshot() ─► chat window  'usage:update'  (chip under the header)
+//                      ─► tray icon     hover text
+//                      ─► taskbar button hover text + green progress bar while downloading
+let usageTimer = null;
+let lastUsage = null;
+async function refreshUsage() {
+  clearTimeout(usageTimer);
+  let snap = null;
+  try {
+    snap = await usage.snapshot(await localAi.modelStatus());
+    lastUsage = snap;
+    tray?.setToolTip(usage.tooltip(snap));
+    if (win && !win.isDestroyed()) {
+      if (process.platform === 'win32') win.setThumbnailToolTip(usage.tooltip(snap).replace(/\n/g, '  ·  '));
+      win.setProgressBar(usage.downloadFraction(snap)); // -1 = no bar
+      win.webContents.send('usage:update', snap);
+    }
+    if (buddyWin && !buddyWin.isDestroyed()) buddyWin.webContents.send('usage:update', snap);
+  } catch { /* try again next time */ }
+  usageTimer = setTimeout(refreshUsage, snap?.downloads.length ? 2000 : 5000);
+}
+ipcMain.handle('usage:get', async () => lastUsage || refreshUsage().then(() => lastUsage));
+
+// 💤 Unload every model now (tray, chip, Settings). They load again on the next message.
+async function unloadNow() {
+  await localAi.unloadAll(settings.load(), { force: true }).catch(() => {});
+  setTimeout(refreshUsage, 1500);
+  return { ok: true };
+}
+ipcMain.handle('localai:unload', () => unloadNow());
 
 // ---------- 🛠️ NVIDIA driver reset (tray → GPU) ----------
 // Works even when the model can't answer, because it doesn't go through chat.
@@ -1230,6 +1266,38 @@ ipcMain.handle('update:install', () => {
 });
 ipcMain.handle('buddy:expand', () => showWindow());
 
+// 🐱 Clicking the floating buddy (Settings → General → "Clicking the buddy"):
+//   ask   ─► a small menu: 💬 small chat here / ⤢ big chat / ⤢ big chat, maximized
+//   mini  ─► the small chat box above the buddy
+//   full  ─► the big chat window
+//   max   ─► the big chat window, maximized
+// Returns 'mini' when the buddy window should open its small chat box itself.
+function openBigChat(maximized) {
+  showWindow();
+  if (maximized && !win.isMaximized()) win.maximize();
+  else if (!maximized && win.isMaximized()) win.unmaximize();
+}
+ipcMain.handle('buddy:clicked', () => new Promise((resolve) => {
+  const how = settings.load().buddy.clickAction || 'ask';
+  if (how === 'mini') return resolve('mini');
+  if (how === 'full' || how === 'max') { openBigChat(how === 'max'); return resolve(''); }
+  let picked = '';
+  const menu = Menu.buildFromTemplate([
+    { label: '💬 Chat here (small)', click: () => { picked = 'mini'; } },
+    { label: '⤢ Open the chat window', click: () => { picked = 'full'; } },
+    { label: '⛶ Open the chat window, maximized', click: () => { picked = 'max'; } },
+    { type: 'separator' },
+    { label: '💤 Unload models now', click: () => { picked = 'unload'; } },
+    { label: '⚙ Change what a click does…', click: () => { picked = 'settings'; } }
+  ]);
+  menu.popup({ window: buddyWin, callback: () => {
+    if (picked === 'full' || picked === 'max') openBigChat(picked === 'max');
+    if (picked === 'unload') unloadNow();
+    if (picked === 'settings') { showWindow(); win.webContents.send('settings:open', 'general'); }
+    resolve(picked === 'mini' ? 'mini' : '');
+  } });
+}));
+
 // Move the floating buddy by (dx, dy) pixels while you drag it.
 ipcMain.handle('buddy:move', (_event, dx, dy) => {
   const [x, y] = buddyWin.getPosition();
@@ -1712,6 +1780,7 @@ app.whenReady().then(() => {
     presence.restart().catch(() => {});
   }, 3000);
   createTray();
+  refreshUsage();
   scheduleRoam();
   registerHotkey(settings.load().hotkey);
   applyStartWithWindows(settings.load().startWithWindows);

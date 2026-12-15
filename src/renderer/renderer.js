@@ -487,6 +487,7 @@ async function openSettings() {
   $('buddyIdleMoods').checked = s.buddy.idleMoods;
   $('buddyReactions').checked = s.buddy.reactions;
   $('buddySleepAfter').value = String(s.buddy.sleepAfter);
+  $('buddyClick').value = s.buddy.clickAction || 'ask';
   $('buddySize').value = String(s.buddy.size || 1);
   $('buddySizeLabel').textContent = `${Math.round((s.buddy.size || 1) * 100)}%`;
   $('tasksNote').value = s.obsidian.tasksNote;
@@ -668,6 +669,12 @@ async function useModel(id, job) {
   }
   setModelsStatus(`✅ ${id} is now your ${JOB_LABEL[job] || job} model.`);
 }
+
+$('unloadNow').addEventListener('click', async () => {
+  $('unloadNote').textContent = '💤 Unloading…';
+  await window.assistant.unloadModels();
+  $('unloadNote').textContent = '✅ Unloaded. Memory is free until your next message.';
+});
 
 async function refreshModelsTab() {
   clearTimeout(modelsTimer);
@@ -887,7 +894,7 @@ async function saveSettings(event) {
     miniAttach: $('miniAttach').checked,
     search: readSearch(),
     vision: { ...s0Vision(), model: $('visionModel').value.trim() },
-    buddy: { focus: $('buddyFocus').checked, idleMoods: $('buddyIdleMoods').checked, reactions: $('buddyReactions').checked, sleepAfter: Number($('buddySleepAfter').value), size: Number($('buddySize').value) || 1 },
+    buddy: { focus: $('buddyFocus').checked, idleMoods: $('buddyIdleMoods').checked, reactions: $('buddyReactions').checked, sleepAfter: Number($('buddySleepAfter').value), size: Number($('buddySize').value) || 1, clickAction: $('buddyClick').value },
     obsidian: { ...(await window.assistant.getSettings()).obsidian, tasksNote: $('tasksNote').value.trim() || 'Tasks.md' },
     theme: editedTheme,
     look: editedLook,
@@ -920,6 +927,37 @@ $('newChat').addEventListener('click', () => {
   inputEl.focus();
 });
 $('openSettings').addEventListener('click', openSettings);
+// The buddy's click menu → "⚙ Change what a click does…"
+window.assistant.onOpenSettings(async (tab) => { await openSettings(); if (tab) showTab(tab); });
+
+// ---------- 📊 Memory chip + 📥 download bar (under the header) ----------
+//   🧠 RAM 41/128 GB · 🎮 VRAM 21.3/24 GB · 💬 UD-IQ4_XS      [====    ] 💤
+function shortModel(name) {
+  const m = /^[^/]+\/(.+?)(-GGUF)?(:.+)?$/i.exec(String(name || ''));
+  return m ? m[1] : String(name || '');
+}
+function showUsage(snap) {
+  if (!snap) return;
+  const parts = [`🧠 RAM ${snap.ram.usedGB}/${snap.ram.totalGB} GB`];
+  if (snap.vram) parts.push(`🎮 VRAM ${snap.vram.usedGB}/${snap.vram.totalGB} GB`);
+  parts.push(snap.loaded.length ? `💬 ${snap.loaded.map(shortModel).join(', ')}` : '💤 no model loaded');
+  const dl = snap.downloads || [];
+  const total = dl.reduce((n, d) => n + d.total, 0);
+  const done = dl.reduce((n, d) => n + d.done, 0);
+  if (dl.length) parts.push(`⏬ ${shortModel(dl[0].name)}${dl.length > 1 ? ` +${dl.length - 1}` : ''} ${total ? `${Math.floor((done / total) * 100)}%` : '…'}`);
+  $('usageText').textContent = parts.join(' · ');
+  $('usageText').title = [snap.vram?.name, 'Memory in use right now. Hover the tray icon or the taskbar button to see it there too.'].filter(Boolean).join('\n');
+  const bar = $('usageDownload');
+  bar.hidden = !dl.length;
+  if (total) { bar.max = total; bar.value = done; } else bar.removeAttribute('value');
+  $('usageBar').hidden = false;
+}
+window.assistant.onUsage(showUsage);
+window.assistant.getUsage().then(showUsage).catch(() => {});
+$('usageUnload').addEventListener('click', async () => {
+  $('usageText').textContent = '💤 Unloading…';
+  await window.assistant.unloadModels();
+});
 $('saveSettings').addEventListener('click', saveSettings);
 modelEl.addEventListener('change', () => { showModelWarning(); window.assistant.saveSettings({ model: modelEl.value }); });
 

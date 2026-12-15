@@ -102,7 +102,8 @@ const DEFAULTS = {
     alerts: { actions: true, onlyAway: true, gpuTemp: 85, diskFree: 10, briefing: '' },
     presence: { enabled: false, appId: '', imageKey: 'cat', stateText: 'Grumpy but helpful' }
   },                     // 📎 button in the floating cat's mini chat
-  buddy: { focus: false, sleepAfter: 3, idleMoods: true, reactions: true, size: 1 }, // size: floating buddy scale, 0.75-4
+  buddy: { focus: false, sleepAfter: 3, idleMoods: true, reactions: true, size: 1, clickAction: 'ask' }, // size: floating buddy scale, 0.75-4
+  // clickAction: what clicking the floating buddy does: 'ask' (a small menu) | 'mini' | 'full' | 'max' (chat window maximized)
   // 👀 The model that looks at pictures you attach (gpt-oss can't see). '' = off,
   // 'auto' = the chat model if it can see (Qwen-VL .gguf + mmproj), else any model that can
   vision: { model: 'auto', keepAlive: '5m' },                           // let the floating cat scoot around when idle
