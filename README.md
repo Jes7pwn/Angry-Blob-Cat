@@ -273,6 +273,8 @@ This takes about 10 minutes, one time. You're making your own private "app" in G
 
 **Setup:** ⚙ Settings → Services → Obsidian → **Choose vault folder** (the folder with a hidden `.obsidian` folder inside). Then **Save**.
 
+**Check it (v0.43):** ask "Is my Obsidian vault connected?". The cat runs **obsidian_status**, a live check of the folder, note count and memory index, instead of answering from old notes.
+
 Try: "What to-dos do I have in Obsidian?", "Find my notes about the cat cafe", "Make a note called Ideas/Blob merch with 3 ideas", "Add a to-do: buy cat food by Friday".
 
 - To-dos are normal checkboxes: `- [ ] Buy cat food 📅 2026-12-09`. The 📅 date works with the "Tasks" community plugin too.
