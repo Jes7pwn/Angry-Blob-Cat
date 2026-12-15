@@ -260,8 +260,8 @@
           <div class="service-head">
             <strong>👀 Vision (pictures you attach)</strong> <span id="visionBadge" class="badge">…</span>
           </div>
-          <p class="note">gpt-oss can't see pictures, so a small vision model looks at them first and tells it what's there. llama.cpp: put a vision model folder (its .gguf plus <code>mmproj-….gguf</code>) in your models folder; the closest name is used. Ollama: <code>ollama pull qwen3-vl:8b</code> (about 6 GB). Leave empty to turn it off.</p>
-          <label>Vision model <input id="visionModel" list="visionModels" placeholder="qwen3-vl:8b" /></label>
+          <p class="note"><b>Quick tip:</b> leave it on <code>auto</code>. If your chat model can see (👀 in the model list, like a Qwen-VL .gguf with its <code>mmproj-….gguf</code> in the same folder), pictures go straight to it. If it can't (gpt-oss), a vision model looks first and tells it what's there: llama.cpp uses any 👀 model in your models folder (closest name wins), Ollama: <code>ollama pull qwen3-vl:8b</code>. Leave empty to turn it off.</p>
+          <label>Vision model <input id="visionModel" list="visionModels" placeholder="auto" /></label>
           <datalist id="visionModels"></datalist>
         </div>
 

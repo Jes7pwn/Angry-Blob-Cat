@@ -672,6 +672,11 @@ ipcMain.handle('localai:pickModels', async () => (await pickFolder('Pick your fo
 // Models plus what each can do (tools, vision, thinking), for the marked drop-down.
 // Includes an OpenAI-compatible server's models and ☁️ Claude, when you turned those on.
 ipcMain.handle('models:info', async () => providers.listAll(settings.load()));
+// 👀 Which model will look at pictures (for the Vision badge in Settings).
+ipcMain.handle('vision:status', async (_e, model) => {
+  const s = settings.load();
+  return localAi.visionStatus(model === undefined ? s : { ...s, vision: { ...s.vision, model } });
+});
 ipcMain.handle('providers:status', () => ({ claudeKey: providers.hasKey('claude'), openaiKey: providers.hasKey('openai') }));
 ipcMain.handle('providers:saveKey', (_e, kind, key) => { providers.saveKey(kind, key); return { claudeKey: providers.hasKey('claude'), openaiKey: providers.hasKey('openai') }; });
 
@@ -883,39 +888,46 @@ async function runChat(history, io) {
   control.newAnswer(); // a new answer may control the PC again (after a Stop)
   // ⚡ Only the newest messages of a long chat (old ones slow every answer down).
   const recent = history.slice(-(s.speed.historyLimit || 30));
-  // 📎 Attached files become text the model can read; pictures get looked at
-  // by the vision model first (gpt-oss can't see). Results are remembered,
-  // so older messages don't get looked at again.
+  // ⚡ Only send the services this message is about (src/toolpick.js). The model can ask
+  // for the rest with tools_enable. Settings → Memory & Speed can turn this off.
+  const active = s.speed.toolPicking === false
+    ? { ...enabled }
+    : toolpick.pick(enabled, history.filter((m) => m.role === 'user').map((m) => String(m.content || '')));
+  // 🧩 Which model answers (src/providers.js): your pick, or the quick model for a
+  // short everyday message if you set one. The default is always a local model.
+  // A bare Ollama name (e.g. "gpt-oss:20b") goes to Ollama when llama.cpp doesn't have it.
+  let spec = await providers.routeSpec(s, providers.chooseModel(s, {
+    text: String(history[history.length - 1]?.content || ''),
+    attachments: !!history[history.length - 1]?.attachments?.length,
+    active
+  }));
+  // 📎 Attached files become text the model can read. Pictures:
+  //   the answering model can see (👀, e.g. a Qwen-VL .gguf + mmproj) ─► sent to it as images
+  //   it can't (gpt-oss)                                             ─► the vision model describes them first
+  // Descriptions are remembered, so older messages don't get looked at again.
+  const hasPictures = recent.some((m) => m.role === 'user' && m.attachments?.length);
+  const native = hasPictures && await providers.canSee(s, spec);
   for (let i = 0; i < recent.length; i++) {
     const m = recent[i];
     if (m.role !== 'user' || !m.attachments?.length) { recent[i] = { role: m.role, content: m.content }; continue; }
-    const content = await attachments.expand(m, {
+    const out = await attachments.expand(m, {
+      native,
       onLook: () => { setBuddyState('thinking', '👀 Looking at your picture…', 'image_look'); io.onTool?.('👀 Looking at your picture'); }
     });
-    recent[i] = { role: 'user', content, original: m.content };
+    recent[i] = native
+      ? { role: 'user', content: out.content, ...(out.images.length ? { images: out.images } : {}), original: m.content }
+      : { role: 'user', content: out, original: m.content };
   }
   // 🧠 Add the time and any matching memories/notes to the NEWEST message only.
   const last = recent[recent.length - 1];
   if (last?.role === 'user') {
     const recall = io.guest ? '' : await memory.recall(last.original ?? last.content).catch(() => '');
     const extra = `\n\n[Time now: ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}]` + recall;
-    recent[recent.length - 1] = { role: 'user', content: last.content + extra };
+    recent[recent.length - 1] = { role: 'user', content: last.content + extra, ...(last.images ? { images: last.images } : {}) };
   }
   for (const m of recent) delete m.original;
-  // ⚡ Only send the services this message is about (src/toolpick.js). The model can ask
-  // for the rest with tools_enable. Settings → Memory & Speed can turn this off.
-  const active = s.speed.toolPicking === false
-    ? { ...enabled }
-    : toolpick.pick(enabled, history.filter((m) => m.role === 'user').map((m) => String(m.content || '')));
   const system = buildSystemPrompt(s, active) + (io.extraSystem ? `\n\n${io.extraSystem}` : '');
   const messages = [{ role: 'system', content: system }, ...recent];
-  // 🧩 Which model answers (src/providers.js): your pick, or the quick model for a
-  // short everyday message if you set one. The default is always a local model.
-  let spec = providers.chooseModel(s, {
-    text: String(history[history.length - 1]?.content || ''),
-    attachments: !!history[history.length - 1]?.attachments?.length,
-    active
-  });
   // 🔧 A model that can't use tools would fail with "does not support tools".
   // Ask first; if it says no, chat without tools instead of failing.
   const toolsAllowed = async (sp) => (await providers.canUseTools(s, sp)) !== false && Object.values(enabled).some(Boolean);
@@ -954,10 +966,18 @@ async function runChat(history, io) {
         // 🔁 Backup model (Settings → Memory & Speed → Models): if the model fails
         // (missing, crashed, server off), try the backup once for the rest of this answer.
         const backup = s.routing?.fallbackModel;
-        if (err.name === 'AbortError' || !backup || backup === spec) throw err;
+        if (err.name === 'AbortError' || !backup || backup === spec || (await providers.routeSpec(s, backup)) === spec) throw err;
         io.onTool?.(`🔁 ${providers.parseSpec(spec, s).name} failed, using the backup model`);
-        spec = backup;
+        spec = await providers.routeSpec(s, backup);
         anyTools = await toolsAllowed(spec);
+        // 👀 The backup can't see? Then it gets a note instead of the pictures.
+        if (messages.some((m) => m.images) && !(await providers.canSee(s, spec))) {
+          for (const m of messages) {
+            if (!m.images) continue;
+            m.content += '\n(The picture can\'t be shown to the backup model.)';
+            delete m.images;
+          }
+        }
         reply = await askModel(spec);
       }
 

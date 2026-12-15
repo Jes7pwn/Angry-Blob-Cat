@@ -12,7 +12,7 @@
 //   warmUp()       load the chat model before the first question
 //   unloadAll()    free the graphics card for ComfyUI
 //   embed()        memory search
-//   describe()     the vision model looks at a picture
+//   describe()     the vision model looks at a picture (pickVision() says which)
 //   restart()      after a graphics driver reset
 //   online()       a quick "is it answering?" for the dashboard
 // ------------------------------------------------------------
@@ -63,37 +63,82 @@ async function unloadAll(s = load()) {
 
 // 🧠 Memory search vectors. Settings may hold an Ollama name ("embeddinggemma");
 // for llama.cpp we find the closest model name in the folder.
-async function embed(model, texts, s = load()) {
-  if (backend(s) === 'ollama') {
-    const res = await fetch(`${s.ollamaUrl}/api/embed`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, input: texts, keep_alive: '30m' }),
-      signal: AbortSignal.timeout(120000)
-    });
-    if (!res.ok) {
-      const t = await res.text();
-      if (/not found/i.test(t)) throw Object.assign(new Error(`The embedding model isn't installed. Run:  ollama pull ${model}`), { missing: true });
-      throw new Error(`Ollama answered ${res.status}: ${t.slice(0, 200)}`);
-    }
-    return (await res.json()).embeddings;
+//
+//   llama.cpp has an embedding model? ─ yes ─► use it
+//                     │ no
+//                     ▼
+//   Ollama is running? ─ yes ─► Ollama makes the vectors (both apps work side by side)
+//                     │ no
+//                     ▼
+//   "No embedding model…" (memory search is skipped, chat still works)
+async function embedOllama(s, model, texts) {
+  const res = await fetch(`${s.ollamaUrl}/api/embed`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model, input: texts, keep_alive: '30m' }),
+    signal: AbortSignal.timeout(120000)
+  });
+  if (!res.ok) {
+    const t = await res.text();
+    if (/not found/i.test(t)) throw Object.assign(new Error(`The embedding model isn't installed. Run:  ollama pull ${model}`), { missing: true });
+    throw new Error(`Ollama answered ${res.status}: ${t.slice(0, 200)}`);
   }
+  return (await res.json()).embeddings;
+}
+const ollamaUp = async (s) => !!s.ollamaUrl && (await fetch(`${s.ollamaUrl}/api/version`, { signal: AbortSignal.timeout(1500) }).then((r) => r.ok, () => false));
+
+async function embed(model, texts, s = load()) {
+  if (backend(s) === 'ollama') return embedOllama(s, model, texts);
   const url = providers.llamaUrl(s);
   const real = await llamacpp.resolveModel(url, model, 'embedding');
-  if (!real) throw Object.assign(new Error('No embedding model in your llama.cpp models folder. Add one, for example embeddinggemma-300M-Q8_0.gguf.'), { missing: true });
-  return llamacpp.embed(url, real, texts);
+  if (real) return llamacpp.embed(url, real, texts);
+  if (await ollamaUp(s)) return embedOllama(s, model, texts);
+  throw Object.assign(new Error('No embedding model in your llama.cpp models folder (and Ollama is not running). Add one, for example embeddinggemma-300M-Q8_0.gguf, or start Ollama.'), { missing: true });
+}
+
+// 👀 Which model looks at pictures? Settings → Services → 👀 Vision:
+//   ''        off
+//   'auto'    the chat model if it can see (no second model to load), else any model that can
+//   a name    that model (llama.cpp: the closest name; Ollama names work too if Ollama runs)
+// Returns { spec, why } ('' = nobody can see).
+async function pickVision(s = load()) {
+  const want = String(s.vision?.model || '').trim();
+  if (!want) return { spec: '', why: 'off' };
+  const chatSees = s.model && await providers.canSee(s, s.model);
+  if (want === 'auto' && chatSees) return { spec: s.model, why: 'chat' };
+  const where = want === 'auto' ? backend(s) : providers.parseSpec(want, s).provider;
+  if (where !== 'llamacpp') {
+    if (want === 'auto') return { spec: '', why: 'none' };
+    return { spec: await providers.routeSpec(s, want), why: 'named' };
+  }
+  const url = providers.llamaUrl(s);
+  let models = [];
+  try { models = await llamacpp.listModelInfo(url); } catch { /* llama.cpp off */ }
+  const name = want === 'auto' ? '' : providers.parseSpec(want, s).name;
+  const prefer = chatSees ? providers.parseSpec(s.model, s).name : '';
+  const real = llamacpp.pickModel(models, name, 'vision', prefer);
+  if (real) return { spec: `llamacpp:${real}`, why: real === prefer ? 'chat' : 'named' };
+  // Nothing on llama.cpp can see: an Ollama vision model still can, if Ollama runs.
+  if (name && /^[^:]+(:[^:]+)?$/.test(name)) {
+    const routed = await providers.routeSpec(s, name);
+    if (routed.startsWith('ollama:')) return { spec: routed, why: 'ollama' };
+  }
+  return { spec: '', why: 'none' };
+}
+
+// For Settings: { model, why } so the 👀 Vision badge can say what will look.
+async function visionStatus(s = load()) {
+  const { spec, why } = await pickVision(s);
+  return { model: spec ? providers.parseSpec(spec, s).name : '', spec, why };
 }
 
 // 👀 Ask the vision model about one picture (base64). Returns its answer text.
 async function describe({ model, prompt, imageB64, keepAlive, options }, s = load()) {
-  let spec = model;
-  if (backend(s) === 'llamacpp' && providers.parseSpec(model, s).provider === 'llamacpp') {
-    const real = await llamacpp.resolveModel(providers.llamaUrl(s), providers.parseSpec(model, s).name, 'vision');
-    if (!real) throw new Error('not found: no model that can see pictures in your llama.cpp models folder');
-    spec = `llamacpp:${real}`;
-  }
+  const { spec } = await pickVision(model === undefined ? s : { ...s, vision: { ...s.vision, model } });
+  if (!spec) throw new Error('not found: no model that can see pictures');
+  const local = providers.parseSpec(spec, s).provider;
   const reply = await providers.chat({
-    s, spec, keepAlive, options, think: backend(s) === 'ollama' ? undefined : 'off', onToken: () => {},
+    s, spec, keepAlive, options, think: local === 'ollama' ? undefined : 'off', onToken: () => {},
     messages: [{ role: 'user', content: prompt, images: [imageB64] }]
   });
   return reply.content;
@@ -113,4 +158,4 @@ async function restart(s = load()) {
     : `llama.cpp did not come back: ${r.message}`;
 }
 
-module.exports = { configure, backend, name, listModels, online, warmUp, unloadAll, embed, describe, restart };
+module.exports = { configure, backend, name, listModels, online, warmUp, unloadAll, embed, pickVision, visionStatus, describe, restart };

@@ -67,9 +67,10 @@ async function listModels(baseUrl) {
 // Settings may still hold Ollama-style names ("qwen3-vl:8b", "embeddinggemma"), but llama.cpp
 // names models after their files ("Qwen3-VL-8B-Instruct-Q4_K_M"). We match loosely:
 //   1. exact name                       2. every word of the wanted name is in the model name
-//   3. any model that fits the job (vision / embedding)   4. nothing ('')
+//   3. `prefer` (e.g. the chat model, when it can see too: no second model to load)
+//   4. any model that fits the job (vision / embedding)   5. nothing ('')
 const words = (s) => String(s).toLowerCase().split(/[^a-z0-9.]+/).filter(Boolean);
-function pickModel(models, wanted, kind) {
+function pickModel(models, wanted, kind, prefer) {
   const names = models.map((m) => m.name);
   if (wanted && names.includes(wanted)) return wanted;
   const fits = (m) => (kind === 'vision' ? m.capabilities.includes('vision')
@@ -80,10 +81,11 @@ function pickModel(models, wanted, kind) {
       || models.find((m) => fits(m) && m.name.toLowerCase().includes(w[0]));
     if (hit) return hit.name;
   }
+  if (prefer) { const p = models.find((m) => m.name === prefer && fits(m)); if (p) return p.name; }
   return models.find(fits)?.name || '';
 }
-async function resolveModel(baseUrl, wanted, kind) {
-  try { return pickModel(await listModelInfo(baseUrl), wanted, kind); } catch { return wanted || ''; }
+async function resolveModel(baseUrl, wanted, kind, prefer) {
+  try { return pickModel(await listModelInfo(baseUrl), wanted, kind, prefer); } catch { return wanted || ''; }
 }
 
 // ---------- 💭 Thinking on/off ----------
