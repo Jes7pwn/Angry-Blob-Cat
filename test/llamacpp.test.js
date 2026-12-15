@@ -157,7 +157,7 @@ test('the app starts llama-server, sees it answer, and stops it', { skip: proces
   llamaServer.configure({ userData: dir });
   const port = 18000 + Math.floor(Math.random() * 1000);
   const cfg = { speed: { device: 'gpu', keepAlive: '30m' },
-    llamacpp: { url: `http://127.0.0.1:${port}`, manage: true, exePath: exe, modelsMax: 3 } };
+    llamacpp: { url: `http://127.0.0.1:${port}`, manage: true, exePath: exe, modelsMax: 3, embedServer: false } };
   try {
     const r = await llamaServer.start(cfg);
     assert.strictEqual(r.ok, true, r.message);
