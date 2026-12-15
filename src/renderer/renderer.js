@@ -681,6 +681,26 @@ $('unloadNow').addEventListener('click', async () => {
   $('unloadNote').textContent = '✅ Unloaded. Memory is free until your next message.';
 });
 
+// One 🧠 memory-search choice: "Use for memory search" swaps it (the small server restarts
+// and downloads it by itself), or shows that it's the one in use.
+function memoryRow(c, info) {
+  const mem = info.memory || {};
+  const inUse = c.id === info.embedRepo;
+  const state = !inUse ? '' : mem.ready ? '✅ in use' : mem.starting ? '⏬ downloading / loading…' : '❌ not running';
+  return el('div', { className: 'model-row' },
+    el('div', { className: 'model-name' }, el('b', { textContent: c.name }), el('span', { className: 'note', textContent: `  ${c.gb} GB  ${state}` })),
+    el('div', { className: 'note', textContent: c.note }),
+    el('div', { className: 'row left' },
+      inUse ? null : el('button', { type: 'button', textContent: '🧠 Use for memory search', onclick: async () => {
+        const s = await window.assistant.getSettings();
+        await window.assistant.saveSettings({ llamacpp: { ...s.llamacpp, embedRepo: c.id } });
+        setModelsStatus(`🧠 Switching memory search to ${c.name}. It downloads by itself, then the memory index rebuilds once.`);
+        setTimeout(refreshModelsTab, 1500);
+      } }),
+      el('a', { href: c.page, target: '_blank', textContent: 'Model page ↗' }),
+      el('code', { className: 'note', textContent: c.id })));
+}
+
 async function refreshModelsTab() {
   clearTimeout(modelsTimer);
   if (document.querySelector('[data-panel="models"]')?.hidden) return;
@@ -731,6 +751,8 @@ async function refreshModelsTab() {
   for (const job of groups) {
     getRows.push(el('h4', { textContent: JOB_LABEL[job] }));
     for (const c of info.suggestions.filter((x) => x.job === job)) {
+      // 🧠 Memory models run in their own small server, which downloads them itself.
+      if (job === 'embed') { getRows.push(memoryRow(c, info)); continue; }
       const state = c.status === 'not downloaded' ? '' : c.status === 'downloading' || c.status === 'incomplete' ? progressText(c) : '✅ have it';
       const row = el('div', { className: 'model-row' },
         el('div', { className: 'model-name' },
@@ -772,7 +794,12 @@ async function refreshModelsTab() {
   }));
 
   // A download is running: look again soon so the bar moves.
-  if (info.models.some((m) => m.status === 'downloading')) modelsTimer = setTimeout(refreshModelsTab, 2000);
+  // 🧠 Memory search status line
+  const mem = info.memory || {};
+  $('memorySearchStatus').textContent = mem.ready ? `✅ Memory search is running (${mem.repo}).`
+    : mem.starting ? '⏬ Memory search is downloading or loading its model (the first time is ~300 MB)…'
+      : `❌ Memory search is not running. ${mem.error || ''}`;
+  if (info.models.some((m) => m.status === 'downloading') || mem.starting) modelsTimer = setTimeout(refreshModelsTab, 2000);
 }
 $('customDownload').addEventListener('click', () => {
   const id = $('customModel').value.trim();

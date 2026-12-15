@@ -57,19 +57,31 @@ async function modelStatus(s = load()) {
 
 // 🧠 Memory search vectors.
 //
-//   Settings → Memory: "embeddinggemma" (default)
-//        │
+//   1. the memory-search server next door (:9932, src/local/llama-server.js ensureEmbed):
+//      runs EmbeddingGemma (Settings → 🦙 Models → Memory search), downloads it the first time
+//        │ not answering (yet)
 //        ▼
-//   app-started llama-server: llama-presets.ini has an [embeddinggemma] model that points
-//   at Hugging Face (Settings → 🦙 Models → Memory search). The first time, llama.cpp
-//   downloads it by itself (~300 MB), then it's ready.
-//        │ you run llama-server yourself
+//   2. any model in the chat server with "embed" in its name (closest name wins)
+//        │ none
 //        ▼
-//   any model with "embed" in its name (closest name wins), else "No memory-search model…"
+//   3. "still downloading…" (it's starting) or "No memory-search model…"
 async function embed(model, texts, s = load()) {
-  const real = await llamacpp.resolveModel(url(s), model || catalog.EMBED_ALIAS, 'embedding');
+  const eurl = llamaServer.embedUrl(s);
+  if (await llamacpp.health(eurl).catch(() => false)) return llamacpp.embed(eurl, catalog.EMBED_ALIAS, texts);
+  let real = '';
+  try { real = llamacpp.pickModel(await llamacpp.listModelInfo(url(s)), model || catalog.EMBED_ALIAS, 'embedding'); } catch { /* chat server off */ }
   if (real) return llamacpp.embed(url(s), real, texts);
-  throw Object.assign(new Error('No memory-search model in llama.cpp yet. Open ⚙ Settings → 🦙 Models and download EmbeddingGemma (300 MB).'), { missing: true });
+  const st = llamaServer.embedStatus();
+  if (st.running) throw Object.assign(new Error('The memory-search model is still downloading or loading (the first time is ~300 MB). It starts by itself in a minute.'), { missing: true });
+  throw Object.assign(new Error(`No memory-search model is running. ${st.error || 'Check ⚙ Settings → 🦙 Models → Memory search.'}`), { missing: true });
+}
+
+// 🧠 For Settings: is memory search ready? { ready, starting, repo, url, error, log }
+async function memoryStatus(s = load()) {
+  const st = llamaServer.embedStatus();
+  const eurl = llamaServer.embedUrl(s);
+  const ready = await llamacpp.health(eurl).catch(() => false);
+  return { ready, starting: !ready && st.running, repo: s.llamacpp?.embedRepo || catalog.DEFAULT_EMBED, url: eurl, error: ready ? '' : st.error, log: st.log };
 }
 
 // 👀 Which model looks at pictures? Settings → Services → 👀 Vision:
@@ -131,7 +143,7 @@ async function modelList(s = load()) {
     const m = byName.get(c.id);
     return { ...c, page: catalog.pageOf(c.id), status: m ? m.status : 'not downloaded', progress: m?.progress || null };
   });
-  return { up, models, suggestions, embedRepo: s.llamacpp?.embedRepo || catalog.DEFAULT_EMBED, migration: s.ollamaMigration
+  return { up, models, suggestions, embedRepo: s.llamacpp?.embedRepo || catalog.DEFAULT_EMBED, memory: await memoryStatus(s), migration: s.ollamaMigration
     ? Object.entries(s.ollamaMigration.from || {}).map(([job, old]) => ({ job, old, twin: catalog.twinOf(old) }))
     : null };
 }
@@ -147,5 +159,5 @@ const removeModel = (id, s = load()) => llamacpp.remove(url(s), id);
 
 module.exports = {
   configure, name, listModels, online, warmUp, unloadAll, embed, pickVision, visionStatus, describe, restart,
-  modelList, download, pauseDownload, removeModel, modelStatus
+  modelList, download, pauseDownload, removeModel, memoryStatus, modelStatus
 };

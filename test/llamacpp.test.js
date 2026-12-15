@@ -120,13 +120,19 @@ test('llama-server settings: models folder, presets, flags', () => {
   const cfg = { speed: { device: 'ram', keepAlive: '30m' },
     llamacpp: { url: 'http://127.0.0.1:8099', modelsDir: dir, contextSize: 8192, modelsMax: 2, extraArgs: '--flash-attn on --alias "my model"' } };
   const ini = llamaServer.presetText(cfg);
-  assert.match(ini, /\[\*\]\nn-gpu-layers = 0\nc = 8192\nsleep-idle-seconds = 1800\ndedup-cache-models = true/);
+  assert.match(ini, /\[\*\]\nn-gpu-layers = 0\nc = 8192\nsleep-idle-seconds = 1800/);
   assert.match(ini, /\[embeddinggemma-300M-Q8_0\]\nembeddings = true/);
-  // 🧠 The memory-search model is always there, downloaded by llama.cpp the first time.
-  assert.match(ini, /\[embeddinggemma\]\nhf-repo = unsloth\/embeddinggemma-2-GGUF:Q8_0\nembeddings = true/);
-  assert.match(llamaServer.presetText({ ...cfg, llamacpp: { ...cfg.llamacpp, embedRepo: 'ggml-org/embeddinggemma-300M-GGUF:Q8_0' } }),
-    /hf-repo = ggml-org\/embeddinggemma-300M-GGUF:Q8_0/);
-  assert.match(llamaServer.presetText({ ...cfg, llamacpp: { ...cfg.llamacpp, embedRepo: 'not a repo' } }), /hf-repo = unsloth\/embeddinggemma-2-GGUF:Q8_0/);
+  // 🧠 Memory search is no longer a router preset (the router never downloaded it).
+  assert.doesNotMatch(ini, /hf-repo|dedup-cache-models/);
+  // ...it runs in its own small server next door instead.
+  assert.strictEqual(llamaServer.embedUrl(cfg), 'http://127.0.0.1:8100');
+  assert.strictEqual(llamaServer.embedUrl({ llamacpp: {} }), 'http://127.0.0.1:9932');
+  assert.strictEqual(llamaServer.embedUrl({ llamacpp: { embedUrl: 'http://127.0.0.1:7000/' } }), 'http://127.0.0.1:7000');
+  assert.deepStrictEqual(llamaServer.embedArgs(cfg), ['--host', '127.0.0.1', '--port', '8100', '-hf', 'unsloth/embeddinggemma-2-GGUF:Q8_0',
+    '--alias', 'embeddinggemma', '--embeddings', '--no-mmproj', '-c', '0', '-b', '2048', '-ub', '2048', '-ngl', '0']);
+  assert.ok(llamaServer.embedArgs({ ...cfg, llamacpp: { ...cfg.llamacpp, embedRepo: 'ggml-org/embeddinggemma-300M-GGUF:Q8_0' } })
+    .includes('ggml-org/embeddinggemma-300M-GGUF:Q8_0'));
+  assert.ok(llamaServer.embedArgs({ ...cfg, llamacpp: { ...cfg.llamacpp, embedRepo: 'not a repo' } }).includes('unsloth/embeddinggemma-2-GGUF:Q8_0'));
   // 📁 Download folder: an HF_HOME-style folder (with "hub" inside) means its hub folder.
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'abc-hf-'));
   assert.deepStrictEqual(llamaServer.cacheEnv({ cacheDir: home }), { LLAMA_CACHE: home });
@@ -151,7 +157,7 @@ test('the app starts llama-server, sees it answer, and stops it', { skip: proces
   llamaServer.configure({ userData: dir });
   const port = 18000 + Math.floor(Math.random() * 1000);
   const cfg = { speed: { device: 'gpu', keepAlive: '30m' },
-    llamacpp: { url: `http://127.0.0.1:${port}`, manage: true, exePath: exe, modelsMax: 3 } };
+    llamacpp: { url: `http://127.0.0.1:${port}`, manage: true, exePath: exe, modelsMax: 3, embedServer: false } };
   try {
     const r = await llamaServer.start(cfg);
     assert.strictEqual(r.ok, true, r.message);
@@ -222,4 +228,22 @@ test('🔁 old Ollama settings are cleaned up once, with twins to download', () 
   assert.strictEqual(catalog.twinOf('ollama:embeddinggemma:latest'), catalog.DEFAULT_EMBED);
   // Every suggestion is a real download name.
   assert.ok(catalog.CATALOG.every((c) => catalog.isRepoId(c.id)));
+});
+
+test('🧠 memory search uses the memory server next door first, then the chat server', async () => {
+  const { makeServer: make } = require('./fixtures/fake-llama-server');
+  const mem = make();
+  mem.state.models = [{ id: 'embeddinggemma', status: { value: 'loaded' }, architecture: { input_modalities: ['text'] } }];
+  await new Promise((r) => mem.server.listen(0, '127.0.0.1', r));
+  const memUrl = `http://127.0.0.1:${mem.server.address().port}`;
+  try {
+    const withMem = { ...s, llamacpp: { ...s.llamacpp, embedUrl: memUrl } };
+    assert.deepStrictEqual(await localAi.embed('embeddinggemma', ['a'], withMem), [[0, 1, 0]]);
+    assert.ok(mem.seen.some((x) => x.url === '/v1/embeddings' && x.body.model === 'embeddinggemma'));
+    assert.strictEqual((await localAi.memoryStatus(withMem)).ready, true);
+  } finally { mem.server.close(); }
+  // Memory server off: the chat server's embedding model still works.
+  const off = { ...s, llamacpp: { ...s.llamacpp, embedUrl: 'http://127.0.0.1:1' } };
+  assert.deepStrictEqual(await localAi.embed('embeddinggemma', ['a'], off), [[0, 1, 0]]);
+  assert.strictEqual((await localAi.memoryStatus(off)).ready, false);
 });

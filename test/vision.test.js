@@ -69,7 +69,8 @@ test('no llama.cpp embedding model: memory search says how to get one', async ()
   const saved = fake.state.models;
   fake.state.models = saved.filter((m) => !/embed/.test(m.id));
   try {
-    await assert.rejects(localAi.embed('embeddinggemma', ['a']), /🦙 Models and download EmbeddingGemma/);
+    await assert.rejects(localAi.embed('embeddinggemma', ['a'], { ...s, llamacpp: { ...s.llamacpp, embedUrl: 'http://127.0.0.1:1' } }),
+      /No memory-search model is running/);
   } finally { fake.state.models = saved; }
   assert.deepStrictEqual(await localAi.embed('embeddinggemma', ['a', 'b']), [[0, 1, 0], [1, 1, 0]]);
 });

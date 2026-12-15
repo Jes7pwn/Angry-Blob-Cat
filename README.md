@@ -907,7 +907,7 @@ Each DM and each channel has its own short conversation, separate from the chat 
  Angry Blob Cat ──► 🦙 llama-server :9931 (started by the cat, "router mode")
                       ├─ 📥 downloads (Hugging Face, saved in the Download folder)
                       ├─ 📁 your own models folder (*.gguf, optional)
-                      └─ 🧠 [embeddinggemma] memory search (downloads itself the first time)
+                    + 🧠 llama-server :9932 = memory search (EmbeddingGemma, downloads itself the first time)
 ```
 
 Ollama was removed in v0.38. llama.cpp is faster, and it can now download models itself, so nothing is lost.
@@ -917,7 +917,7 @@ Ollama was removed in v0.38. llama.cpp is faster, and it can now download models
 2. If nothing answers, it finds `llama-server.exe` (your Browse… pick, then PATH, then the usual install folders) and starts it in **router mode**: one server, many models, each loaded when a message needs it.
 3. It writes `llama-presets.ini` in the app's settings folder each time: your context size, RAM mode, "keep loaded" time, and the 🧠 memory-search model.
 4. When the app closes, it stops the server (and the model processes under it).
-5. Already running your own `llama-server`? Untick **Start llama-server for me** and the cat just connects to it. (Then add your own embedding model for memory search.)
+5. Already running your own `llama-server`? Untick **Start llama-server for me** and the cat just connects to it. The small memory-search server (:9932) still runs, as long as the cat can find `llama-server.exe`.
 
 **🦙 Models tab**
 
@@ -926,7 +926,7 @@ Ollama was removed in v0.38. llama.cpp is faster, and it can now download models
 | 🔁 Your old Ollama models | Shows once after the update: each old Ollama pick and its llama.cpp twin, with **📥 Download** |
 | 📦 Your models | Everything llama.cpp has. **Use for chat / Quick / Backup**, ⏸️ pause a download, 🗑️ delete a download |
 | 📥 Get more models | Suggestions sized for a 24 GB card (below), plus a box for any Hugging Face name like `unsloth/Qwen3.5-9B-GGUF:UD-Q4_K_XL` |
-| 🧠 Memory search | Which EmbeddingGemma llama.cpp downloads for memory search |
+| 🧠 Memory search | Whether memory search is running, and **Use for memory search** to swap EmbeddingGemma. It runs in its own small llama-server on port 9932 (log: `llama-embed.log`) |
 | 📁 Download folder | Where downloads go. A Hugging Face cache folder (with `hub` inside, like `D:\hf-cache`) works |
 
 **Suggested models (checked 2026-12-15)**
@@ -1187,7 +1187,7 @@ Your settings, sign-ins and memory live in `%APPDATA%\desktop-assistant`, so the
 | "⏳ Waiting for llama.cpp…" | Open **⚙ Settings → Services → 🧠 Local AI**. If it says llama-server wasn't found, run `winget install llama.cpp` or click **Browse…**. Pick your models folder, **Save**, then click **Open log** if it still won't start. |
 | "⏳ Waiting for llama.cpp…" | The app keeps checking by itself (every 2 seconds at startup) and starts llama-server if needed. Click **↻** next to the model list to check right away. Still stuck? Settings → Services → 🧠 Local AI → **Open log**. |
 | Tools don't get used | Pick a tool-capable model like `gpt-oss:20b`, and check the service is **On**. |
-| Memory says the model is missing | The app's llama-server downloads EmbeddingGemma by itself the first time (needs internet once). Running your own llama-server? Download one in **🦙 Models** or add an `embed` .gguf to your folder. Then **Rebuild index** in Settings → Memory & Speed. |
+| Memory says the model is missing | Look at **⚙ Settings → 🦙 Models → 🧠 Memory search**. The first start downloads EmbeddingGemma (~300 MB, needs internet once), then the index builds by itself. Still ❌? Open `llama-embed.log` in `%APPDATA%\desktop-assistant`. |
 | Google stopped working | In "Testing" mode Google signs you out every 7 days: **Disconnect**, then **Connect Google**. |
 | 🎤 does nothing | Use **Windows dictation** in Settings → Sounds & Voice, and allow the microphone in Windows privacy settings. |
 | Music won't start | Click 🎵 and make sure you're signed in. An ad may be playing first. |

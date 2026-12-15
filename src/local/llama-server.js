@@ -18,10 +18,17 @@
 //   n-gpu-layers = 0         only when "Run the chat model on" is RAM
 //   c = 16384                context size (how much chat it can read at once)
 //   sleep-idle-seconds = …   "Keep the model loaded" (frees memory when idle)
-//   [embeddinggemma]         🧠 the memory-search model:
-//   hf-repo = unsloth/…      llama.cpp downloads it by itself the first time (~300 MB)
+//   [embeddinggemma-300M…]   any .gguf in your folder with "embed" in its name
 //   embeddings = true        runs in memory-search mode
-//   [embeddinggemma-300M…]   any .gguf in your folder with "embed" in its name gets the same
+//
+// 🧠 Memory search runs in its OWN small llama-server next door (port + 1, so :9932).
+// v0.38 put it inside the router as a preset that pointed at Hugging Face, but the
+// router never downloaded it and hid the real download, so memory search found nothing.
+// The small server is simpler and always works, even next to your own llama-server:
+//
+//   llama-server -hf unsloth/embeddinggemma-2-GGUF:Q8_0 --embeddings --port 9932
+//     └─ downloads the model the first time (~300 MB), then answers /v1/embeddings
+//     └─ log: llama-embed.log
 //
 // Cache folder (Settings → 🦙 Models → "Download folder") = where downloads go.
 // It is passed to llama-server as LLAMA_CACHE. An HF_HOME-style folder (with a "hub"
@@ -99,11 +106,6 @@ function presetText(s) {
   if (cfg.contextSize) lines.push(`c = ${Number(cfg.contextSize)}`);
   const idle = keepAliveSeconds(s.speed?.keepAlive);
   if (idle > 0) lines.push(`sleep-idle-seconds = ${idle}`);
-  // Don't list the memory-search download twice (once as itself, once as [embeddinggemma]).
-  lines.push('dedup-cache-models = true');
-  // 🧠 The memory-search model, downloaded by llama.cpp the first time it's used.
-  const repo = catalog.isRepoId(cfg.embedRepo) ? cfg.embedRepo : catalog.DEFAULT_EMBED;
-  lines.push('', `[${catalog.EMBED_ALIAS}]`, `hf-repo = ${repo}`, ...EMBED_LINES);
   for (const name of scanModels(cfg.modelsDir).filter((n) => /embed/i.test(n))) {
     lines.push('', `[${name}]`, ...EMBED_LINES);
   }
@@ -134,11 +136,76 @@ const configKey = (s) => JSON.stringify([s.llamacpp, s.speed?.device === 'ram', 
 
 const isOurs = () => !!child && child.exitCode === null;
 function status() {
-  return { running: isOurs(), pid: child?.pid || null, error: lastError, log: path.join(userDataDir, 'llama-server.log') };
+  return { running: isOurs(), pid: child?.pid || null, error: lastError, log: path.join(userDataDir, 'llama-server.log'), memory: embedStatus() };
 }
 
-// Start the server if we should. Returns { ok, ours, message }.
+// ---------- 🧠 The memory-search server (next door to the chat server) ----------
+let embedChild = null;
+let embedKey = '';
+let embedError = '';
+const embedRepo = (s) => (catalog.isRepoId(s.llamacpp?.embedRepo) ? s.llamacpp.embedRepo : catalog.DEFAULT_EMBED);
+// http://127.0.0.1:9931 ─► http://127.0.0.1:9932 (or llamacpp.embedUrl if you set one)
+function embedUrl(s) {
+  if (s.llamacpp?.embedUrl) return String(s.llamacpp.embedUrl).replace(/\/+$/, '');
+  const u = new URL(s.llamacpp?.url || DEFAULT_URL);
+  u.port = String(Number(u.port || 9931) + 1);
+  return u.origin;
+}
+function embedArgs(s) {
+  const u = new URL(embedUrl(s));
+  const a = ['--host', u.hostname, '--port', u.port, '-hf', embedRepo(s), '--alias', catalog.EMBED_ALIAS,
+    '--embeddings', '--no-mmproj', '-c', '0', '-b', '2048', '-ub', '2048'];
+  if (s.speed?.device === 'ram') a.push('-ngl', '0');
+  return a;
+}
+const embedConfigKey = (s) => JSON.stringify([embedArgs(s), s.llamacpp?.cacheDir, s.llamacpp?.exePath]);
+const isEmbedOurs = () => !!embedChild && embedChild.exitCode === null;
+function embedStatus() {
+  return { running: isEmbedOurs(), repo: embedRepo.lastValue || '', error: embedError, log: path.join(userDataDir, 'llama-embed.log') };
+}
+
+// Make sure the memory-search server runs. Quick: doesn't wait for the download.
+// Returns { ok, message }.
+async function ensureEmbed(s) {
+  if (s.llamacpp?.embedServer === false) return { ok: false, message: 'Turned off.' };
+  embedRepo.lastValue = embedRepo(s);
+  if (isEmbedOurs()) {
+    if (embedConfigKey(s) === embedKey) return { ok: true, message: 'Running.' };
+    await stopEmbed(); // settings changed (another memory model…): start again below
+  }
+  if (await llamacpp.health(embedUrl(s)).catch(() => false)) return { ok: true, message: 'Another server already answers there.' };
+  const exe = findExe(s.llamacpp || {});
+  if (!exe) { embedError = 'llama-server was not found (Settings → Services → Local AI → llama-server.exe).'; return { ok: false, message: embedError }; }
+  fs.mkdirSync(userDataDir, { recursive: true });
+  const logFile = path.join(userDataDir, 'llama-embed.log');
+  const log = fs.openSync(logFile, 'w');
+  embedError = '';
+  try {
+    embedChild = spawn(exe, embedArgs(s), { cwd: path.dirname(exe), env: { ...process.env, ...cacheEnv(s.llamacpp || {}) }, stdio: ['ignore', log, log], windowsHide: true });
+  } catch (err) {
+    embedError = `The memory-search server could not start: ${err.message}`;
+    return { ok: false, message: embedError };
+  } finally { fs.closeSync(log); }
+  embedKey = embedConfigKey(s);
+  embedChild.on('error', (err) => { embedError = `The memory-search server could not start: ${err.message}`; });
+  embedChild.on('exit', (code) => { if (code) embedError = `The memory-search server stopped (code ${code}). See ${logFile}`; });
+  return { ok: true, message: 'Starting (the first time it downloads ~300 MB).' };
+}
+
+async function killTree(c) {
+  if (!c || c.exitCode !== null) return;
+  if (isWin) await new Promise((r) => execFile('taskkill', ['/PID', String(c.pid), '/T', '/F'], { windowsHide: true }, () => r()));
+  else c.kill();
+  for (let i = 0; i < 20 && c.exitCode === null; i++) await sleep(250);
+}
+async function stopEmbed() { const c = embedChild; embedChild = null; await killTree(c); }
+
+// Start the servers if we should. Returns { ok, ours, message } for the chat server.
 async function start(s) {
+  ensureEmbed(s).catch(() => {}); // 🧠 memory search: also when you run the chat server yourself
+  return startChat(s);
+}
+async function startChat(s) {
   const cfg = s.llamacpp || {};
   if (cfg.manage === false) return { ok: false, ours: false, message: 'Not managed by the app.' };
   const url = cfg.url || DEFAULT_URL;
@@ -177,19 +244,21 @@ async function start(s) {
 async function stop() {
   const c = child;
   child = null;
-  if (!c || c.exitCode !== null) return;
-  if (isWin) await new Promise((r) => execFile('taskkill', ['/PID', String(c.pid), '/T', '/F'], { windowsHide: true }, () => r()));
-  else c.kill();
-  for (let i = 0; i < 20 && c.exitCode === null; i++) await sleep(250);
+  await Promise.all([killTree(c), stopEmbed()]);
 }
 
 async function restart(s) { await stop(); return start(s); }
 
 // After Settings are saved: restart only if something it was started with changed.
 async function applySettings(s) {
-  if (s.llamacpp?.manage === false) { await stop(); return; }
+  ensureEmbed(s).catch(() => {}); // restarts only if the memory model or its folder changed
+  if (s.llamacpp?.manage === false) { const c = child; child = null; await killTree(c); return; }
   if (isOurs() && configKey(s) === startedKey) return;
-  await restart(s);
+  const c = child; child = null; await killTree(c);
+  await startChat(s);
 }
 
-module.exports = { configure, findExe, scanModels, presetText, cacheEnv, args, keepAliveSeconds, start, stop, restart, applySettings, status };
+module.exports = {
+  configure, findExe, scanModels, presetText, cacheEnv, args, keepAliveSeconds, start, stop, restart, applySettings, status,
+  embedUrl, embedArgs, ensureEmbed, embedStatus
+};

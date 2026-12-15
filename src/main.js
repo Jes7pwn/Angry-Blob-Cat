@@ -645,6 +645,7 @@ ipcMain.handle('settings:save', (_event, changes) => {
 // After that we keep checking every 30 s, so if llama-server stops or restarts
 // the window finds out by itself.
 let aiUp = null;               // null = don't know yet
+let memoryUp = false;          // 🧠 the memory-search server answers
 let llamaStarting = null;      // llama-server is being started
 let aiTimer = null;
 const aiStarted = Date.now();
@@ -658,6 +659,12 @@ async function checkAiNow() {
   if (!up && !llamaServer.status().running && !llamaStarting) {
     llamaStarting = llamaServer.start(s).finally(() => { llamaStarting = null; });
   }
+  // 🧠 The memory-search server next door: keep it running (also next to your own llama-server),
+  // and build the memory index the moment it's ready (the first start downloads the model).
+  llamaServer.ensureEmbed(s).catch(() => {});
+  const memUp = (await localAi.memoryStatus(s).catch(() => ({}))).ready;
+  if (memUp && !memoryUp) memory.scheduleIndex(1000);
+  memoryUp = !!memUp;
   if (up !== aiUp) {
     aiUp = up;
     win?.webContents.send('localai:up', { up, models });
@@ -697,6 +704,7 @@ ipcMain.handle('localai:restart', async () => {
 });
 // 📥 Settings → 🦙 Models: what's there, suggestions, download / pause / delete.
 ipcMain.handle('localai:models', () => localAi.modelList());
+ipcMain.handle('localai:memory', () => localAi.memoryStatus());
 ipcMain.handle('localai:download', async (_e, id) => {
   try { await localAi.download(id); return { ok: true }; } catch (err) { return { ok: false, message: err.message }; }
 });
