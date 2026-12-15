@@ -461,6 +461,7 @@ async function openSettings() {
   $('imagesStatus').textContent = '';
   showImagesInfo(await window.assistant.imagesInfo());
   $('codeEditor').value = s.codeEditor;
+  $('preview3dGpu').value = s.preview3dGpu || 'igpu';
   $('svcGithub').checked = s.services.github;
   $('svcDesk').checked = s.services.desk;
   $('svcLearn').checked = s.services.learn;
@@ -881,6 +882,7 @@ async function saveSettings(event) {
     video: { ...(await window.assistant.getSettings()).video, enabled: $('videoEnabled').checked, quality: $('videoQuality').value,
       seconds: Math.min(5, Math.max(1, Number($('videoSeconds').value) || 4)), gif: $('videoGif').checked },
     codeEditor: $('codeEditor').value,
+    preview3dGpu: $('preview3dGpu').value,
     roam: $('roam').checked,
     miniAttach: $('miniAttach').checked,
     search: readSearch(),
