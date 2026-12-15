@@ -153,11 +153,11 @@ async function runJobNow(job) {
   else args.push('--factory-startup');
   args.push('--python-exit-code', '1', '--python', RUNNER, '--', jobFile);
 
-  const timeout = Math.min(900, Math.max(20, Number(opts().timeout) || 180)) * 1000;
+  const timeout = Math.min(900, Math.max(20, Number(job.seconds) || Number(opts().timeout) || 180)) * 1000;
   const log = await new Promise((resolve) => {
     let text = '';
     const child = spawn(b.exe, args, { windowsHide: true, cwd: tmp });
-    const timer = setTimeout(() => { text += '\n[stopped: took too long]'; child.kill(); }, timeout);
+    const timer = setTimeout(() => { text += `\n[stopped: took longer than ${timeout / 1000} s. For long jobs like fluid or cloth bakes, call again with a bigger "seconds" (up to 900).]`; child.kill(); }, timeout);
     child.stdout.on('data', (d) => { text += d; });
     child.stderr.on('data', (d) => { text += d; });
     child.on('error', (err) => { clearTimeout(timer); resolve(`${text}\n${err.message}`); });
@@ -170,7 +170,12 @@ async function runJobNow(job) {
   fs.rmSync(`${workshop()}1`, { force: true }); // Blender's backup copy (workshop.blend1)
   if (!result) {
     const tail = log.trim().split(/\r?\n/).slice(-12).join('\n');
-    throw new Error(`Blender stopped before it finished.\n${tail}`);
+    const line = /File "cat_script\.py", line (\d+)/.exec(log);
+    const crashed = /Fatal Python error|Segmentation fault|EXCEPTION_ACCESS_VIOLATION|Error: Not freed memory|crash/i.test(log);
+    throw new Error(crashed
+      ? `Blender itself crashed${line ? ` at line ${line[1]} of the script` : ''} (this is not a normal Python error, and nothing was saved). ` +
+        `Try that step another way, or in smaller steps.\n${tail}`
+      : `Blender stopped before it finished (nothing was saved).\n${tail}`);
   }
   if (result.ok && full.render && fs.existsSync(full.render)) result.picture = full.render;
   result.version = b.version;
@@ -224,9 +229,9 @@ function checkRun(args) {
   if (body.length > MAX_CODE_CHARS) throw new Error(`the script is too long (${body.length} characters, max ${MAX_CODE_CHARS}).`);
 }
 
-async function run({ code, new: fresh = false, render = false, title } = {}) {
+async function run({ code, new: fresh = false, render = false, title, seconds } = {}) {
   checkRun({ code });
-  const result = await runJob({ code: cleanCode(code), new: !!fresh, render: !!render });
+  const result = await runJob({ code: cleanCode(code), new: !!fresh, render: !!render, seconds: Number(seconds) || undefined });
   return report(result, { title });
 }
 

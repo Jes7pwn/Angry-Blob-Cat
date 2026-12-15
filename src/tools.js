@@ -1012,12 +1012,16 @@ const TOOLS = {
       'new: true starts from an EMPTY scene (no cube, camera or light). ' +
       'Ready to use: bpy, bmesh, mathutils, Vector, math. Use bpy.data / bpy.ops; give objects clear names. print() output comes back to you. ' +
       'Afterwards the scene opens in the cat\'s 3D viewer, and you get a list of the objects. ' +
-      'render: true also draws a picture that shows in the chat (slower). If there is an error, fix the script and call again.',
+      'render: true also draws a picture that shows in the chat (slower). If there is an error, fix the script and call again. ' +
+      'Blender runs WITHOUT a window, so operators that need "the active object" (bake, modifier_apply, shade_smooth, fluid/cloth bakes) ' +
+      'must set it first: bpy.context.view_layer.objects.active = ob; ob.select_set(True). Prefer bpy.data and modifier settings over bpy.ops. ' +
+      'Long jobs (fluid or cloth bakes, big renders): set "seconds" (default 180, max 900).',
     parameters: { type: 'object', properties: {
       code: { type: 'string', description: 'Python for Blender, e.g. bpy.ops.mesh.primitive_uv_sphere_add(radius=1, location=(0,0,1)); ob = bpy.context.object; ob.name = "Head"; mat = bpy.data.materials.new("Skin"); mat.diffuse_color = (1, 0.8, 0.6, 1); ob.data.materials.append(mat)' },
       new: { type: 'boolean', description: 'true = start from an empty scene first' },
       render: { type: 'boolean', description: 'true = also render a picture and show it in the chat' },
-      title: { type: 'string', description: 'Short title for the 3D window, like "Low-poly tree"' }
+      title: { type: 'string', description: 'Short title for the 3D window, like "Low-poly tree"' },
+      seconds: { type: 'number', description: 'Time limit in seconds for long jobs like bakes (default 180, max 900)' }
     }, required: ['code'] },
     precheck: async (args) => blender.checkRun(args),
     confirm: (args) => blender.codePreview(args),

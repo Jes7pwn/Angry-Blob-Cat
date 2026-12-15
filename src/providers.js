@@ -209,7 +209,7 @@ async function chatOpenAI({ s, name, messages, tools, onToken, signal }) {
     method: 'POST', headers: openaiHeaders(), body: JSON.stringify(body), signal
   });
   if (!res.ok) throw new Error(`The model server answered ${res.status}: ${await res.text()}`);
-  return readOpenAIStream(res.body, onToken);
+  return withRescue(await readOpenAIStream(res.body, tools?.length ? toolTextFilter(onToken) : onToken), tools);
 }
 
 // ---------- Provider: 🦙 llama.cpp (this PC, the default and only local AI) ----------
@@ -229,7 +229,88 @@ async function chatLlamaCpp({ s, name, messages, tools, onToken, signal, think }
     res = await post();
   }
   if (!res.ok) throw new Error(`llama.cpp answered ${res.status}: ${await res.text()}`);
-  return readOpenAIStream(res.body, onToken);
+  return withRescue(await readOpenAIStream(res.body, tools?.length ? toolTextFilter(onToken) : onToken), tools);
+}
+
+// ---------- 🛟 Tool calls written as plain text ----------
+//
+// llama-server turns the model's tool call into a real one when it can read it.
+// Sometimes it can't (a closing tag is missing, the template didn't match), and
+// the call lands in the answer as TEXT, so nothing runs. Two shapes we rescue:
+//
+//   Qwen "XML":   <tool_call><function=blender_run><parameter=code>import bpy…</parameter>…</function></tool_call>
+//   Hermes JSON:  <tool_call>{"name": "web_search", "arguments": {"query": "…"}}</tool_call>
+//
+// Closing tags may be missing; a value ends at the next <parameter=, </function> or </tool_call>.
+// Only names of tools we offered count, so normal talk about tags is left alone.
+const TOOL_TEXT = /<tool_call>|<function=/;
+
+function parseValue(raw) {
+  const v = String(raw).replace(/^\r?\n/, '').replace(/\r?\n$/, '');
+  const t = v.trim();
+  if (/^(true|false|null|-?\d+(\.\d+)?)$/.test(t) || /^[[{]/.test(t)) { try { return JSON.parse(t); } catch { /* plain text */ } }
+  return v;
+}
+
+function rescueToolCalls(content, toolNames) {
+  const text = String(content || '');
+  const start = text.search(TOOL_TEXT);
+  if (start < 0) return null;
+  const known = new Set(toolNames || []);
+  const calls = [];
+  // Qwen XML: each <function=name> … up to the next <function= or the end.
+  const fnRe = /<function=([\w.-]+)>([\s\S]*?)(?=<function=|$)/g;
+  for (let m; (m = fnRe.exec(text));) {
+    if (!known.has(m[1])) continue;
+    const body = m[2].replace(/<\/function>[\s\S]*$/, '').replace(/<\/tool_call>[\s\S]*$/, '');
+    const args = {};
+    const pRe = /<parameter=([\w.-]+)>([\s\S]*?)(?=<\/parameter>|<parameter=|$)/g;
+    for (let p; (p = pRe.exec(body));) args[p[1]] = parseValue(p[2]);
+    calls.push({ name: m[1], args });
+  }
+  // Hermes JSON inside <tool_call> … </tool_call> (closing tag optional).
+  if (!calls.length) {
+    const jsonRe = /<tool_call>\s*(\{[\s\S]*?\})\s*(?:<\/tool_call>|$)/g;
+    for (let m; (m = jsonRe.exec(text));) {
+      try {
+        const j = JSON.parse(m[1]);
+        const name = j.name || j.function?.name;
+        if (known.has(name)) calls.push({ name, args: argsObject(j.arguments ?? j.parameters ?? j.function?.arguments ?? {}) });
+      } catch { /* not JSON */ }
+    }
+  }
+  if (!calls.length) return null;
+  return {
+    content: text.slice(0, start).trim(),
+    toolCalls: calls.map((c, i) => ({ id: `rescued_${Date.now().toString(36)}_${i}`, function: { name: c.name, arguments: c.args } }))
+  };
+}
+
+// While streaming, hold text back once a written tool call starts, so the chat
+// doesn't show raw <tool_call> tags (a half-typed "<tool" waits a moment too).
+function toolTextFilter(onToken) {
+  let shown = 0;
+  let all = '';
+  let stopped = false;
+  return (piece) => {
+    all += piece;
+    if (stopped) return;
+    const hit = all.search(TOOL_TEXT);
+    let upTo = all.length;
+    if (hit >= 0) { upTo = hit; stopped = true; } else {
+      const lt = all.lastIndexOf('<');
+      if (lt >= 0 && ('<tool_call>'.startsWith(all.slice(lt)) || '<function='.startsWith(all.slice(lt)))) upTo = lt;
+    }
+    if (upTo > shown) { onToken(all.slice(shown, upTo)); shown = upTo; }
+  };
+}
+
+// Use the rescue when the server found no real tool call.
+function withRescue(reply, tools) {
+  if (reply.toolCalls.length || !tools?.length) return reply;
+  const names = tools.map((t) => t.function?.name).filter(Boolean);
+  const rescued = rescueToolCalls(reply.content, names);
+  return rescued ? { ...reply, ...rescued, rescued: true } : reply;
 }
 
 async function readOpenAIStream(stream, onToken = () => {}) {
@@ -370,5 +451,5 @@ async function chat(opts) {
 module.exports = {
   parseSpec, isCloud, isLocal, llamaUrl, DEFAULT_URL, listAll, chooseModel, canUseTools, canSee, capabilities, routeSpec, chat, saveKey, hasKey, readKey, CLAUDE_MODELS,
   // for tests
-  _test: { withIds, toOpenAI, toClaude, readOpenAIStream, claudeTools, setKeyDir: (fn) => { keyDir = fn; } }
+  _test: { withIds, toOpenAI, toClaude, readOpenAIStream, claudeTools, rescueToolCalls, toolTextFilter, withRescue, setKeyDir: (fn) => { keyDir = fn; } }
 };
