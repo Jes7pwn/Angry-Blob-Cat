@@ -64,12 +64,23 @@ const MIME = {
   '.glb': 'model/gltf-binary', '.bin': 'application/octet-stream', '.mtl': 'text/plain', '.obj': 'text/plain'
 };
 
-let ctx = { icon: undefined };
+let ctx = { icon: undefined, extraFolders: () => [] }; // extraFolders: the cat's own 3D folder (Blender / Meshy results)
 const windows = [];                 // open preview windows, oldest first
 const fileTokens = new Map();       // token -> folder of a file the cat was asked to open
 let handlerReady = false;
 
 function configure(options) { ctx = { ...ctx, ...options }; }
+
+// A file may be shown when it is inside your allowed PC folders, or inside the
+// cat's own 3D folder (where Blender and Meshy save what they make).
+function checkFile(p) {
+  const full = path.resolve(String(p || ''));
+  for (const dir of ctx.extraFolders() || []) {
+    if (!dir) continue;
+    try { if (isInside(fs.realpathSync(dir), fs.realpathSync(full))) return full; } catch { /* not there */ }
+  }
+  return pc.checkPath(full);
+}
 
 // Must run BEFORE the app is ready (main.js calls it at the top).
 // Makes abc3d:// behave like a normal secure website origin.
@@ -157,7 +168,7 @@ function resolveRequest(urlString) {
     if (!dir || !parts.length) return null;
     const full = path.resolve(dir, ...parts);
     if (!isInside(dir, full)) return null;
-    try { return pc.checkPath(full); } catch { return null; } // still inside your allowed folders?
+    try { return checkFile(full); } catch { return null; } // still inside your allowed folders?
   }
   const root = ROOTS[area];
   if (!root) return null;
@@ -329,7 +340,7 @@ async function showScene({ code, title = '3D preview', background } = {}) {
 }
 
 async function showFile({ path: p, title } = {}) {
-  const full = pc.checkPath(p);
+  const full = checkFile(p);
   const ext = path.extname(full).slice(1).toLowerCase();
   if (!FORMATS.includes(ext)) throw new Error(`I can show ${FORMATS.map((f) => '.' + f).join(' ')} files, not .${ext || '?'}`);
   const stat = await fs.promises.stat(full).catch(() => null);
@@ -353,4 +364,4 @@ function closeAll() {
   return 'Closed every 3D preview window.';
 }
 
-module.exports = { configure, registerScheme, applyGpuChoice, setWindowsGpuPreference, windowsGpuValue, normalizeGpu, showScene, showFile, closeAll, cleanCode, resolveRequest, contentPolicy, FORMATS, SCHEME };
+module.exports = { configure, checkFile, registerScheme, applyGpuChoice, setWindowsGpuPreference, windowsGpuValue, normalizeGpu, showScene, showFile, closeAll, cleanCode, resolveRequest, contentPolicy, FORMATS, SCHEME };

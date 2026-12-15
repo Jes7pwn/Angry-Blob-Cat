@@ -468,6 +468,11 @@ async function openSettings() {
   $('svcMcp').checked = !!s.services.mcp;
   $('svcControl').checked = !!s.services.control;
   $('svcPreview3d').checked = s.services.preview3d !== false;
+  $('svcBlender').checked = !!s.services.blender;
+  $('svcMeshy').checked = !!s.services.meshy;
+  $('blenderExe').value = s.blender?.exePath || '';
+  window.assistant.blenderInfo().then(showBlenderInfo);
+  showProviderKeys();
   window.assistant.mcpStatus().then(showMcpStatus);
   $('dashEnabled').checked = s.dashboard.enabled;
   $('dashPort').value = String(s.dashboard.port);
@@ -872,8 +877,11 @@ async function saveSettings(event) {
       learn: $('svcLearn').checked,
       mcp: $('svcMcp').checked,
       control: $('svcControl').checked,
-      preview3d: $('svcPreview3d').checked
+      preview3d: $('svcPreview3d').checked,
+      blender: $('svcBlender').checked,
+      meshy: $('svcMeshy').checked
     },
+    blender: { ...(await window.assistant.getSettings()).blender, exePath: $('blenderExe').value.trim() },
     dashboard: {
       enabled: $('dashEnabled').checked,
       port: Math.min(65535, Math.max(1024, Number($('dashPort').value) || 4815)),
@@ -1545,6 +1553,8 @@ async function showProviderKeys() {
   const st = await window.assistant.providersStatus();
   $('claudeBadge').textContent = st.claudeKey ? 'Key saved' : 'No key';
   $('claudeBadge').className = `badge ${st.claudeKey ? 'ok' : ''}`;
+  $('meshyBadge').textContent = st.meshyKey ? 'Key saved' : 'No key';
+  $('meshyBadge').className = `badge ${st.meshyKey ? 'ok' : ''}`;
   $('openaiKey').placeholder = st.openaiKey ? 'Key saved (type a new one to replace it)' : 'API key (most local servers don\'t need one)';
 }
 function fillModelsTab(s) {
@@ -1556,7 +1566,7 @@ function fillModelsTab(s) {
   $('claudeEffort').value = s.providers?.claude?.effort || 'medium';
   showProviderKeys();
 }
-for (const [kind, input, save, forget] of [['claude', 'claudeKey', 'claudeSaveKey', 'claudeForget'], ['openai', 'openaiKey', 'openaiSaveKey', 'openaiForget']]) {
+for (const [kind, input, save, forget] of [['claude', 'claudeKey', 'claudeSaveKey', 'claudeForget'], ['openai', 'openaiKey', 'openaiSaveKey', 'openaiForget'], ['meshy', 'meshyKey', 'meshySaveKey', 'meshyForget']]) {
   $(save).addEventListener('click', async () => {
     const key = $(input).value.trim();
     if (!key) return;
@@ -1566,6 +1576,18 @@ for (const [kind, input, save, forget] of [['claude', 'claudeKey', 'claudeSaveKe
   });
   $(forget).addEventListener('click', async () => { await window.assistant.providersSaveKey(kind, ''); showProviderKeys(); });
 }
+
+// ---------- 🧱 Blender ----------
+function showBlenderInfo(info) {
+  $('blenderBadge').textContent = info?.ok ? `Blender ${info.version}` : 'Not found';
+  $('blenderBadge').className = `badge ${info?.ok ? 'ok' : ''}`;
+  $('blenderStatus').textContent = info?.ok ? `Using ${info.exe}. Models are saved in ${info.folder}.` : (info?.error || '');
+}
+$('blenderFind').addEventListener('click', async () => {
+  $('blenderStatus').textContent = 'Looking for Blender…';
+  showBlenderInfo(await window.assistant.blenderInfo($('blenderExe').value.trim()));
+});
+$('models3dFolderOpen').addEventListener('click', () => window.assistant.models3dOpenFolder());
 
 // ---------- 🧩 Outside tools (MCP) ----------
 function showMcpStatus(st) {

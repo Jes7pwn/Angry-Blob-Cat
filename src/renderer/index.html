@@ -393,6 +393,34 @@
           </label>
           <p class="note">Restart the app after changing this. If the chip can't draw, the 3D window switches to the CPU by itself. Each 3D window shows which chip is drawing it (🎮 in its top bar).</p>
         </div>
+
+        <div class="service">
+          <div class="service-head">
+            <strong>🧱 Blender</strong> <span id="blenderBadge" class="badge">…</span>
+            <label class="switch"><input type="checkbox" id="svcBlender" /> On</label>
+          </div>
+          <p class="note"><b>Quick tip:</b> install Blender free from blender.org, turn this on, then ask "make a low-poly tree in Blender". Blender runs hidden (no Blender window) and the result opens in the cat's 3D viewer. Each script asks Yes/No first and shows the code.</p>
+          <label>Blender program (blender.exe)</label>
+          <div class="row left">
+            <input id="blenderExe" placeholder="found automatically" />
+            <button type="button" id="blenderFind">Check</button>
+            <button type="button" id="models3dFolderOpen">📁 Open 3D folder</button>
+          </div>
+          <p id="blenderStatus" class="note"></p>
+        </div>
+
+        <div class="service">
+          <div class="service-head">
+            <strong>☁️ Meshy AI</strong> <span id="meshyBadge" class="badge">No key</span>
+            <label class="switch"><input type="checkbox" id="svcMeshy" /> On</label>
+          </div>
+          <p class="note">Cloud service (off by default): turns words or a picture into a detailed 3D model in 1-5 minutes. Each model uses your Meshy credits and asks Yes/No first. Your prompt (or picture) is sent to Meshy. Get a key at meshy.ai → Developers → API keys; it is saved encrypted on this PC.</p>
+          <div class="row left">
+            <input id="meshyKey" type="password" autocomplete="off" placeholder="msy_…" />
+            <button type="button" id="meshySaveKey">Save key</button>
+            <button type="button" id="meshyForget">Forget</button>
+          </div>
+        </div>
       </section>
 
       <!-- ===== Theme editor ===== -->

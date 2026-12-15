@@ -58,6 +58,8 @@ const gpuReset = require('./local/gpu-reset');
 const learn = require('./learn');
 const video = require('./video');
 const preview3d = require('./preview3d');
+const blender = require('./local/blender');
+const meshy = require('./meshy');
 preview3d.registerScheme(); // 🧊 must happen before the app is ready
 preview3d.applyGpuChoice(settings.load().preview3dGpu); // 🎮 built-in graphics by default, so the model keeps the NVIDIA memory
 learn.configure({ memoryDir: () => memory.memoryDir() });
@@ -721,8 +723,15 @@ ipcMain.handle('vision:status', async (_e, model) => {
   const s = settings.load();
   return localAi.visionStatus(model === undefined ? s : { ...s, vision: { ...s.vision, model } });
 });
-ipcMain.handle('providers:status', () => ({ claudeKey: providers.hasKey('claude'), openaiKey: providers.hasKey('openai') }));
-ipcMain.handle('providers:saveKey', (_e, kind, key) => { providers.saveKey(kind, key); return { claudeKey: providers.hasKey('claude'), openaiKey: providers.hasKey('openai') }; });
+const keyStatus = () => ({ claudeKey: providers.hasKey('claude'), openaiKey: providers.hasKey('openai'), meshyKey: providers.hasKey('meshy') });
+ipcMain.handle('providers:status', () => keyStatus());
+ipcMain.handle('providers:saveKey', (_e, kind, key) => { providers.saveKey(kind, key); return keyStatus(); });
+// 🧱 Is Blender found? (Settings → Services → Blender shows the answer.)
+ipcMain.handle('blender:info', async (_e, exePath) => {
+  if (exePath !== undefined) settings.save({ blender: { ...settings.load().blender, exePath: String(exePath || '').trim() } });
+  return blender.info();
+});
+ipcMain.handle('models3d:openFolder', async () => { const dir = blender.workFolder(); await shell.openPath(dir); return dir; });
 
 // Ask you yes/no in a pop-up before the assistant changes anything.
 async function askUser(text) {
@@ -899,6 +908,9 @@ function enabledServices(s, { guest = false, from = 'app' } = {}) {
     control: s.services.control && from === 'app',
     // 🧊 3D windows open on this PC, so only when you're chatting on it.
     preview3d: s.services.preview3d && from === 'app',
+    // 🧱 Blender runs scripts on this PC and ☁️ Meshy spends credits: only from this PC's own chat.
+    blender: s.services.blender && from === 'app',
+    meshy: s.services.meshy && from === 'app' && providers.hasKey('meshy'),
     memory: s.memory.enabled,
     // 🧩 Each connected MCP tool server is its own service: mcp_<name>
     ...(s.services.mcp ? mcp.services() : {})
@@ -1639,7 +1651,7 @@ ipcMain.handle('chat:stop', () => {
 // What the status cards in the browser show.
 const SERVICE_LABELS = {
   google: 'Google', web: 'Web & search', obsidian: 'Obsidian', pc: 'PC files', code: 'Code & Python', music: 'YouTube Music',
-  images: 'Pictures & videos', system: 'System info', github: 'GitHub', desk: 'Desk', learn: 'Learn', preview3d: '3D previews', memory: 'Memory'
+  images: 'Pictures & videos', system: 'System info', github: 'GitHub', desk: 'Desk', learn: 'Learn', preview3d: '3D previews', blender: 'Blender', meshy: 'Meshy', memory: 'Memory'
 };
 async function dashboardStatus() {
   const s = settings.load();
@@ -1708,7 +1720,18 @@ app.whenReady().then(() => {
     }
   });
 
-  preview3d.configure({ icon: path.join(__dirname, '..', 'assets', 'icon-256.png') });
+  // 🧱 ☁️ Blender and Meshy save into one 3D folder; the 3D viewer may open files from it.
+  const models3dFolder = () => settings.load().models3dFolder || path.join(app.getPath('documents'), 'Angry Blob Cat 3D');
+  preview3d.configure({ icon: path.join(__dirname, '..', 'assets', 'icon-256.png'), extraFolders: () => [models3dFolder()] });
+  // A rendered picture or Meshy thumbnail shows in the chat like a drawn picture.
+  const show3dPicture = (file, caption) => {
+    const dataUrl = `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`;
+    if (win && !win.isDestroyed()) win.webContents.send('chat:image', { prompt: caption, pics: [{ file, dataUrl }] });
+    if (buddyWin && !buddyWin.isDestroyed()) buddyWin.webContents.send('mini:image', { pic: { file, dataUrl } });
+  };
+  blender.configure({ settings, folder: models3dFolder, checkPath: pc.checkPath, show: preview3d.showFile, onPicture: show3dPicture });
+  meshy.configure({ getKey: () => providers.readKey('meshy'), folder: models3dFolder, checkPath: pc.checkPath, show: preview3d.showFile,
+    onPicture: show3dPicture, getSignal: () => currentChat?.signal });
 
   alerts.configure({
     settings,

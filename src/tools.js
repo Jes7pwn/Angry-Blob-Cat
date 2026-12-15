@@ -42,6 +42,8 @@ const video = require('./video');
 const control = require('./local/control');
 const gpuReset = require('./local/gpu-reset');
 const preview3d = require('./preview3d');
+const blender = require('./local/blender');
+const meshy = require('./meshy');
 
 // First lines of some text, for the Yes/No pop-up preview.
 const preview = (text, lines = 12) => {
@@ -990,6 +992,103 @@ const TOOLS = {
     description: 'Close every open 3D preview window.',
     parameters: { type: 'object', properties: {} },
     run: preview3d.closeAll
+  },
+
+  // ---------- 🧱 Blender, hidden (src/local/blender.js): build and edit 3D, see it in the 3D viewer ----------
+  blender_run: {
+    service: 'blender',
+    description: 'Run a Blender Python (bpy) script in Blender running hidden in the background, to BUILD or CHANGE a 3D model. ' +
+      'Use it for real modelling: modifiers (bevel, subdivision, array, boolean), materials and colours, text, curves, ' +
+      'editing an imported model, or preparing a model to export or 3D print. ' +
+      'Every call builds on the same saved scene (the "workshop"), so you can make changes step by step. ' +
+      'new: true starts from an EMPTY scene (no cube, camera or light). ' +
+      'Ready to use: bpy, bmesh, mathutils, Vector, math. Use bpy.data / bpy.ops; give objects clear names. print() output comes back to you. ' +
+      'Afterwards the scene opens in the cat\'s 3D viewer, and you get a list of the objects. ' +
+      'render: true also draws a picture that shows in the chat (slower). If there is an error, fix the script and call again.',
+    parameters: { type: 'object', properties: {
+      code: { type: 'string', description: 'Python for Blender, e.g. bpy.ops.mesh.primitive_uv_sphere_add(radius=1, location=(0,0,1)); ob = bpy.context.object; ob.name = "Head"; mat = bpy.data.materials.new("Skin"); mat.diffuse_color = (1, 0.8, 0.6, 1); ob.data.materials.append(mat)' },
+      new: { type: 'boolean', description: 'true = start from an empty scene first' },
+      render: { type: 'boolean', description: 'true = also render a picture and show it in the chat' },
+      title: { type: 'string', description: 'Short title for the 3D window, like "Low-poly tree"' }
+    }, required: ['code'] },
+    precheck: async (args) => blender.checkRun(args),
+    confirm: (args) => blender.codePreview(args),
+    run: blender.run
+  },
+  blender_import: {
+    service: 'blender',
+    description: 'Bring a 3D file (.glb .gltf .obj .stl .ply .fbx .blend) into the hidden Blender scene, so blender_run can change it. ' +
+      'The file must be in the user\'s allowed PC folders or the cat\'s 3D folder (where Meshy models are saved). ' +
+      'new: true clears the scene first. Shows the result in the 3D viewer.',
+    parameters: { type: 'object', properties: {
+      path: { type: 'string', description: 'Full path to the 3D file' },
+      new: { type: 'boolean', description: 'true = clear the scene first (default false: add to what is there)' }
+    }, required: ['path'] },
+    run: blender.importFile
+  },
+  blender_export: {
+    service: 'blender',
+    description: 'Save the hidden Blender scene as a file: glb, gltf, fbx, obj, stl (for 3D printing) or blend. ' +
+      'path is optional: with no path it goes into the cat\'s 3D folder; a full path must be inside the user\'s allowed PC folders.',
+    parameters: { type: 'object', properties: {
+      format: { type: 'string', enum: ['glb', 'gltf', 'fbx', 'obj', 'stl', 'blend'] },
+      path: { type: 'string', description: 'Optional full path, like C:\\Users\\me\\Documents\\tree.stl' }
+    } },
+    precheck: async (args) => { args._target = blender.exportTarget(args).full; },
+    confirm: (args) => `🧱 Save the Blender scene to:\n${args._target}`,
+    run: blender.exportScene
+  },
+  blender_open_window: {
+    service: 'blender',
+    description: 'Open the real Blender app window with the current scene (or a .blend / 3D file), when the user wants to work on it by hand.',
+    parameters: { type: 'object', properties: {
+      path: { type: 'string', description: 'Optional file to open instead of the current scene' }
+    } },
+    run: blender.openWindow
+  },
+
+  // ---------- ☁️ Meshy AI (src/meshy.js): words or a picture -> 3D model. Cloud, costs credits, opt-in ----------
+  meshy_text_to_3d: {
+    service: 'meshy',
+    description: 'Make a detailed, textured 3D model from a description with Meshy AI (a paid cloud service; it asks the user first). ' +
+      'Use it for organic or detailed things (characters, animals, props, furniture) that would be hard to build by hand. ' +
+      'Takes 1-5 minutes. The .glb is saved in the cat\'s 3D folder and opens in the 3D viewer; blender_import can then change it. ' +
+      'Write the prompt in English, describing shape, style and colours.',
+    parameters: { type: 'object', properties: {
+      prompt: { type: 'string', description: 'What to make, e.g. "a chubby orange cat wizard with a blue hat, cartoon style"' },
+      texture: { type: 'boolean', description: 'Colour it (default true). false = plain grey shape' },
+      texture_prompt: { type: 'string', description: 'Optional extra words just for the colours/texture' },
+      pbr: { type: 'boolean', description: 'Also make metal/roughness/normal maps (more realistic)' },
+      polycount: { type: 'number', description: 'Optional target number of polygons, e.g. 5000 for low-poly' }
+    }, required: ['prompt'] },
+    precheck: async (args) => { meshy.textBody(args); },
+    confirm: meshy.confirmText,
+    run: meshy.textTo3d
+  },
+  meshy_image_to_3d: {
+    service: 'meshy',
+    description: 'Turn a picture (.png .jpg .webp, from the user\'s allowed PC folders or the 3D folder) into a 3D model with Meshy AI ' +
+      '(paid cloud service; the picture is uploaded; it asks first). Takes 1-5 minutes; opens in the 3D viewer.',
+    parameters: { type: 'object', properties: {
+      path: { type: 'string', description: 'Full path to the picture' },
+      texture: { type: 'boolean', description: 'Colour it from the picture (default true)' },
+      pbr: { type: 'boolean', description: 'Also make metal/roughness/normal maps' }
+    }, required: ['path'] },
+    precheck: async (args) => { meshy.imageBody(args); },
+    confirm: meshy.confirmImage,
+    run: meshy.imageTo3d
+  },
+  meshy_check: {
+    service: 'meshy',
+    description: 'Pick up a Meshy job that was still running (use the task_id from the earlier answer). Downloads and shows it when done. Costs nothing.',
+    parameters: { type: 'object', properties: { task_id: { type: 'string' } }, required: ['task_id'] },
+    run: meshy.check
+  },
+  meshy_balance: {
+    service: 'meshy',
+    description: 'How many Meshy credits the user has left. Costs nothing.',
+    parameters: { type: 'object', properties: {} },
+    run: meshy.balance
   }
 };
 
@@ -1089,7 +1188,15 @@ const LABELS = {
   ui_key: '🎹 Pressing keys',
   preview_3d_scene: '🧊 Building a 3D preview',
   preview_3d_file: '🧊 Opening the 3D model',
-  preview_3d_close: '🧊 Closing the 3D previews'
+  preview_3d_close: '🧊 Closing the 3D previews',
+  blender_run: '🧱 Building in Blender',
+  blender_import: '🧱 Bringing the model into Blender',
+  blender_export: '🧱 Saving from Blender',
+  blender_open_window: '🧱 Opening Blender',
+  meshy_text_to_3d: '☁️ Meshy is making your model (1-5 min)',
+  meshy_image_to_3d: '☁️ Meshy is turning the picture into 3D (1-5 min)',
+  meshy_check: '☁️ Checking on Meshy',
+  meshy_balance: '☁️ Checking Meshy credits'
 };
 
 // Which service (in Settings -> Services) each tool belongs to.
