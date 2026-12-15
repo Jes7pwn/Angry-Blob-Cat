@@ -104,8 +104,9 @@ const DEFAULTS = {
     presence: { enabled: false, appId: '', imageKey: 'cat', stateText: 'Grumpy but helpful' }
   },                     // 📎 button in the floating cat's mini chat
   buddy: { focus: false, sleepAfter: 3, idleMoods: true, reactions: true, size: 1 }, // size: floating buddy scale, 0.75-4
-  // 👀 The model that looks at pictures you attach (gpt-oss can't see). '' = off
-  vision: { model: 'qwen3-vl:8b', keepAlive: '5m' },                           // let the floating cat scoot around when idle
+  // 👀 The model that looks at pictures you attach (gpt-oss can't see). '' = off,
+  // 'auto' = the chat model if it can see (Qwen-VL .gguf + mmproj), else any model that can
+  vision: { model: 'auto', keepAlive: '5m' },                           // let the floating cat scoot around when idle
   // Notifications and sounds
   alerts: {
     notifyReplies: true,   // Windows notification when an answer finishes while you're away
@@ -149,6 +150,9 @@ function load() {
     // 🚦 Crosswalk was removed: drop its old saved settings so they don't linger.
     delete saved.crosswalk;
     if (saved.services) delete saved.services.crosswalk;
+    // 👀 The old default vision model was an Ollama name. On llama.cpp, "auto" finds the
+    // model that can see (often the chat model itself) instead.
+    if (saved.vision?.model === 'qwen3-vl:8b' && saved.localBackend !== 'ollama') saved.vision.model = 'auto';
     // saved values win over defaults; services are merged so new ones get their default
     return { ...DEFAULTS, ...saved, services: { ...DEFAULTS.services, ...(saved.services || {}) },
       obsidian: { ...DEFAULTS.obsidian, ...(saved.obsidian || {}) },

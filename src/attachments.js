@@ -229,8 +229,8 @@ async function describeImage(a, question) {
   } catch (err) {
     if (/not found|pull/i.test(err.message)) {
       return s.localBackend === 'ollama'
-        ? `(I can't see pictures yet: the vision model "${model}" isn't installed. In a terminal run:  ollama pull ${model})`
-        : '(I can\'t see pictures yet: no llama.cpp model can see. Put a vision model folder (the .gguf plus its mmproj-….gguf) in your models folder.)';
+        ? `(I can't see pictures yet: the vision model "${model === 'auto' ? 'qwen3-vl:8b' : model}" isn't installed. In a terminal run:  ollama pull ${model === 'auto' ? 'qwen3-vl:8b' : model})`
+        : '(I can\'t see pictures yet: no llama.cpp model can see. Put a vision model folder (the .gguf plus its mmproj-….gguf) in your models folder, or set 👀 Vision to Auto.)';
     }
     return `(The vision model couldn't look at it: ${err.message})`;
   }
@@ -245,14 +245,25 @@ async function describeImage(a, question) {
 //                   ```py
 //                   ...the code...
 //                   ```"
-async function expand(message, { onLook = () => {} } = {}) {
+//
+// native: true = the chat model can see pictures itself (for example a Qwen-VL .gguf with
+// its mmproj on llama.cpp). Then pictures go to it as images, with no vision model step,
+// and expand() returns { content, images } instead of a string.
+async function expand(message, { onLook = () => {}, native = false } = {}) {
   const ids = message.attachments || [];
-  if (!ids.length) return message.content;
+  if (!ids.length) return native ? { content: message.content, images: [] } : message.content;
+  const images = [];
   const parts = [message.content || '(no message, just the attachments)'];
   for (const ref of ids) {
     const a = get(ref.id || ref);
     if (!a) { parts.push(`[Attached: ${ref.name || 'a file'} (no longer available)]`); continue; }
-    if (a.kind === 'image') {
+    if (a.kind === 'image' && native) {
+      try { images.push(fs.readFileSync(a.path).toString('base64')); } catch {
+        parts.push(`[Attached: ${a.name} (no longer available)]`); continue;
+      }
+      parts.push(`[Attached picture: ${a.name} · id ${a.id}${a.width ? ` · ${a.width}×${a.height}` : ''} · picture ${images.length} of this message, shown to you]\n` +
+        `(To make a new version or change this picture, call draw_image with from_image="${a.id}" and describe the WHOLE result you want.)`);
+    } else if (a.kind === 'image') {
       if (!looked.has(a.id)) onLook(a); // only the first time (later turns reuse what it saw)
       const seen = await describeImage(a, message.content);
       parts.push(`[Attached picture: ${a.name} · id ${a.id}${a.width ? ` · ${a.width}×${a.height}` : ''}]\n` +
@@ -266,7 +277,8 @@ async function expand(message, { onLook = () => {} } = {}) {
       parts.push(`[Attached file: ${a.name}] ${a.note || 'Couldn\'t read it.'}`);
     }
   }
-  return parts.join('\n\n');
+  const content = parts.join('\n\n');
+  return native ? { content, images } : content;
 }
 
 module.exports = {

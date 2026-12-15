@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('assistant', {
   saveSettings: (changes) => ipcRenderer.invoke('settings:save', changes),
   listModels: () => ipcRenderer.invoke('models:list'),
   modelInfo: () => ipcRenderer.invoke('models:info'),
+  visionStatus: (model) => ipcRenderer.invoke('vision:status', model),
   providersStatus: () => ipcRenderer.invoke('providers:status'),
   mcpStatus: () => ipcRenderer.invoke('mcp:status'),
   controlOpenLog: () => ipcRenderer.invoke('control:openLog'),

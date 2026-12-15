@@ -100,18 +100,57 @@ async function listAll(s) {
   return out;
 }
 
+// ---------- 🤝 llama.cpp and Ollama side by side ----------
+// Settings made before llama.cpp became the default still name Ollama models with no
+// prefix ("gpt-oss:20b" as the quick model, "qwen3-vl:8b" as the backup). On llama.cpp
+// those names don't exist, so every short message failed. Now a bare name goes to:
+//
+//   bare name ─► llama.cpp has it? ─ yes ─► llama.cpp
+//                     │ no
+//                     ▼
+//               Ollama is running and has it? ─ yes ─► "ollama:<name>"
+//                     │ no
+//                     ▼
+//               llama.cpp anyway (its error says what's missing)
+const ollamaHas = (names, name) => names.includes(name) || (!name.includes(':') && names.includes(`${name}:latest`));
+async function routeSpec(s, spec) {
+  const m = /^(openai|claude|ollama|llamacpp):/.exec(String(spec || ''));
+  if (m || !spec || localBackend(s) !== 'llamacpp') return spec;
+  try {
+    if ((await llamacpp.listModels(llamaUrl(s))).includes(spec)) return spec;
+  } catch { /* llama.cpp is off: maybe Ollama has it */ }
+  try {
+    if (s.ollamaUrl && ollamaHas(await ollama.listModels(s.ollamaUrl), spec)) return `ollama:${spec}`;
+  } catch { /* Ollama is off too */ }
+  return spec;
+}
+
+// What can this model do? ['completion', 'tools', 'vision', …], or null (don't know).
+async function capabilities(s, spec) {
+  const { provider, name } = parseSpec(await routeSpec(s, spec), s);
+  if (provider === 'claude') return CLAUDE_CAPS;
+  try {
+    if (provider === 'ollama') {
+      const infos = await ollama.listModelInfo(s.ollamaUrl);
+      return (infos.find((x) => x.name === name) || infos.find((x) => x.name === `${name}:latest`))?.capabilities ?? null;
+    }
+    if (provider === 'llamacpp') return (await llamacpp.listModelInfo(llamaUrl(s))).find((x) => x.name === name)?.capabilities ?? null;
+  } catch { /* server off */ }
+  return null;
+}
+
 // Can this model use tools? true / false / null (don't know: just try).
 async function canUseTools(s, spec) {
-  const { provider, name } = parseSpec(spec, s);
-  if (provider === 'claude') return true;
-  if (provider === 'ollama') return ollama.canUseTools(s.ollamaUrl, name);
-  if (provider === 'llamacpp') {
-    try {
-      const m = (await llamacpp.listModelInfo(llamaUrl(s))).find((x) => x.name === name);
-      return m ? m.capabilities.includes('tools') : null;
-    } catch { return null; }
-  }
-  return null;
+  const caps = await capabilities(s, spec);
+  if (caps) return caps.includes('tools');
+  return parseSpec(spec, s).provider === 'claude' ? true : null;
+}
+
+// 👀 Can this model see pictures itself? (Then pictures go straight to it,
+// with no separate vision model.) Only a clear yes counts.
+async function canSee(s, spec) {
+  const caps = await capabilities(s, spec);
+  return !!caps && caps.includes('vision');
 }
 
 // ---------- Message helpers ----------
@@ -337,7 +376,7 @@ function chooseModel(s, { text = '', attachments = false, active = {} } = {}) {
 
 // ---------- The one entry point ----------
 async function chat(opts) {
-  const { provider, name } = parseSpec(opts.spec, opts.s);
+  const { provider, name } = parseSpec(await routeSpec(opts.s, opts.spec), opts.s);
   if (provider === 'openai') return chatOpenAI({ ...opts, name });
   if (provider === 'claude') return chatClaude({ ...opts, name });
   if (provider === 'llamacpp') return chatLlamaCpp({ ...opts, name });
@@ -345,7 +384,7 @@ async function chat(opts) {
 }
 
 module.exports = {
-  parseSpec, isCloud, isLocal, localBackend, llamaUrl, listAll, chooseModel, canUseTools, chat, saveKey, hasKey, CLAUDE_MODELS,
+  parseSpec, isCloud, isLocal, localBackend, llamaUrl, listAll, chooseModel, canUseTools, canSee, capabilities, routeSpec, chat, saveKey, hasKey, CLAUDE_MODELS,
   // for tests
   _test: { withIds, toOpenAI, toClaude, readOpenAIStream, claudeTools, setKeyDir: (fn) => { keyDir = fn; } }
 };

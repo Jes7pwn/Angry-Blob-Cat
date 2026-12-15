@@ -792,18 +792,32 @@ inputEl.addEventListener('keydown', (e) => {
 // Questions typed into the floating cat's mini chat box arrive here,
 // so they join this same conversation.
 // ---------- 👀 Vision model setting ----------
-let savedVision = { model: 'qwen3-vl:8b', keepAlive: '5m' };
+let savedVision = { model: 'auto', keepAlive: '5m' };
 const s0Vision = () => savedVision;
+// The list offers "auto" plus only the models that can see (👀).
+//   auto  ─► the chat model if it can see (no second model to load), else any model that can
 function fillVision(vision) {
   savedVision = vision;
   $('visionModel').value = vision.model;
-  const installed = [...modelEl.options].map((o) => o.value).filter(Boolean);
-  $('visionModels').replaceChildren(...installed.map((m) => Object.assign(document.createElement('option'), { value: m })));
-  const has = installed.some((m) => m === vision.model || m === `${vision.model}:latest`);
-  const badge = $('visionBadge');
-  badge.textContent = !vision.model ? 'Off' : has ? 'Ready' : 'Not installed';
-  badge.className = `badge ${has ? 'ok' : vision.model ? 'warn' : ''}`;
+  const seers = modelInfos.filter((m) => m.capabilities?.includes('vision') && !m.cloud).map((m) => m.id);
+  $('visionModels').replaceChildren(...['auto', ...seers].map((m) => Object.assign(document.createElement('option'), {
+    value: m, label: m === 'auto' ? 'Auto: the chat model if it can see' : `${m}  👀`
+  })));
+  showVisionBadge(vision.model);
 }
+async function showVisionBadge(model) {
+  const badge = $('visionBadge');
+  if (!model) { badge.textContent = 'Off'; badge.className = 'badge'; return; }
+  badge.textContent = 'checking…'; badge.className = 'badge';
+  let st = { model: '', why: 'none' };
+  try { st = await window.assistant.visionStatus(model); } catch { /* main process busy */ }
+  if ($('visionModel').value.trim() !== model) return; // typed something else meanwhile
+  badge.textContent = !st.model ? 'No model can see'
+    : st.why === 'chat' ? `Ready: the chat model (${st.model})`
+    : st.why === 'ollama' ? `Ready: ${st.model} (Ollama)` : `Ready: ${st.model}`;
+  badge.className = `badge ${st.model ? 'ok' : 'warn'}`;
+}
+$('visionModel').addEventListener('change', () => showVisionBadge($('visionModel').value.trim()));
 
 // ---------- 📎 Attachments: button, drag & drop, Ctrl+V pictures ----------
 window.attach.setup({ trayEl: $('attachTray'), dropZone: document.body, button: $('attach'), pasteTarget: inputEl });
