@@ -65,6 +65,7 @@ const DEFAULTS = {
   // 🖱️ Computer control (src/local/control.js): the hotkey that stops it at once.
   control: { stopHotkey: 'Control+Shift+Backspace' },
   pcFolders: [],                        // folders the PC tools may look in (and code tools may write in)
+  preview3dGpu: 'igpu',                 // 🧊 who draws 3D: 'igpu' (CPU's built-in Radeon/Intel), 'nvidia' or 'cpu'
   codeEditor: 'vscode',                 // 'vscode', 'zed' or 'system' (Windows' default app)
   roam: true,
   // 😺 Moods: focus = hold perfectly still; sleepAfter = minutes before napping (0 = never)

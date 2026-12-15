@@ -69,3 +69,13 @@ test('preview_3d_scene refuses empty code before opening a window', async () => 
   const out = await tools.runTool('preview_3d_scene', { code: '   ' }, async () => true, { preview3d: true });
   assert.match(out, /^Error: give the three\.js code/);
 });
+
+test('3D graphics chip choice: built-in graphics unless you pick NVIDIA', async () => {
+  assert.strictEqual(preview3d.normalizeGpu(undefined), 'igpu');
+  assert.strictEqual(preview3d.normalizeGpu('nvidia'), 'nvidia');
+  assert.strictEqual(preview3d.normalizeGpu('rtx'), 'igpu');
+  assert.strictEqual(preview3d.windowsGpuValue('igpu'), 'GpuPreference=1;');  // Windows "Power saving"
+  assert.strictEqual(preview3d.windowsGpuValue('cpu'), 'GpuPreference=1;');
+  assert.strictEqual(preview3d.windowsGpuValue('nvidia'), 'GpuPreference=2;'); // Windows "High performance"
+  if (process.platform !== 'win32') assert.strictEqual(await preview3d.setWindowsGpuPreference('igpu'), false);
+});

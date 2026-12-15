@@ -58,6 +58,7 @@ const learn = require('./learn');
 const video = require('./video');
 const preview3d = require('./preview3d');
 preview3d.registerScheme(); // 🧊 must happen before the app is ready
+preview3d.applyGpuChoice(settings.load().preview3dGpu); // 🎮 built-in graphics by default, so the model keeps the NVIDIA memory
 learn.configure({ memoryDir: () => memory.memoryDir() });
 runner.configure({ settings, memoryDir: () => memory.memoryDir() });
 github.configure({ settings });
@@ -549,6 +550,7 @@ ipcMain.handle('settings:save', (_event, changes) => {
   const before = settings.load();
   const next = settings.save(changes);
   if ('startWithWindows' in changes) applyStartWithWindows(next.startWithWindows);
+  if ('preview3dGpu' in changes) preview3d.setWindowsGpuPreference(next.preview3dGpu).catch(() => {}); // used from the next start
   if ('character' in changes) {
     for (const w of [win, buddyWin]) w?.webContents.send('character:changed');
   }

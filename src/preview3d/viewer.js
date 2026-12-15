@@ -52,7 +52,13 @@ const LIGHT = new THREE.Color('#e9eaf0');
 // ---------- Renderer, camera, controls, default lights ----------
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); // keep pixels for 📷 Save
+  // Ask for the built-in graphics unless you picked NVIDIA in Settings (?gpu=nvidia).
+  const gpu = new URLSearchParams(location.search).get('gpu');
+  renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    preserveDrawingBuffer: true, // keep pixels for 📷 Save
+    powerPreference: gpu === 'nvidia' ? 'high-performance' : 'low-power'
+  });
 } catch (err) {
   // No 3D graphics (graphics driver crashed or turned off): say so clearly, then stop here.
   const why = 'This PC could not start 3D graphics (WebGL) for the preview window. ' +
@@ -176,6 +182,21 @@ function stats() {
   return text;
 }
 
+// Which chip is really drawing ("AMD Radeon(TM) Graphics", "NVIDIA GeForce...", "SwiftShader" = CPU).
+function gpuName() {
+  try {
+    const gl = renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const raw = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    // "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)" -> "AMD Radeon(TM) Graphics"
+    const parts = raw.replace(/^ANGLE \(/, '').replace(/\)$/, '').split(', ');
+    const name = (parts[1] || parts[0]).replace(/ \(0x[0-9a-f]+\)/i, '').replace(/ (Direct3D|D3D|OpenGL|Vulkan).*$/i, '').trim();
+    return /swiftshader/i.test(raw) ? 'CPU (SwiftShader)' : name;
+  } catch { return ''; }
+}
+const GPU_NAME = gpuName();
+$('gpu').textContent = GPU_NAME ? `🎮 ${GPU_NAME}` : '';
+
 function setTitle(t) { $('title').textContent = t; document.title = t; }
 
 // ---------- 1. Model-written scene code ----------
@@ -196,7 +217,7 @@ async function runScene({ code, title, background }) {
   }
   if (scene.background !== DARK && scene.background !== LIGHT) customBackground = true;
   if (camera.position.equals(before)) fit();   // the code didn't place the camera: we do
-  return { ok: true, info: stats() };
+  return { ok: true, info: stats(), gpu: GPU_NAME };
 }
 
 // ---------- 2. 3D files ----------
@@ -265,7 +286,7 @@ async function openUrl({ url, name, title }) {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`could not read the file (${res.status})`);
     const base = url.slice(0, url.lastIndexOf('/') + 1);
-    return { ok: true, info: await loadBuffer(await res.arrayBuffer(), name, base) };
+    return { ok: true, info: await loadBuffer(await res.arrayBuffer(), name, base), gpu: GPU_NAME };
   } catch (err) {
     return { ok: false, error: addError(err) };
   }

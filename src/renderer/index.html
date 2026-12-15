@@ -370,6 +370,14 @@
             <label class="switch"><input type="checkbox" id="svcPreview3d" /> On</label>
           </div>
           <p class="note">The cat can open a 3D window you spin with the mouse: it builds a three.js scene from your idea ("show me a low-poly planet"), or opens a .glb .gltf .obj .stl .ply .fbx .3mf file from your allowed PC folders. You can also drop a 3D file onto the window. The window has no internet and no access to your PC.</p>
+          <label>Draw 3D with
+            <select id="preview3dGpu">
+              <option value="igpu">Built-in graphics (Radeon / Intel in the CPU): keeps NVIDIA memory for the model</option>
+              <option value="nvidia">NVIDIA graphics card (fastest, shares memory with the model)</option>
+              <option value="cpu">CPU only (slowest, always works)</option>
+            </select>
+          </label>
+          <p class="note">Restart the app after changing this. Each 3D window shows which chip is drawing it (🎮 in its top bar).</p>
         </div>
       </section>
 

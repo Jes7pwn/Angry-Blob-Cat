@@ -33,7 +33,8 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { BrowserWindow, protocol, session, shell } = require('electron');
+const { execFile } = require('child_process');
+const { app, BrowserWindow, protocol, session, shell } = require('electron');
 const pc = require('./local/pc');
 const { isInside } = require('./local/safepath');
 
@@ -70,6 +71,55 @@ function registerScheme() {
   protocol.registerSchemesAsPrivileged([
     { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }
   ]);
+}
+
+// ---------- 🎮 Which graphics chip draws the 3D ----------
+//
+// The chat model fills the NVIDIA card's memory, so 3D windows can fail
+// there. Electron has ONE graphics process for the whole app, so we pick
+// the chip for the whole app (the app's own windows are light anyway;
+// llama-server is a separate program and keeps the NVIDIA card).
+//
+//   'igpu'   (default) the graphics built into the CPU (Radeon / Intel)
+//   'nvidia' the big graphics card
+//   'cpu'    no graphics chip at all (slowest, always works)
+//
+// Two switches, because Windows needs both to really listen:
+//   1. Chromium flag  --force_low_power_gpu / --force_high_performance_gpu
+//   2. Windows' own   Settings → Display → Graphics → "Power saving"
+//      (a registry value for this .exe; Windows reads it when the app starts)
+//
+// A CPU safety net is always on: if the chip can't draw, WebGL falls back to
+// SwiftShader (software) instead of failing.
+const GPU_CHOICES = ['igpu', 'nvidia', 'cpu'];
+const GPU_PREFS_KEY = 'HKCU\\Software\\Microsoft\\DirectX\\UserGpuPreferences';
+let gpuChoice = 'igpu';
+
+const normalizeGpu = (choice) => (GPU_CHOICES.includes(choice) ? choice : 'igpu');
+// Windows' value: 1 = power saving (built-in graphics), 2 = high performance (NVIDIA).
+const windowsGpuValue = (choice) => `GpuPreference=${normalizeGpu(choice) === 'nvidia' ? 2 : 1};`;
+
+// Must run BEFORE the app is ready (main.js calls it at the top).
+function applyGpuChoice(choice) {
+  gpuChoice = normalizeGpu(choice);
+  app.commandLine.appendSwitch('enable-unsafe-swiftshader'); // CPU safety net
+  if (gpuChoice === 'igpu') app.commandLine.appendSwitch('force_low_power_gpu');
+  if (gpuChoice === 'nvidia') app.commandLine.appendSwitch('force_high_performance_gpu');
+  if (gpuChoice === 'cpu') app.commandLine.appendSwitch('use-angle', 'swiftshader');
+  setWindowsGpuPreference(gpuChoice).catch(() => {});
+}
+
+// Write Windows' per-app graphics choice for this .exe (only if it changed).
+// Resolves true when it changed: that takes effect the next time the app starts.
+function setWindowsGpuPreference(choice) {
+  if (process.platform !== 'win32') return Promise.resolve(false);
+  const exe = process.execPath;
+  const want = windowsGpuValue(choice);
+  const reg = (args) => new Promise((resolve) => execFile('reg', args, { windowsHide: true }, (err, out) => resolve(err ? '' : String(out))));
+  return reg(['query', GPU_PREFS_KEY, '/v', exe]).then((out) => {
+    if (out.includes(want)) return false;
+    return reg(['add', GPU_PREFS_KEY, '/v', exe, '/t', 'REG_SZ', '/d', want, '/f']).then(() => true);
+  });
 }
 
 // ---------- Small helpers (exported for the tests) ----------
@@ -199,7 +249,7 @@ function loadViewer(w) {
   return new Promise((resolve, reject) => {
     w.webContents.once('did-finish-load', resolve);
     w.webContents.once('did-fail-load', (_e, _code, desc) => reject(new Error(`the 3D window did not load (${desc})`)));
-    w.loadURL(`${SCHEME}://app/viewer.html`);
+    w.loadURL(`${SCHEME}://app/viewer.html?gpu=${gpuChoice}`);
   });
 }
 
@@ -225,7 +275,7 @@ async function report(w, result, what) {
   if (!result?.ok) return `Error in the 3D ${what}: ${result?.error || 'unknown error'}. The window shows the error. Fix it and call the tool again.`;
   await sleep(1200);
   const late = w.isDestroyed() ? [] : await w.webContents.executeJavaScript('window.preview.errors()', true).catch(() => []);
-  const info = result.info ? ` (${result.info})` : '';
+  const info = result.info ? ` (${result.info}${result.gpu ? `; drawn on: ${result.gpu}` : ''})` : '';
   if (late.length) return `The 3D window opened${info}, but the animation threw: ${late.join(' | ')}. Fix it and call the tool again.`;
   return `The 3D preview window is open${info}. The user can drag to spin it, right-drag to pan, scroll to zoom.`;
 }
@@ -268,4 +318,4 @@ function closeAll() {
   return 'Closed every 3D preview window.';
 }
 
-module.exports = { configure, registerScheme, showScene, showFile, closeAll, cleanCode, resolveRequest, contentPolicy, FORMATS, SCHEME };
+module.exports = { configure, registerScheme, applyGpuChoice, setWindowsGpuPreference, windowsGpuValue, normalizeGpu, showScene, showFile, closeAll, cleanCode, resolveRequest, contentPolicy, FORMATS, SCHEME };
