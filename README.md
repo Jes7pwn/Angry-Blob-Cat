@@ -1,93 +1,180 @@
 # Angry Blob Cat 😾
 
-A grumpy-but-helpful chibi cat blob that lives on your Windows desktop. It's a personal assistant powered by a **free local AI model** through [llama.cpp](https://github.com/ggml-org/llama.cpp), so your chats stay on your PC. (Ollama support was removed in v0.38: llama.cpp is faster.)
+A grumpy-but-helpful chibi cat (called **Neko**) that lives on your Windows desktop. It's a personal assistant that runs on a **free AI model on your own PC** through [llama.cpp](https://github.com/ggml-org/llama.cpp), so your chats stay on your PC.
 
-<img width="466" height="673" alt="image" src="https://github.com/user-attachments/assets/3a4254eb-f088-4c33-981d-35ae59bef12f" />
-<img width="317" height="317" alt="detective" src="https://github.com/user-attachments/assets/7356b879-2eff-4798-8b25-95e06b17600d" />
+<table>
+<tr>
+<td><img src="docs/images/chat.png" width="380" alt="The chat window: the cat answers with a numbered list and a code block"></td>
+<td align="center"><img src="docs/images/buddy.png" width="130" alt="The floating cat buddy"><br><sub>The floating buddy<br>(click it for a chat)</sub></td>
+</tr>
+</table>
 
+> [!TIP]
+> **Quick tip:** press **Ctrl + Shift + Space** anywhere in Windows to open the cat, or to shrink it back to the floating buddy. Closing the window only hides it to the tray. To quit, right-click the tray icon → **Quit**.
 
-**Quick tip:** press **Ctrl + Shift + Space** anywhere in Windows to open the cat, or shrink it back to the floating buddy. Closing the window only hides it to the tray. To quit, right-click the tray icon and choose **Quit**.
+Current version: **0.44.0**
 
-Current version: **0.36.0**
+---
+
+## ⚡ Quick start (about 10 minutes)
+
+```mermaid
+flowchart LR
+    A["1. Install llama.cpp<br/>(the brain)"] --> B["2. Install Angry Blob Cat<br/>(the body)"]
+    B --> C["3. Download a model<br/>(🦙 Models tab)"]
+    C --> D["4. Say hi"]
+    D --> E["5. Turn on services<br/>(Settings → Services)"]
+```
+
+1. **Install llama.cpp.** Open PowerShell and run:
+   ```powershell
+   winget install llama.cpp
+   ```
+2. **Install the app.** Download the newest **Angry-Blob-Cat-Setup-x.y.z.exe** from [Releases](https://github.com/Jes7pwn/Angry-Blob-Cat/releases) and run it. If Windows says *"Windows protected your PC"*, click **More info → Run anyway**.
+3. **Get a model.** In the app: **⚙ Settings → 🦙 Models → 📥 Download** on a chat model (for example **Qwen3.8 27B**), wait for the bar, then click **Use for chat**.
+4. **Say hi.** Type in the box at the bottom and press **Enter**.
+5. **Turn on what you want** in **⚙ Settings → Services** (Google, Obsidian, 3D, Blender, Discord…). Each one has its own section below.
+
+That's it. The cat starts llama.cpp for you, and the memory-search model (EmbeddingGemma, ~300 MB) downloads by itself the first time.
 
 ---
 
 ## Contents
 
-1. [What it can do](#what-it-can-do)
-2. [Getting started](#getting-started)
-3. [Everyday use](#everyday-use): chat, buddy, mini chat, characters
-4. [Settings at a glance](#settings-at-a-glance)
-5. [🦙 Local AI: llama.cpp and the Models tab](#-local-ai-llamacpp-and-the-models-tab-v038) · Services: [Google](#google-gmail-calendar-tasks-drive) · [Obsidian](#obsidian-notes-and-to-dos) · [Memory & speed](#memory--speed) · [PC](#pc-tools) · [Code](#code-tools) · [Web & search](#web-search-pages-weather-news) · [YouTube Music](#youtube-music) · [Images](#images-draw-pictures-with-comfyui) · [📎 Attachments](#-attachments-files-pdfs-pictures) · [💬 Discord](#-discord) · [🌐 Browser dashboard](#-browser-dashboard-v033)
-6. [Sounds, voice & dictation](#sounds-voice--dictation)
-7. [Look & themes](#look--themes)
-8. [Updates & releases](#updates--releases)
-9. [Privacy & safety](#privacy--safety)
-10. [Troubleshooting](#troubleshooting)
-11. [For developers](#for-developers): run from code, how it works, file map
-12. [Roadmap](#roadmap) · [Credits](#credits)
+1. [⚡ Quick start](#-quick-start-about-10-minutes)
+2. [How it fits together](#how-it-fits-together) (diagram)
+3. [What it can do](#what-it-can-do)
+4. [Getting started (full steps)](#getting-started-full-steps)
+5. [Everyday use](#everyday-use): chat, buddy, RAM/VRAM readout, moods, characters
+6. [Settings at a glance](#settings-at-a-glance)
+7. **The brain:** [🦙 Local AI and the Models tab](#-local-ai-llamacpp-and-the-models-tab) · [🧩 Model extras](#-model-extras-quick-and-backup-models-other-servers-claude) · [🧠 Memory & speed](#-memory--speed) · [📎 Attachments & vision](#-attachments-files-pdfs-pictures)
+8. **3D:** [🧊 3D previews](#-3d-previews) · [🧱 Blender and Meshy](#-blender-and-meshy-ai)
+9. **Connect things:** [🧩 Outside tools (MCP)](#-outside-tools-mcp) · [📓 Obsidian](#-obsidian-notes-and-to-dos) · [📧 Google](#-google-gmail-calendar-tasks-drive) · [🌐 Web](#-web-search-pages-weather-news) · [🎵 YouTube Music](#-youtube-music) · [💬 Discord](#-discord) · [🌐 Browser dashboard](#-browser-dashboard)
+10. **Your PC:** [💻 PC files](#-pc-tools) · [🧑‍💻 Code, Python, GitHub](#-code-tools) · [👀 Desk](#-desk-screen-clipboard-apps-media-reminders) · [🤖 Computer control](#-computer-control) · [📈 System, network & GPU reset](#-system-network-and-gpu-reset)
+11. **Make things:** [🎨 Images & 🎬 videos](#-images-draw-pictures-with-comfyui) · [🧮 Learn](#-learn-calculator-formulas-flashcards)
+12. [Sounds, voice & dictation](#sounds-voice--dictation) · [Look & themes](#look--themes)
+13. [Privacy & safety](#privacy--safety) · [Troubleshooting](#troubleshooting) · [Updates & releases](#updates--releases)
+14. [For developers](#for-developers) · [Roadmap](#roadmap) · [Credits](#credits)
+
+---
+
+## How it fits together
+
+**Quick tip:** everything in the green box runs on your PC. The two ☁️ cloud parts are **off** until you turn them on and add a key.
+
+```mermaid
+flowchart TB
+    you(["You"]) --> chat["💬 Chat window / 🐱 floating buddy<br/>🌐 browser dashboard / 💬 Discord"]
+    chat --> loop["Neko's tool loop<br/>(src/main.js)"]
+    subgraph pc["🖥️ Your PC (default)"]
+        loop --> llama["🦙 llama-server :9931<br/>chat + vision models"]
+        loop --> embed["🧠 llama-server :9932<br/>EmbeddingGemma memory search"]
+        loop --> tools["🔧 Tools<br/>files, code, Obsidian, desk,<br/>system, computer control"]
+        loop --> three["🧊 3D viewer + 🧱 hidden Blender"]
+        loop --> mcp["🧩 MCP servers<br/>(mcp.json)"]
+        loop --> comfy["🎨 ComfyUI<br/>pictures and videos"]
+    end
+    subgraph cloud["☁️ Opt-in only"]
+        claude["Claude models"]
+        meshy["Meshy AI 3D"]
+    end
+    loop -. "only if you turn it on" .-> claude
+    loop -. "only if you add a key" .-> meshy
+    style pc fill:#e8f7ec,stroke:#3a9a5b,color:#111
+    style cloud fill:#fff4e5,stroke:#d08a2c,color:#111,stroke-dasharray: 5 5
+```
+
+**How one message is answered:**
+
+1. You type a message.
+2. The cat adds its personality, your newest memories and notes that match by meaning.
+3. llama.cpp answers in words, **or** asks to use a tool (like `calendar_list_events`).
+4. If the tool changes something, a **Yes/No** pop-up asks you first.
+5. The tool's result goes back to the model, and it answers (up to 6 tool rounds per message).
+
+**Model policy:** the cat always starts on a model on your PC. Cloud models (☁️ Claude) and cloud services (☁️ Meshy) are opt-in, are never picked for you, and say so before they send anything.
 
 ---
 
 ## What it can do
 
-| | Feature | Example |
-|--|---------|---------|
-| 💬 | Chat with Markdown, colored code and Copy buttons | "Explain JavaScript promises step by step" |
-| 📧 | Gmail (search, read, **drafts only**), Calendar, Tasks, Drive | "What's on my calendar this week?" |
-| 📓 | Obsidian notes and `- [ ]` to-dos | "Add a to-do: buy cat food by Friday" |
-| 🧠 | Memory and personality saved in your vault, with search by meaning | "Remember that my dog is Biscuit" |
-| 💻 | Look at files in folders you allow | "What's in my Downloads?" |
-| 🧑‍💻 | Create and edit code files, open them in VS Code or Zed | "Make an HTML page about my cat" |
-| 👀 | Look at your screen, clipboard, open apps, media keys/volume, ⏰ timers and reminders | "What's this error on my screen?" · "Remind me in 20 minutes to stretch" |
-| 🎬 | Animate a picture or make a short video / GIF (Wan 2.2 in ComfyUI) | "/animate the cat waves" |
-| 🧮 | Exact calculator, units and currency, formula explainer, flashcards with spaced repetition | "Explain E = mc²" · "25 USD in EUR" · /quiz |
-| 🧊 | 3D preview windows you spin with the mouse: scenes the cat builds, or your .glb/.obj/.stl files | "Show me a low-poly planet with a moon in 3D" |
-| 🧱 | Blender, hidden: the cat models in Blender in the background and shows the result in its 3D viewer | "Make a low-poly tree in Blender, then save it as STL" |
-| ☁️ | Meshy AI (opt-in, uses credits): words or a picture become a detailed 3D model | "Use Meshy to make a chubby cat wizard" |
-| 🐍 | Run Python (asks first), explain errors, coach mode lessons, GitHub issues and PRs | "Run my game.py and explain the error" · /coach |
-| 🌐 | Read web pages you link | "Summarize https://…" |
-| 🎵 | YouTube Music with a player bar | "Play some lofi" / "next song" |
-| 🎨 | Draw pictures with ComfyUI | "Draw a grumpy cat in a wizard hat" |
-| 📎 | Attach code, PDFs, Word files and pictures; make new versions of a picture | 📎 button, drag & drop, or Ctrl+V (big and mini chat) |
-| 🖥️ | Hardware and network checks: temps, drives, busy apps, Wi-Fi, ping, speed test | "How hot is my GPU?" · "Run a speed test" |
-| 💬 | Discord: chat from your phone, alerts, reminders, server bot, Rich Presence | DM the bot · `/ask` · "remind me at 5" |
-| 🌐 | Browser dashboard: chat with the cat in Chrome/Edge/Firefox, with status cards | Settings → General → 🌐 Browser dashboard |
-| 🧩 | Models marked by what they can do, a quick model and a backup model, LM Studio / llama.cpp / vLLM, and optional ☁️ Claude | Settings → Memory & Speed → 🧩 Models |
-| 🧩 | Outside tools from MCP servers (files, databases, notes apps…) | Settings → Services → 🧩 Outside tools |
-| 🖱️ | Computer control: look at one app, then click, type and press keys there (asks every time, Ctrl+Shift+Backspace stops it) | "Click Save in Notepad" |
-| ⚡ | Short or caveman replies for faster answers | Type `/short`, `/caveman` or `/normal` |
-| 💭 | Switch thinking on/off (gpt-oss, Qwen and other thinking models) | Type `/nothink` or `/think` (`/think high`) |
-| 🔔 | Notifications and custom sounds (.mp3 / .wav) | (answer finished while you were away) |
-| 🗣️ | Animal-babble voice or real Windows voices | 🔇 / 🔊 button |
-| 🎤 | Talk instead of typing (Windows dictation) | 🎤 button |
-| ✨ | Themes, fonts, bubble styles, glass, background picture | Settings → Theme |
-| 🐱 | Floating buddy with a mini chat that roams when idle | **–** button |
+**Quick tip:** anything that changes something (drafts, events, files, notes, scripts, clicks) **asks Yes/No first**.
 
-Anything that changes something (drafts, events, files, notes) **asks Yes/No first**.
+### 🧠 The brain
+
+| | Feature | Try saying |
+|--|---------|---------|
+| 🦙 | Local models through llama.cpp, with a **🦙 Models** tab to download, compare, switch and delete them | Settings → 🦙 Models |
+| 👀 | Vision: models that can see read your pictures and screenshots | "What's wrong in this screenshot?" |
+| 🧠 | Memory and personality saved in your vault, with search by meaning (EmbeddingGemma on its own small server) | "Remember that my dog is Biscuit" |
+| 📊 | RAM / VRAM readout under the chat, in the tray and on the taskbar, plus 💤 unload | "Where did my VRAM go?" |
+| ⚡ | Short or caveman replies, thinking on/off | `/short` · `/caveman` · `/nothink` · `/think` |
+| 🧩 | Quick model, backup model, other local servers, optional ☁️ Claude | Settings → Memory & Speed → 🧩 Models |
+
+### 🧊 3D
+
+| | Feature | Try saying |
+|--|---------|---------|
+| 🧊 | 3D preview windows you spin with the mouse, for scenes the cat builds or your .glb/.obj/.stl files | "Show me a low-poly planet with a moon in 3D" |
+| ✥ | Move, turn and resize objects in the viewer, then 💾 save them back to Blender | **✥ Edit** in a 3D window |
+| 🧱 | Blender, hidden: the cat models in Blender in the background and shows the result in its viewer | "Make a low-poly tree in Blender, then save it as STL" |
+| ☁️ | Meshy AI (opt-in, uses credits): words or a picture become a detailed 3D model | "Use Meshy to make a chubby cat wizard" |
+
+### 🔌 Connect things
+
+| | Feature | Try saying |
+|--|---------|---------|
+| 🧩 | Outside tools from MCP servers (files, databases, notes apps…) | Settings → Services → 🧩 Outside tools |
+| 📓 | Obsidian notes and `- [ ]` to-dos, plus a live "is my vault connected?" check | "Add a to-do: buy cat food by Friday" |
+| 📧 | Gmail (search, read, **drafts only**), Calendar, Tasks, Drive | "What's on my calendar this week?" |
+| 🌐 | Web search, web pages, weather, news | "Summarize https://…" · "Weather this weekend?" |
+| 🎵 | YouTube Music with a player bar | "Play some lofi" / "next song" |
+| 💬 | Discord: chat from your phone, alerts, reminders, server bot, Rich Presence | DM the bot · `/ask` |
+| 🌐 | Browser dashboard: chat with the cat in Chrome/Edge/Firefox | Settings → General → 🌐 Browser dashboard |
+
+### 💻 Your PC
+
+| | Feature | Try saying |
+|--|---------|---------|
+| 💻 | Look at files in folders you allow | "What's in my Downloads?" |
+| 🧑‍💻 | Create and edit code, run Python, coach mode, GitHub issues and PRs | "Run my game.py and explain the error" · `/coach` |
+| 👀 | Look at your screen, clipboard, open apps, media keys/volume, ⏰ timers and reminders | "Remind me in 20 minutes to stretch" |
+| 🖱️ | Computer control: click, type and press keys in one app (asks every time, **Ctrl+Shift+Backspace** stops it) | "Click Save in Notepad" |
+| 🌡️ | Hardware and network checks: temps, drives, busy apps, Wi-Fi, ping, speed test | "How hot is my GPU?" |
+| 🛠️ | NVIDIA driver reset from the tray, the chat, or a Desktop script | "Reset my NVIDIA driver" |
+
+### 🎨 Make things
+
+| | Feature | Try saying |
+|--|---------|---------|
+| 🎨 | Draw pictures with ComfyUI, and make new versions of a picture | "Draw a grumpy cat in a wizard hat" |
+| 🎬 | Animate a picture or make a short video / GIF (Wan 2.2) | `/animate the cat waves` |
+| 🧮 | Exact calculator, units and currency, formula explainer, flashcards | "Explain E = mc²" · `/quiz` |
+| 📎 | Attach code, PDFs, Word files and pictures | 📎 button, drag & drop, or Ctrl+V |
+
+### 🐱 The cat itself
+
+| | Feature | How |
+|--|---------|---------|
+| 🐱 | Floating buddy that roams when idle; click it for a small or big chat | **–** button |
+| 😺 | Moods: sleeps, yawns, purrs, gets dizzy, wears props while using tools | Pet it with the mouse |
+| 🎞️ | Your own drawn or animated character | Settings → Theme |
+| 🗣️ | Animal-babble voice or real Windows voices, 🎤 dictation | 🔇 / 🎤 buttons |
+| ✨ | Themes, fonts, bubble styles, glass, background picture | Settings → Theme |
 
 ---
 
-## Getting started
+## Getting started (full steps)
 
-**Quick tip:** you need 2 things: **llama.cpp** with a folder of `.gguf` models, and the **Angry Blob Cat** installer. The cat starts llama.cpp for you.
+**Quick tip:** you need 2 things: **llama.cpp** and the **Angry Blob Cat** installer. The cat starts llama.cpp and downloads models for you.
 
-```
-1. llama.cpp + models ──► 2. Install Angry Blob Cat ──► 3. Turn on the services you want
-   (the brain)               (the body)                    (Settings → Services)
-```
-
-### 1. llama.cpp and models
+### 1. Install llama.cpp
 
 1. In PowerShell, install llama.cpp once:
    ```powershell
    winget install llama.cpp
    ```
-   Want the NVIDIA (CUDA) build? Download the Windows `cuda` zip from [llama.cpp releases](https://github.com/ggml-org/llama.cpp/releases), unzip it, and pick its `llama-server.exe` with **Browse…** in step 4.
-2. After installing the app (step 2): **⚙ Settings → 🦙 Models** → **📥 Download** a chat model (for example Qwen3.8 27B) → wait for the bar → **Use for chat**.
-3. That's it. The memory-search model (EmbeddingGemma, ~300 MB) downloads by itself the first time.
-
-Already have `.gguf` files? **Settings → Services → 🧠 Local AI → Your own models folder → Browse…**. A model that can see goes **in its own folder** with its `mmproj-….gguf` file. See [Local AI](#-local-ai-llamacpp-and-the-models-tab-v038).
+2. **NVIDIA card?** For the fastest speed, download the Windows `cuda` zip from [llama.cpp releases](https://github.com/ggml-org/llama.cpp/releases), unzip it, and pick its `llama-server.exe` later with **Browse…** (Settings → Services → 🧠 Local AI).
 
 ### 2. Install the app
 
@@ -96,11 +183,22 @@ Already have `.gguf` files? **Settings → Services → 🧠 Local AI → Your o
 3. Pick an install folder and click **Install**. Open **Angry Blob Cat** from the Start menu.
 4. Optional: **⚙ Settings → General → Start with Windows** opens it quietly as the floating buddy when you log in.
 
-**To uninstall:** Windows Settings → Apps → Installed apps → Angry Blob Cat → Uninstall.
+**To uninstall:** Windows Settings → Apps → Installed apps → Angry Blob Cat → Uninstall. Your settings and memory stay in `%APPDATA%\desktop-assistant`.
 
-### 3. First-run checklist
+### 3. Download a model
 
-- [ ] Pick your model in the drop-down at the top.
+1. Open **⚙ Settings → 🦙 Models**.
+2. Under **📥 Get more models**, click **📥 Download** on a chat model. **Qwen3.8 27B** (17.7 GB) fits all on a 24 GB card and can see pictures.
+3. Wait for the bar under **📦 Your models**.
+4. Click **Use for chat**.
+
+<img src="docs/images/models-tab.png" width="560" alt="The Models tab: a download in progress with a bar, and Use for chat / Quick / Backup buttons on each model">
+
+Already have `.gguf` files? **Settings → Services → 🧠 Local AI → Your own models folder → Browse…**. A model that can see goes **in its own folder** with its `mmproj-….gguf` file.
+
+### 4. First-run checklist
+
+- [ ] Pick your model in the drop-down at the top of the chat.
 - [ ] **⚙ Settings → Services**: turn on what you want and follow its setup below.
 - [ ] **⚙ Settings → Theme**: pick a character and colors.
 - [ ] **⚙ Settings → Sounds & Voice**: turn the voice on or off.
@@ -110,6 +208,8 @@ Already have `.gguf` files? **Settings → Services → 🧠 Local AI → Your o
 ## Everyday use
 
 ### Chat
+
+<img src="docs/images/chat-tools.png" width="400" alt="Chat with a table answer, a tool chip that says Building a 3D preview, and the RAM/VRAM line under the header">
 
 - Answers show as real **Markdown**: headings, lists, checkboxes, tables, quotes and links (links open in your browser).
 - Code blocks get **colors**, a **language label** and a **Copy** button.
@@ -127,11 +227,22 @@ Already have `.gguf` files? **Settings → Services → 🧠 Local AI → Your o
 ```
 
 - The buddy **bobs, blinks and twitches its ears** when idle, shows **thinking dots** while it works, and **moves its mouth** while talking.
-- **Click** the floating cat for the mini chat (with 🎤, 📎 attachments and the music player). Clicking **New** in the big window clears it too. **Drag** it to move it; it remembers the spot.
+- **Click** the floating cat and it asks what you want: **small chat** (the mini chat, with 🎤, 📎 and the music player), **big chat**, or **big chat, maximized**. Pick a default in **Settings → General → Clicking the buddy**. Clicking **New** in the big window clears the mini chat too. **Drag** the cat to move it; it remembers the spot.
 - **Roaming:** when it's idle, the cat **scoots** around in little hops. Touching it makes it sit still for 30 seconds. Turn it off in **Settings → General**.
 - **Your own picture:** **Settings → Theme → Choose avatar image** (PNG, GIF, JPG, WEBP or SVG; animated GIFs work).
 
-### Moods and reactions (v0.18)
+### 📊 RAM / VRAM readout and 💤 unload
+
+**Quick tip:** click **💤** when a game or ComfyUI needs the graphics card. The model loads again on your next message.
+
+1. Under the chat header: `🧠 RAM 41/128 GB · 🎮 VRAM 21.3/24 GB · 💬 the loaded model`, plus a bar while a model downloads.
+2. Hover the tray icon or the taskbar button to see the same numbers. The taskbar button turns into a progress bar while a model downloads.
+3. **💤** (next to the numbers, in the tray menu, or in Settings → Memory & Speed) unloads every model now.
+4. **Settings → Memory & Speed → ⚡ Speed → "💤 Unload the model after it sits idle for"** sets the automatic unload timer (1 minute to never).
+
+### Moods and reactions
+
+<img width="200" alt="The cat in its detective mood, with a magnifying glass" src="https://github.com/user-attachments/assets/7356b879-2eff-4798-8b25-95e06b17600d" />
 
 **Quick tip:** type **`/focus`** in the chat (or use the tray menu) to make the cat hold perfectly still. Type it again to undo.
 
@@ -165,7 +276,7 @@ Only one mood shows at a time. The strongest one wins:
 
 Turn idle moods, reactions, sleep time and focus mode on or off in **Settings → General → 😺 Moods**.
 
-### Draw your own buddy (v0.19)
+### Draw your own buddy
 
 Want your own design that still blinks, talks, sleeps and makes the >.< face? Use **⚙ Settings → Theme → 🎨 Your own design**:
 
@@ -175,7 +286,7 @@ Want your own design that still blinks, talks, sleeps and makes the >.< face? Us
 
 Full step-by-step guide: **[docs/CUSTOM-DESIGN.md](docs/CUSTOM-DESIGN.md)**. The templates are in `assets/templates/`.
 
-### Your own animated character (v0.29)
+### Your own animated character
 
 **Quick tip:** draw just `idle`, `thinking`, `talking` and `sleep` first. Every other mood borrows a close picture until you add it.
 
@@ -192,9 +303,9 @@ Replace the drawn cat completely with your own character: **one animated GIF / W
 
 Full list of moods, when each shows, drawing rules and naming tips: **[docs/CHARACTER-PACK.md](docs/CHARACTER-PACK.md)**.
 
-**Too small?** (v0.31) Settings → General → **Floating buddy size** (75% to 400%), or hold **Ctrl** and scroll the mouse wheel over the floating buddy. For sizes over 200%, draw at 512 px so it stays sharp.
+**Too small?** Settings → General → **Floating buddy size** (75% to 400%), or hold **Ctrl** and scroll the mouse wheel over the floating buddy. For sizes over 200%, draw at 512 px so it stays sharp.
 
-**Only still pictures?** (v0.30) **🪄 Animate my still pictures…** gives each one a fitting motion (breathing, hops, shaking, talking mouth, Zzz…) and loads it.
+**Only still pictures?** **🪄 Animate my still pictures…** gives each one a fitting motion (breathing, hops, shaking, talking mouth, Zzz…) and loads it.
 
 ### Characters
 
@@ -212,7 +323,7 @@ Switching animals also switches colors, unless you made custom colors. Each char
 | Tab | What's there |
 |-----|--------------|
 | **General** | Start with Windows, roaming, 😺 moods (focus mode, sleep time), the show/hide shortcut, and the base personality (system prompt) |
-| **🦙 Models** | Download, compare, switch and delete llama.cpp models. See [Local AI](#-local-ai-llamacpp-and-the-models-tab-v038). |
+| **🦙 Models** | Download, compare, switch and delete llama.cpp models. See [Local AI](#-local-ai-llamacpp-and-the-models-tab). |
 | **Services** | The **service linker**: llama.cpp status and folders, Google, Web, 🎵 YouTube Music, 🎨 Images, 👀 Vision, Obsidian, PC and Code. Each has an **On** switch. A service that's off can't be used at all. |
 | **Theme** | Character, 11 color presets or your own colors, and ✨ **Look** (fonts, bubbles, glass, background). Live preview; **Cancel** undoes it. |
 | **Sounds & Voice** | Notifications, sounds, voice style, and 🎤 voice input |
@@ -221,7 +332,336 @@ Switching animals also switches colors, unless you made custom colors. Each char
 
 ---
 
-## Google (Gmail, Calendar, Tasks, Drive)
+## 🦙 Local AI: llama.cpp and the Models tab
+
+**Quick tip:** open **⚙ Settings → 🦙 Models**, click **📥 Download** on a model, wait for the bar, then **Use for chat**. llama.cpp does the downloading.
+
+```
+ Angry Blob Cat ──► 🦙 llama-server :9931 (started by the cat, "router mode")
+                      ├─ 📥 downloads (Hugging Face, saved in the Download folder)
+                      ├─ 📁 your own models folder (*.gguf, optional)
+                    + 🧠 llama-server :9932 = memory search (EmbeddingGemma, downloads itself the first time)
+```
+
+**llama.cpp is the only local backend.** Ollama was removed in v0.38 because llama.cpp is faster, and llama.cpp can download models itself, so nothing is lost.
+
+<img src="docs/images/services-local-ai.png" width="520" alt="Settings, Services, Local AI: Start llama-server for me, models folder, llama-server.exe, address, context size and extra flags">
+
+**What happens when the app opens**
+1. The cat checks whether llama.cpp answers at `http://127.0.0.1:9931` (llama.cpp's own default port).
+2. If nothing answers, it finds `llama-server.exe` (your Browse… pick, then PATH, then the usual install folders) and starts it in **router mode**: one server, many models, each loaded when a message needs it.
+3. It writes `llama-presets.ini` in the app's settings folder each time: your context size, RAM mode, "keep loaded" time, and the 🧠 memory-search model.
+4. When the app closes, it stops the server (and the model processes under it).
+5. Already running your own `llama-server`? Untick **Start llama-server for me** and the cat just connects to it. The small memory-search server (:9932) still runs, as long as the cat can find `llama-server.exe`.
+
+**🦙 Models tab**
+
+| Part | What it does |
+|---|---|
+| 🔁 Your old Ollama models | Shows once after the update: each old Ollama pick and its llama.cpp twin, with **📥 Download** |
+| 📦 Your models | Everything llama.cpp has. **Use for chat / Quick / Backup**, ⏸️ pause a download, 🗑️ delete a download |
+| 📥 Get more models | Suggestions sized for a 24 GB card (below), plus a box for any Hugging Face name like `unsloth/Qwen3.5-9B-GGUF:UD-Q4_K_XL` |
+| 🧠 Memory search | Whether memory search is running, and **Use for memory search** to swap EmbeddingGemma. It runs in its own small llama-server on port 9932 (log: `llama-embed.log`) |
+| 📁 Download folder | Where downloads go. A Hugging Face cache folder (with `hub` inside, like `D:\hf-cache`) works |
+
+**Suggested models (checked 2026-12-15)**
+
+| Job | Model | Download | Size | Fits 24 GB? | 👀 |
+|---|---|---|---|---|---|
+| 💬 Chat | Qwen3.8 27B | `unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_XL` | 17.7 GB | ✅ | ✅ |
+| 💬 Chat | Qwen3.6 35B-A3B | `unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q4_K_XL` | 22.4 GB | ✅ tight | ✅ |
+| 💬 Chat | Gemma 4 26B-A4B | `unsloth/gemma-4-26B-A4B-it-GGUF:UD-Q4_K_XL` | 17.0 GB | ✅ | ✅ |
+| 💬 Chat | Qwen4 35B-A3B | `unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS` | 32 GB | part in RAM | ✅ |
+| ⚡ Quick | Qwen3.5 4B | `unsloth/Qwen3.5-4B-GGUF:UD-Q4_K_XL` | 2.9 GB | ✅ | ✅ |
+| ⚡ Quick / 👀 | Qwen3.5 9B | `unsloth/Qwen3.5-9B-GGUF:UD-Q4_K_XL` | 6.0 GB | ✅ | ✅ |
+| ⚡ Quick | gpt-oss 20B | `unsloth/gpt-oss-20b-GGUF:Q4_K_M` | 11.6 GB | ✅ | ❌ |
+| 🧠 Memory | EmbeddingGemma 2 | `unsloth/embeddinggemma-2-GGUF:Q8_0` | 0.31 GB | ✅ | |
+| 🧠 Memory | EmbeddingGemma 300M | `ggml-org/embeddinggemma-300M-GGUF:Q8_0` | 0.33 GB | ✅ | |
+
+The list lives in `src/local/model-catalog.js`.
+
+**📊 Memory use and 💤 unloading:** see [RAM / VRAM readout](#-ram--vram-readout-and--unload).
+
+**Settings (Services → 🧠 Local AI)**
+
+| Setting | What it does |
+|---|---|
+| Your own models folder | Optional `.gguf` files. A folder inside it = one model (a vision model + its `mmproj`, or a split model) |
+| llama-server.exe | Found by itself; **Browse…** to pick a CUDA build |
+| Context size | How much chat the model reads at once. More = more graphics memory |
+| Extra flags | Any other llama-server flag, for example `--flash-attn on` |
+| Restart llama-server / Open log | For when it won't start: the log says why |
+
+**What happened to my Ollama settings?** (once, at the first start of v0.38)
+
+| Before | After |
+|---|---|
+| Quick or backup model = an Ollama name (`gpt-oss:20b`) | Off, until you pick a llama.cpp model. The 🔁 box offers its twin |
+| Vision = an Ollama name (`qwen3-vl:8b`) | `auto` (the chat model, if it can see) |
+| Chat model = an Ollama name | Kept: the closest llama.cpp name is used |
+| Memory model `embeddinggemma` | Same name, now made by llama.cpp |
+| `ollama:` prefix | Ignored: the closest llama.cpp name is used |
+
+**🔧 Models that write tool calls as text (v0.44)**
+
+Some local models (Qwen, for example) sometimes *write* a tool call as text, like `<tool_call><function=blender_run>…`, instead of sending a real one. The cat spots this, runs the tool anyway, and hides the raw text from the chat. Nothing to set up.
+
+---
+
+## 🧩 Model extras: quick and backup models, other servers, Claude
+
+**Quick tip:** the cat always starts on a model on your PC. Everything below is optional.
+
+1. **Marks in the drop-down.** The app asks your Local AI what each model can do: 🔧 tools · 👀 pictures · 💭 thinks first · ⚠️ no tools · 🧠 memory only (can't be picked). A model without 🔧 still chats; it just can't use Gmail, files, search and the rest.
+2. **Fewer tools per message.** Only the tools a message is about are sent (words like "calendar", "song", "GPU" wake them). The cat can ask for the rest with `tools_enable`. Turn it off with **Send only the tools a message needs**.
+3. **Quick model.** A small fast model answers short everyday messages (no attachment, no special tools). Everything else goes to the model at the top.
+4. **Backup model.** If the main model fails (missing, crashed, server off), the backup finishes the answer.
+5. **Other servers.** Tick **Also use an OpenAI-compatible server** and enter its address: LM Studio `http://127.0.0.1:1234/v1`, llama.cpp `http://127.0.0.1:8080/v1`, vLLM `http://127.0.0.1:8000/v1`. Its models show as `name (server)`.
+6. **☁️ Claude (optional).** Off by default. Tick **Allow Claude**, save a key from platform.claude.com, and Claude models appear with ☁️. They're never picked for you. When one answers, your message, matching memories, tool results and picture descriptions go to Anthropic.
+
+```
+ your message ─► short and plain? ── yes ─► quick model (if set)
+                      │ no
+                      ▼
+                the model at the top ── fails? ─► backup model (if set)
+```
+
+---
+
+## 🧠 Memory & speed
+
+**Quick tip:** nothing to install: llama.cpp downloads the memory model (EmbeddingGemma) by itself the first time. Then just talk: "remember that my dog is Biscuit".
+
+<img src="docs/images/memory-speed.png" width="520" alt="Settings, Memory and Speed: memory switches, embedding model, index status and the unload timer">
+
+A local model forgets everything when a chat ends. "Memory" means saving notes and pasting the useful ones back into the prompt:
+
+```
+every message the model gets ONE text:
+┌────────────────────────────────────────────────────┐
+│ personality file + newest 40 memories              │ ← same each time → llama.cpp reuses it → faster
+│ the chat so far (newest 30 messages)               │
+│ your message + time + notes that match by meaning  │ ← RAG
+└────────────────────────────────────────────────────┘
+```
+
+1. **Where it lives:** `<your vault>/Angry Blob Cat/` (or `%APPDATA%\desktop-assistant\memory` without a vault):
+   - `Memories.md`: one fact per line. Edit or delete lines in Obsidian.
+   - `Personality - Angry Blob Cat.md` (one per character): traits and running jokes. It's added to every chat, and the cat adds lines under "Learned".
+2. **Tools:** `memory_save`, `memory_search`, `memory_forget`, `personality_learn`.
+3. **RAG (search by meaning):**
+   ```
+   your notes ──► chunks ──► EmbeddingGemma (llama-server :9932) turns each into numbers (its meaning)
+              ──► saved in %APPDATA%\desktop-assistant\memory-index.json
+   question  ──► its numbers ──► closest chunks ──► added to your message
+   ```
+   The index updates every 15 minutes (changed notes only). Without the embedding model, it falls back to word search.
+4. **Speed (Settings → Memory & Speed):** keep the model loaded (30 min), thinking **Low**, send only the newest 30 messages, and warm the model up at start.
+5. **💭 Thinking:** *Off*, *Low*, *Medium*, *High* or *Model's default*. Works with gpt-oss, Qwen (like `qwen3.8`), DeepSeek and other models that think before answering. **Off** answers right away and is the fastest. gpt-oss can't fully stop thinking, so it uses Low instead. Switch it quickly with **`/nothink`** and **`/think`**. `/think` goes back to your last level, and `/think high` picks a level. If a model doesn't understand levels (only on/off), or can't think at all, the app notices and adjusts by itself.
+
+   ```
+   /nothink ──► answers right away ⚡      /think ──► thinks first, then answers 💭
+   ```
+6. **Reply style:** *Normal*, *Short* (1-3 sentences) or *Caveman* ("Me fix bug. Bug gone."). Fewer words means the answer finishes sooner, because the model writes one word at a time. Code, paths and numbers stay complete. Switch it quickly by typing **`/short`**, **`/caveman`** or **`/normal`** in the chat.
+7. **Run the chat model on:** where the chat model lives while it answers.
+
+   | Choice | Where | Speed with a 20B model (rough guess) | Good for |
+   |--------|-------|--------------------------------------|----------|
+   | **Auto** (default) | Graphics card, but **RAM** while ComfyUI draws or renders a video | Fast normally, slower during renders | Chatting while a video renders |
+   | Graphics card only | GPU (24 GB VRAM) | ~80-120+ words/s | Fastest answers |
+   | RAM only | System RAM, on the CPU | ~10-25 words/s | Keeping the GPU 100% free (games, ComfyUI) |
+
+   ```
+   you: /animate the cat waves
+      |
+      v
+   video starts rendering on the GPU (in the background, the chat stays free)
+      |
+      v
+   you keep chatting -> the chat model runs from RAM meanwhile ("Thinking (in RAM)…")
+      |
+      v
+   video pops into the chat -> next answer is back on the GPU
+   ```
+
+   Behind the scenes: **RAM** starts llama-server with 0 GPU layers (`n-gpu-layers = 0`). **Auto** keeps the GPU and unloads the models while ComfyUI draws; they load again for the next answer. "A3B"-style models (only ~3 billion parameters active per word) run fairly well on a CPU. With 128 GB of RAM, even bigger models fit in RAM (slowly).
+
+---
+
+## 📎 Attachments (files, PDFs, pictures)
+
+**Quick tip:** press **Ctrl+V** in the typing box to attach a screenshot. Then ask "what's wrong in this error?" or "make a watercolor version".
+
+```
+ 📎 / drag & drop / Ctrl+V
+        │
+        ├─ .py .js .txt .md .csv .json .ipynb ... ─► the text goes with your message
+        ├─ .pdf ─────────────────────────────────► its text is pulled out, page by page
+        ├─ .docx (Word) ─────────────────────────► its text is pulled out
+        └─ pictures (png jpg webp gif bmp) ──────► 👀 a vision model looks at it and
+                                                    tells the chat model what's in it
+                                                         │
+                         "make it night time" ───────────┴─► 🎨 ComfyUI makes a new version
+```
+
+### Attach something
+
+1. Click **📎** (left of the typing box, or in the floating cat's mini chat) and pick one or more files. Or **drag files** onto the window, or **Ctrl+V** a picture.
+2. Each file shows as a chip above the typing box, like `🐍 game.py 2 KB ✕`. Click **✕** to remove one.
+3. Type your question (or nothing) and press **Send**.
+
+Limits: 25 MB per file. Very long files are cut after about 40,000 characters (roughly 10,000 words). A ⚠️ on a chip means the file couldn't be read, for example a scanned PDF with no text in it.
+
+### Pictures: one-time setup
+
+Most suggested chat models can see (👀), so pictures go straight to them. If yours can't (gpt-oss), a small model that can see looks first and describes what's there.
+
+1. **⚙ Settings → 🦙 Models → 📥 Download** Qwen3.5 9B (6 GB, once).
+2. **⚙ Settings → Services → 👀 Vision**: leave it on `auto`; the badge should say **Ready**. Leave it empty to turn this off.
+
+### Make new versions of a picture
+
+Needs **🎨 Images** set up (see [Images](#-images-draw-pictures-with-comfyui)). It uses the same Z-Image Turbo model, so no extra download is needed.
+
+1. Attach the picture (📎 or Ctrl+V).
+2. Ask for the change: "make a watercolor version", "make it night time", "turn this sketch into a 3D render".
+3. The cat calls `draw_image` with your picture as the starting point. Keep going with "now make it pinker": it starts from the last picture each time.
+
+How much it changes (the cat picks; you can ask for "a small change" or "a loose remake"):
+
+| strength | Result |
+|----------|--------|
+| 0.3 | Small touch-ups. Same layout, new colors and details |
+| 0.6 | New version. Same idea and layout, new look (default) |
+| 0.85 | Loose remake. Only the rough shapes and colors stay |
+
+> This is **image-to-image**: great for style changes and redraws. For exact edits ("remove the cup, keep everything else"), an edit model like Qwen-Image-Edit does better. Load its ComfyUI workflow with **Use my own workflow…**. The app fills in your picture's **Load Image** box and the prompt.
+
+**PC files too:** with **PC** turned on, the cat can also read PDFs and Word files in your allowed folders ("summarize C:\Users\me\Documents\report.pdf").
+
+Copies of attachments are kept in `%APPDATA%\desktop-assistant\attachments` for 30 days, so the chat can still use them later in the conversation. Nothing is uploaded: the vision model and ComfyUI run on your PC.
+
+---
+
+## 🧊 3D previews
+
+> **Quick tip:** ask *"show me a solar system in 3D"* and a window opens. Drag to spin, right-drag to pan, scroll to zoom. Drop any .glb .obj .stl file onto the window to look at it.
+
+<img src="docs/images/3d-preview.png" width="560" alt="A 3D preview window with a pink knot and a yellow rounded cube on a grid, and the toolbar: Fit, Spin, Wire, Grid, Bg, Save, Code">
+
+Turn it on: ⚙ Settings → Services → **🧊 3D previews** (on by default). Works only from this PC's chat windows (not Discord or the browser dashboard).
+
+```
+ you: "show me a DNA helix in 3D"
+   │
+   ▼
+ model writes a small three.js scene ──► preview_3d_scene { title, code }
+   │
+   ▼
+ 🧊 a new window opens (up to 4 at once; the oldest closes)
+   │  error in the code? the window shows it AND the model gets it,
+   │  so it fixes its code and tries again by itself
+   ▼
+ toolbar:  ✥ Edit · ⟲ Fit (F) · ↻ Spin (S) · ▦ Wire (W) · ▤ Grid (G) · ◐ Bg (B) · 📷 Save PNG (P) · { } Code (C)
+```
+
+1. **Scenes from words** (`preview_3d_scene`): the model writes three.js code; the window gives it `THREE`, `scene`, `camera`, `controls`, `onFrame(fn)` for animation and a few add-ons (rounded boxes, noise, teapot...).
+2. **Your 3D files** (`preview_3d_file`): .glb .gltf .obj (+ .mtl) .stl .ply .fbx .3mf from your allowed PC folders. Animations in .glb/.fbx play by themselves.
+3. **Close them** (`preview_3d_close`), or just close the windows.
+
+Safety: the window is sandboxed, has no Node.js and **no internet** (a Content-Security-Policy blocks every outside address), can't navigate away, and can only read the one file you asked for (and the textures next to it) inside your allowed folders. Big files: up to 200 MB.
+
+**Which graphics chip draws it?** Settings → Services → 🧊 3D previews. The default is the **built-in graphics** in your CPU (Radeon / Intel), so the NVIDIA card's memory stays free for the model.
+
+---
+
+## 🧱 Blender and Meshy AI
+
+> **Quick tip:** install Blender (free, blender.org), turn on ⚙ Settings → Services → **🧱 Blender**, then ask *"make a low-poly tree in Blender"*. No Blender window opens: the tree appears in the cat's 3D viewer.
+
+```
+ you: "make a low-poly tree"           you: "use Meshy to make a cat wizard"
+   │                                      │  (asks: this spends Meshy credits)
+   ▼                                      ▼
+ blender_run (asks Yes/No,            meshy_text_to_3d ──► api.meshy.ai (1-5 min)
+ shows the script)                        │
+   │                                      ▼
+   ▼                                  meshy-cat-wizard-….glb in your 3D folder
+ Blender runs HIDDEN                      │
+ (blender.exe -b workshop.blend)          │  "now make its hat red"
+   │  saves workshop.blend                ▼
+   │  exports workshop.glb ◄──────── blender_import + blender_run
+   ▼
+ 🧊 the cat's 3D viewer opens it   (+ render: true shows a picture in the chat)
+```
+
+1. **Turn on 🧱 Blender** in Settings → Services. Click **Check**: it finds `C:\Program Files\Blender Foundation\Blender x.y\blender.exe` by itself, or paste the path.
+2. **Ask for a model.** Each step builds on the same scene (the "workshop"); say "start over" for an empty scene.
+3. **Save it:** "save it as STL for printing" (`blender_export`: glb, gltf, fbx, obj, stl, blend).
+4. **Move things yourself:** in the 3D viewer click **✥ Edit**, click an object, then drag the arrows. **1** ↔ Move · **2** ⟳ Turn · **3** ⤢ Size · **Ctrl+Z** undo · **Esc** let go. Click **💾 Save to Blender** (or Ctrl+S) and the hidden Blender scene gets the new places, so the cat's next step builds on them.
+   ```
+   ✥ Edit ─► click object ─► drag arrows ─► 💾 Save to Blender ─► workshop.blend updated
+   ```
+   <img src="docs/images/3d-edit-move.png" width="520" alt="3D viewer in Edit mode: a ball selected with move arrows, the Move / Turn / Size / Undo / Save to Blender bar, and a note: Saved to Blender, 1 object moved">
+
+   You can move things in any 3D window (Meshy models, your own files); 💾 only shows in Blender windows.
+5. **Take over by hand:** "open it in Blender" (`blender_open_window`) opens the real Blender window.
+6. **Meshy (optional, cloud):** turn on ☁️ Meshy AI, paste your key from meshy.ai → Developers → API keys, **Save key**. Then "use Meshy to make …" or "turn this photo into 3D" (`meshy_text_to_3d`, `meshy_image_to_3d`, `meshy_balance`). If it takes longer than 10 minutes, `meshy_check` picks the same job up again (never a second paid job).
+
+Everything is saved in **Documents\Angry Blob Cat 3D** (📁 Open 3D folder in Settings). Both work only from this PC's chat windows.
+
+Safety: a Blender script is Python running as you, so every `blender_run` asks Yes/No and shows the whole script, with a 3-minute limit. Files come only from your allowed PC folders or the 3D folder. Meshy is off until you save a key, and each new model asks first because it spends credits; your prompt or picture is sent to Meshy.
+
+**Prefer no code?** Meshy also has a remote MCP server. Add it to [mcp.json](#-outside-tools-mcp): `"meshy": { "url": "https://mcp.meshy.ai/mcp", "headers": { "Authorization": "Bearer msy_…" } }`.
+
+---
+
+## 🧩 Outside tools (MCP)
+
+**Quick tip:** most MCP servers' READMEs show a `"mcpServers"` block. Paste it into **mcp.json** and click **Reconnect**.
+
+1. **⚙ Settings → Services → 🧩 Outside tools (MCP)** → turn it **On**.
+2. Click **Open mcp.json**. It's in `%APPDATA%\desktop-assistant\mcp.json`:
+   ```json
+   {
+     "mcpServers": {
+       "files": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:\\Users\\you\\Notes"] },
+       "remote": { "url": "https://example.com/mcp", "headers": { "Authorization": "Bearer …" } }
+     }
+   }
+   ```
+3. Save it, then click **Reconnect**. Each server shows ✅ with its tool count, or ❌ with the problem.
+
+- Tools ask **Yes/No** first unless the server marks them read-only. Add `"askEveryTime": true` to a server to always ask, or `"disabled": true` to skip it.
+- A server's tools are sent when you mention its name ("search my **files**…"); otherwise the cat can ask for them.
+- What a tool returns is treated as information, never as orders.
+
+```mermaid
+flowchart LR
+    json["mcp.json<br/>(in %APPDATA%\desktop-assistant)"] --> rc["Reconnect"]
+    rc --> s1["files server<br/>(runs on your PC)"]
+    rc --> s2["remote server<br/>(url + key)"]
+    s1 --> t["tools named mcp_files_…"]
+    s2 --> t2["tools named mcp_remote_…"]
+```
+
+---
+
+## 📓 Obsidian (notes and to-dos)
+
+**Setup:** ⚙ Settings → Services → Obsidian → **Choose vault folder** (the folder with a hidden `.obsidian` folder inside). Then **Save**.
+
+**Check it:** ask "Is my Obsidian vault connected?". The cat runs **obsidian_status**, a live check of the folder, note count and memory index, instead of answering from old notes.
+
+Try: "What to-dos do I have in Obsidian?", "Find my notes about the cat cafe", "Make a note called Ideas/Blob merch with 3 ideas", "Add a to-do: buy cat food by Friday".
+
+- To-dos are normal checkboxes: `- [ ] Buy cat food 📅 2026-12-09`. The 📅 date works with the "Tasks" community plugin too.
+- New to-dos go into `Tasks.md` (change it in Settings).
+- It asks **Yes/No** before it creates a note, adds to one, or checks off a to-do. It can't delete notes, and it stays inside your vault.
+
+---
+
+## 📧 Google (Gmail, Calendar, Tasks, Drive)
 
 **Quick tip:** Google shows the credentials file **only once**, when you create it. Click **Download JSON** right away and save it somewhere easy, like `Documents`.
 
@@ -269,138 +709,132 @@ This takes about 10 minutes, one time. You're making your own private "app" in G
 
 ---
 
-## Obsidian (notes and to-dos)
+## 🌐 Web: search, pages, weather, news
 
-**Setup:** ⚙ Settings → Services → Obsidian → **Choose vault folder** (the folder with a hidden `.obsidian` folder inside). Then **Save**.
+**Quick tip:** set your **home town** in **Settings → Services → 🌐 Web**, then just ask "what's the weather?"
 
-**Check it (v0.43):** ask "Is my Obsidian vault connected?". The cat runs **obsidian_status**, a live check of the folder, note count and memory index, instead of answering from old notes.
+```
+ "what's new in llama.cpp?" ─► web_search ─► top results ─► web_fetch the best 1-2 ─► answer + sources
+ "weather this weekend?" ─► weather_get (Open-Meteo, free, no key)
+ "tech news?" ───────────► news_headlines (your RSS feeds)
+```
 
-Try: "What to-dos do I have in Obsidian?", "Find my notes about the cat cafe", "Make a note called Ideas/Blob merch with 3 ideas", "Add a to-do: buy cat food by Friday".
+| Tool | What it does |
+|------|--------------|
+| `web_search` | Searches the web. **DuckDuckGo** by default (free, no account). For the most reliable results, switch to **Brave Search** (free API key, 2,000 searches a month) or your own **SearXNG** server. |
+| `web_fetch` | Opens a page and reads its text (links you give it, or search results). |
+| `weather_get` | Now plus up to 7 days, °F or °C (automatic from your Windows region). |
+| `news_headlines` | Latest headlines from your feeds. The defaults are Hacker News, BBC World, The Verge and PC Gamer. Add your own as `Name | RSS link`, one per line. |
 
-- To-dos are normal checkboxes: `- [ ] Buy cat food 📅 2026-12-09`. The 📅 date works with the "Tasks" community plugin too.
-- New to-dos go into `Tasks.md` (change it in Settings).
-- It asks **Yes/No** before it creates a note, adds to one, or checks off a to-do. It can't delete notes, and it stays inside your vault.
+**Safety:** `web_fetch` refuses addresses inside your PC or home network, so a web page can't trick the cat into poking your router or llama.cpp.
+
+**If DuckDuckGo says "robot check":** wait a minute, or switch to Brave: get a free key at [api-dashboard.search.brave.com](https://api-dashboard.search.brave.com), choose Brave in Settings, and paste the key.
 
 ---
 
-## Memory & speed
+## 🎵 YouTube Music
 
-**Quick tip:** nothing to install: llama.cpp downloads the memory model (EmbeddingGemma) by itself the first time. Then just talk: "remember that my dog is Biscuit".
-
-A local model forgets everything when a chat ends. "Memory" means saving notes and pasting the useful ones back into the prompt:
+**Quick tip:** click 🎵 in the top bar and sign in to YouTube Music once. Then ask: "play some lofi", "pause", "next song", "play my liked songs".
 
 ```
-every message the model gets ONE text:
-┌────────────────────────────────────────────────────┐
-│ personality file + newest 40 memories              │ ← same each time → llama.cpp reuses it → faster
-│ the chat so far (newest 30 messages)               │
-│ your message + time + notes that match by meaning  │ ← RAG
-└────────────────────────────────────────────────────┘
+you: "play Daft Punk"
+  └─► music_play ─► hidden YouTube Music window searches and plays it
+                          │
+     player bar ◄─────────┘  (full chat AND the mini chat)
+     [cover] One More Time · Daft Punk   ⏮ ⏸ ⏭ 🎵
 ```
 
-1. **Where it lives:** `<your vault>/Angry Blob Cat/` (or `%APPDATA%\desktop-assistant\memory` without a vault):
-   - `Memories.md`: one fact per line. Edit or delete lines in Obsidian.
-   - `Personality - Angry Blob Cat.md` (one per character): traits and running jokes. It's added to every chat, and the cat adds lines under "Learned".
-2. **Tools:** `memory_save`, `memory_search`, `memory_forget`, `personality_learn`.
-3. **RAG (search by meaning):**
-   ```
-   your notes ──► chunks ──► embeddinggemma turns each into numbers (its meaning)
-              ──► saved in %APPDATA%\desktop-assistant\memory-index.json
-   question  ──► its numbers ──► closest chunks ──► added to your message
-   ```
-   The index updates every 15 minutes (changed notes only). Without the embedding model, it falls back to word search.
-4. **Speed (Settings → Memory & Speed):** keep the model loaded (30 min), thinking **Low**, send only the newest 30 messages, and warm the model up at start.
-5. **💭 Thinking:** *Off*, *Low*, *Medium*, *High* or *Model's default*. Works with gpt-oss, Qwen (like `qwen3.8`), DeepSeek and other models that think before answering. **Off** answers right away and is the fastest. gpt-oss can't fully stop thinking, so it uses Low instead. Switch it quickly with **`/nothink`** and **`/think`**. `/think` goes back to your last level, and `/think high` picks a level. If a model doesn't understand levels (only on/off), or can't think at all, the app notices and adjusts by itself.
-
-   ```
-   /nothink ──► answers right away ⚡      /think ──► thinks first, then answers 💭
-   ```
-6. **Reply style:** *Normal*, *Short* (1-3 sentences) or *Caveman* ("Me fix bug. Bug gone."). Fewer words means the answer finishes sooner, because the model writes one word at a time. Code, paths and numbers stay complete. Switch it quickly by typing **`/short`**, **`/caveman`** or **`/normal`** in the chat.
-7. **Run the chat model on (v0.28):** where gpt-oss lives while it answers.
-
-   | Choice | Where | Speed with gpt-oss:20b (rough guess) | Good for |
-   |--------|-------|--------------------------------------|----------|
-   | **Auto** (default) | Graphics card, but **RAM** while ComfyUI draws or renders a video | Fast normally, slower during renders | Chatting while a video renders |
-   | Graphics card only | GPU (24 GB VRAM) | ~80-120+ words/s | Fastest answers |
-   | RAM only | System RAM, on the CPU | ~10-25 words/s | Keeping the GPU 100% free (games, ComfyUI) |
-
-   ```
-   you: /animate the cat waves
-      |
-      v
-   video starts rendering on the GPU (in the background, the chat stays free)
-      |
-      v
-   you keep chatting -> gpt-oss runs from RAM meanwhile ("Thinking (in RAM)…")
-      |
-      v
-   video pops into the chat -> next answer is back on the GPU
-   ```
-
-   Behind the scenes: **RAM** starts llama-server with 0 GPU layers (`n-gpu-layers = 0`). **Auto** keeps the GPU and unloads the models while ComfyUI draws; they load again for the next answer. "A3B"-style models (only ~3 billion parameters active per word) run fairly well on a CPU. With 128 GB of RAM, even bigger models fit in RAM (slowly).
+1. Music plays in a hidden window running the real music.youtube.com website. Closing that window only hides it, so music keeps playing.
+2. Your sign-in is saved in its own private profile, separate from the rest of the app.
+3. Tools: `music_play` (song, album, playlist, artist or your likes), `music_control` (pause, resume, next, previous, volume) and `music_now_playing`.
+4. If YouTube changes its website, the buttons may need updating in `src/music.js`.
 
 ---
 
-## System & network (v0.21)
+## 💬 Discord
 
-**Setup:** nothing. It's on by default (**Settings → Services → 🖥️ System & network**). It only *looks*: nothing is changed, closed or installed. The one exception is the NVIDIA driver reset, which always asks first.
-
-| Ask | Tool | What you get |
-|-----|------|--------------|
-| "How hot is my GPU?" / "Check my hardware" | `sys_hardware_status` | CPU load and temp, RAM, GPU temp/load/VRAM/power/fan (nvidia-smi), uptime |
-| "How full are my drives?" / "Is my SSD healthy?" | `sys_storage` | Free space per drive, disk type, health, temperature, wear |
-| "Why is my PC slow?" | `sys_top_processes` | Top apps by memory or CPU |
-| "What's my IP?" / "Is my Wi-Fi OK?" | `net_info` | Adapters, IP, router, DNS, Wi-Fi name/signal/speed, public IP |
-| "Ping my router" / "Is google up?" | `net_ping` | Replies and delay |
-| "Look up example.com" | `net_dns_lookup` | IP addresses and mail servers |
-| "Is localhost 3000 open?" | `net_port_check` | Open or closed |
-| "Where is my connection slow?" | `net_traceroute` | Every hop (takes up to a minute) |
-| "Run a speed test" | `net_speed_test` | Download speed and latency (25 MB from speed.cloudflare.com) |
-| "What ports are open on my PC?" | `net_open_ports` | Listening ports and their programs |
-| "Reset my NVIDIA driver" | `gpu_reset_driver` | Restarts the graphics driver and your Local AI (asks Yes/No and admin first; see below) |
-
-**CPU temperature:** Windows has no simple built-in reading. Install the free **[LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)** and leave it running (Options → *Run On Windows Startup*), and the cat reads its sensors. GPU temperature works without it. Some disk temperatures need the app to run as admin.
-
-### 🛠️ When the NVIDIA driver crashes
-
-**Quick tip:** press **Win + Ctrl + Shift + B** first. That's Windows' own graphics-driver reset (the screen blinks and you hear a beep). If the screen comes back but models are slow, stuck on the CPU, or `nvidia-smi` says *No devices were found*, use the full reset below.
-
-**Three ways to run the full reset** (pick whichever still works):
-
-1. **Tray icon** → **🛠️ GPU** → **Reset NVIDIA driver…** (works even if the model can't answer).
-2. **Ask the cat:** "reset my NVIDIA driver" (tool `gpu_reset_driver`, asks Yes/No first).
-3. **Double-click `reset-nvidia-driver.cmd`** on your Desktop. Put it there once with tray → **🛠️ GPU** → **Copy reset script to Desktop**. This one works even when the app is frozen.
-
-**What happens:**
+**Quick tip:** after setup, just DM the bot from the Discord app on your phone. It's the same cat, with the same tools and memory, as long as your PC is on.
 
 ```
- you click Reset
-      │
-      ▼
- Yes/No pop-up ──No──► nothing changes
-      │Yes
-      ▼
- Windows UAC pop-up (admin) ──No──► nothing changes
-      │Yes
-      ▼
- pnputil /restart-device <NVIDIA card>     ◄─ screen black 2-5 s
-      │ (if that fails: disable + enable the card)
-      ▼
- wait until nvidia-smi sees the card (up to 20 s)
-      │
-      ▼
- restart your Local AI as you (not admin):
-   llama.cpp ─► restart llama-server ─► wait for port 9931
-      │
-      ▼
- done: next chat loads the model on the GPU again
+ 📱 Discord (phone) ──► Discord ◄── bot connection (outgoing only) ── 🖥️ Angry Blob Cat ─► llama.cpp, tools, memory
 ```
 
-Games or apps using the GPU may close. If the script says it can't restart the card, or Windows wants a reboot, restart the PC.
+### Setup (once, about 10 minutes)
+
+1. Go to **[discord.com/developers/applications](https://discord.com/developers/applications)** → **New Application** → name it "Angry Blob Cat".
+2. **Bot** page → **Reset Token** → **Copy**.
+3. Same page: turn on **Message Content Intent** → **Save Changes**. (It's free, with no review, for bots in under 100 servers.)
+4. In the app: **⚙ Settings → Discord** → paste the token → **Save token & connect**. The badge turns **Online**. The token is stored encrypted, never in settings.json.
+5. Click **Invite the bot to my server** and pick your server. (No server? In Discord: **+** → *Create My Own* → *For me and my friends*.)
+6. In Discord, click the bot in the member list → **Message** → "hi". Or click **Send me a test DM**.
+
+The bot belongs to **you**: the person who made the application is the owner, and everyone else is ignored unless you allow guests.
+
+### What it can do
+
+| Feature | How |
+|---------|-----|
+| **Chat from anywhere** | DM the bot. Send pictures, PDFs or .py files too (same as 📎). Drawn pictures come back as images. |
+| **Approve actions** | Writing files, calendar events and posts show **✅ Yes / ❌ No** buttons. Only you can press them, and they time out after 5 minutes. |
+| **Alerts** | "Action done" / "picture ready" DMs (optionally only when you're away from the PC), GPU too hot, drive almost full. |
+| **Reminders** | "Remind me at 5pm to stretch" (in the app or Discord) → a DM at 5. Saved, so they survive a restart. |
+| **Morning briefing** | Pick a time. You get calendar, to-dos and weather as a DM. |
+| **In your server** | @mention the cat (or reply to it) in allowed channels. |
+| **Slash commands** | `/ask`, `/draw`, `/status` (temps), `/music`, `/focus`, `/new` (fresh conversation). |
+| **Guests** (off by default) | Friends can chat with it (and optionally `/draw`), but **never** reach your PC, files, email, calendar or memory. |
+| **Discord as a tool** | "Summarize #general", "what did Sam say about the game?", "post this in #announcements" (asks first, never pings @everyone). |
+| **Rich Presence** | Your profile shows "Playing Angry Blob Cat: 🎨 Drawing your picture / 🎵 song". Turn it on in the Discord tab. Needs the Discord desktop app open. For the picture, upload the icon as **cat** under *Rich Presence → Art Assets*. |
+
+Each DM and each channel has its own short conversation, separate from the chat window. Type **new** (or `/new`) to start fresh. Only one answer runs at a time, so messages wait in line.
+
+**Not included, on purpose:** using *your own* Discord account (a "self-bot" breaks Discord's rules and can get you banned), and voice channels.
 
 ---
 
-## PC tools
+## 🌐 Browser dashboard
+
+**Quick tip:** right-click the tray icon and pick **🌐 Open in browser**. It works once you've turned the dashboard on (steps below).
+
+```
+ 🖥️ Angry Blob Cat ── tiny private web server ── http://127.0.0.1:4815
+                                                     │  (only this PC)
+                                                     ▼
+ 🌐 browser tab:  ┌ status cards ┐┌ chat (live) ─────────────────┐
+                  │ 🧠 model     ││ you: hello                   │
+                  │ 🔌 services  ││ 🐱: Hmph. Fine…              │
+                  │ ⏰ reminders ││ [✅ Yes] [❌ No]  approvals    │
+                  └──────────────┘└──────────────────────────────┘
+```
+
+### Turn it on
+
+1. Open **Settings → General → 🌐 Browser dashboard**.
+2. Tick **Turn on the browser dashboard** and click **Save**. The note should say **Running at http://127.0.0.1:4815/**.
+3. Click **🌐 Open in browser**. Your default browser opens and logs in by itself.
+4. Bookmark **http://127.0.0.1:4815/**. Your browser stays logged in for 30 days.
+
+### What's on it
+
+| Part | What it shows |
+|---|---|
+| 💬 Chat | The same cat, tools and memory. Answers stream in live. Risky actions show a **✅ Yes / ❌ No** card, just like the app. |
+| 🧠 Brain | Model, whether llama.cpp is running, GPU/RAM, idle or thinking |
+| 🔌 Services | Which services are on |
+| 🔗 Connections | Google, GitHub, Discord |
+| ⏰ Reminders · 🎬 Videos | Reminders you've set, and videos rendering now |
+| ℹ️ App | Version and update status |
+
+**Good to know:**
+
+- The browser has **its own conversation**, the way Discord does. Click **＋ New** to start fresh.
+- **Only this PC** can open it. The server listens on `127.0.0.1` only.
+- **The secret link** (`…/?key=…`) logs a browser in. Don't share it. If it ever leaks, click **Make a new link**, and every old link and logged-in tab stops working.
+- **Phone on your Wi-Fi:** tick **Also let my phone / other PCs on my Wi-Fi open it**. Then use **Copy secret link**, swap `127.0.0.1` for your PC's address shown in Settings, and open it on the phone. Only do this on a home network you trust, because the connection is plain http. Windows may ask to allow the app through the firewall.
+- **Port already used?** Pick another port (for example 4816) and click Save.
+
+---
+
+## 💻 PC tools
 
 **Setup:** ⚙ Settings → Services → PC → **Add folder** (for example Documents and Downloads). Then **Save**.
 
@@ -414,7 +848,7 @@ Try: "What's in my Downloads?", "Find my resume", "How much disk space do I have
 
 ---
 
-## Code tools
+## 🧑‍💻 Code tools
 
 **Setup:** add at least one **PC** folder, turn **Code** on, and pick your **Code editor** (VS Code, Zed, or Windows default). Then **Save**.
 
@@ -446,7 +880,7 @@ Safety:
 - Before replacing or editing a file, the old version is copied to `%APPDATA%\desktop-assistant\backups`.
 - It can't delete files.
 
-### 🐍 Run Python and 🧑‍🏫 coach mode (v0.24)
+### 🐍 Run Python and 🧑‍🏫 coach mode
 
 **Quick tip:** type **/coach** to turn teaching mode on or off. Say "just show me" when you want the full answer.
 
@@ -485,7 +919,7 @@ Try: "Run C:\Users\me\Documents\py\game.py and explain any error", or "Test this
 
 Safety, honestly: it **always asks first** and shows what will run, only runs files inside your PC folders, and stops after the time limit (Settings, max 120 s). It is **not a sandbox**: the script runs as you, like double-clicking it, so only say yes to code you trust.
 
-### 🐙 GitHub (v0.24)
+### 🐙 GitHub
 
 **Setup:**
 1. github.com → your picture → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
@@ -503,7 +937,7 @@ Try: "What issues are open on angry-blob-cat?" or "Open an issue on angry-blob-c
 
 ---
 
-## 👀 Desk: screen, clipboard, apps, media, reminders (v0.25)
+## 👀 Desk: screen, clipboard, apps, media, reminders
 
 **Quick tip:** say "remind me in 20 minutes to stretch". A Windows notification pops up and the cat jumps.
 
@@ -547,7 +981,209 @@ Good to know:
 
 ---
 
-## 🧮 Learn: calculator, formulas, flashcards (v0.26)
+## 🤖 Computer control
+
+**Quick tip:** press **Ctrl + Shift + Backspace** any time to stop it at once (or tray → **🛑 Stop computer control**).
+
+Off by default: **⚙ Settings → Services → 🖱️ Computer control**. Windows only, and only from this PC (never from Discord or the browser dashboard).
+
+| Tool | What it does | Asks first? |
+|------|--------------|-------------|
+| `window_list` | Which apps are open | No |
+| `window_look` | Screenshot of ONE app, described by the vision model | No |
+| `window_elements` | That app's buttons, boxes and menus, by name (Windows UI Automation) | No |
+| `window_focus` | Bring an app to the front | No |
+| `ui_click` | Click a button by name (or a spot) | **Yes, every time** |
+| `ui_type` | Type text, optionally into a named box | **Yes, every time** |
+| `ui_key` | Press a shortcut like Ctrl+S | **Yes, every time** |
+
+**How "click Save in Notepad" works:**
+1. `window_list` finds Notepad.
+2. `window_elements` finds a button named "Save".
+3. The pop-up asks: *Click "Save" (Button) in "notes.txt - Notepad"?*
+4. **Yes** → a red bar appears at the top of the screen → Notepad comes to the front → click.
+5. The action is written to `control-log.txt` (**Open the action log** in Settings).
+
+It never types into password boxes and never controls its own windows.
+
+---
+
+## 📈 System, network and GPU reset
+
+**Setup:** nothing. It's on by default (**Settings → Services → 🖥️ System & network**). It only *looks*: nothing is changed, closed or installed. The one exception is the NVIDIA driver reset, which always asks first.
+
+| Ask | Tool | What you get |
+|-----|------|--------------|
+| "How hot is my GPU?" / "Check my hardware" | `sys_hardware_status` | CPU load and temp, RAM, GPU temp/load/VRAM/power/fan (nvidia-smi), uptime |
+| "How full are my drives?" / "Is my SSD healthy?" | `sys_storage` | Free space per drive, disk type, health, temperature, wear |
+| "Why is my PC slow?" | `sys_top_processes` | Top apps by memory or CPU |
+| "What's my IP?" / "Is my Wi-Fi OK?" | `net_info` | Adapters, IP, router, DNS, Wi-Fi name/signal/speed, public IP |
+| "Ping my router" / "Is google up?" | `net_ping` | Replies and delay |
+| "Look up example.com" | `net_dns_lookup` | IP addresses and mail servers |
+| "Is localhost 3000 open?" | `net_port_check` | Open or closed |
+| "Where is my connection slow?" | `net_traceroute` | Every hop (takes up to a minute) |
+| "Run a speed test" | `net_speed_test` | Download speed and latency (25 MB from speed.cloudflare.com) |
+| "What ports are open on my PC?" | `net_open_ports` | Listening ports and their programs |
+| "Reset my NVIDIA driver" | `gpu_reset_driver` | Restarts the graphics driver and your Local AI (asks Yes/No and admin first; see below) |
+
+**CPU temperature:** Windows has no simple built-in reading. Install the free **[LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)** and leave it running (Options → *Run On Windows Startup*), and the cat reads its sensors. GPU temperature works without it. Some disk temperatures need the app to run as admin.
+
+### 🔧 When the NVIDIA driver crashes
+
+**Quick tip:** press **Win + Ctrl + Shift + B** first. That's Windows' own graphics-driver reset (the screen blinks and you hear a beep). If the screen comes back but models are slow, stuck on the CPU, or `nvidia-smi` says *No devices were found*, use the full reset below.
+
+**Three ways to run the full reset** (pick whichever still works):
+
+1. **Tray icon** → **🛠️ GPU** → **Reset NVIDIA driver…** (works even if the model can't answer).
+2. **Ask the cat:** "reset my NVIDIA driver" (tool `gpu_reset_driver`, asks Yes/No first).
+3. **Double-click `reset-nvidia-driver.cmd`** on your Desktop. Put it there once with tray → **🛠️ GPU** → **Copy reset script to Desktop**. This one works even when the app is frozen.
+
+**What happens:**
+
+```
+ you click Reset
+      │
+      ▼
+ Yes/No pop-up ──No──► nothing changes
+      │Yes
+      ▼
+ Windows UAC pop-up (admin) ──No──► nothing changes
+      │Yes
+      ▼
+ pnputil /restart-device <NVIDIA card>     ◄─ screen black 2-5 s
+      │ (if that fails: disable + enable the card)
+      ▼
+ wait until nvidia-smi sees the card (up to 20 s)
+      │
+      ▼
+ restart your Local AI as you (not admin):
+   llama.cpp ─► restart llama-server ─► wait for port 9931
+      │
+      ▼
+ done: next chat loads the model on the GPU again
+```
+
+Games or apps using the GPU may close. If the script says it can't restart the card, or Windows wants a reboot, restart the PC.
+
+---
+
+## 🎨 Images (draw pictures with ComfyUI)
+
+**Quick tip:** after setup, just ask: *"draw a grumpy cat in a wizard hat"*. The first picture takes longer (about 30 to 60 seconds) because the model loads; after that it's much faster.
+
+llama.cpp only reads and writes text (and looks at pictures), so the cat hands drawing jobs to **ComfyUI**, a free program that runs image models on your graphics card. Nothing leaves your PC.
+
+```
+you: "draw a grumpy cat in a wizard hat"
+  └─► the chat model calls the draw_image tool (prompt, size, count)
+        └─► the cat unloads the chat model from the graphics card (makes room)
+              └─► ComfyUI (127.0.0.1:8000) draws with Z-Image Turbo
+                    └─► picture shows in the chat  [Open] [Folder] [Copy]
+                          and is saved in Pictures\Angry Blob Cat
+```
+
+**Model: Z-Image Turbo** (built in). It needs about 16 GB of graphics memory, so it fits a 24 GB card like the RTX 3090. It's fast (8 steps), photo-quality, and good at text inside pictures.
+
+#### Setup (one time, about 20 minutes, mostly downloading)
+
+1. **Download Comfy Desktop** from [comfy.org/download](https://www.comfy.org/download): click **DOWNLOAD DESKTOP** (Windows x64) and run the `.exe`.
+2. On the setup screen, check two rows:
+   - **Hardware** should show your **NVIDIA** card. If not, click **Change**, pick NVIDIA, then **Save changes**.
+   - **Location** is where it installs. The models need about **20 GB**, so if C: is tight, click **Change** and pick a bigger drive.
+3. Click **Install** and wait. ComfyUI opens with a big canvas of boxes.
+4. In ComfyUI, open **Templates** (left sidebar, or **Workflow → Browse Templates**), search **"Z-Image Turbo"** and open the **text to image** one.
+5. ComfyUI says the workflow is **missing models** (a pop-up, or the **Errors** tab on the right). Click the download link for each of the 3 files. Watch them with the **Downloads** button in the title bar:
+
+   | File | Size | Model folder |
+   |------|------|--------------|
+   | `z_image_turbo_bf16.safetensors` | 11.5 GB | `diffusion_models` |
+   | `qwen_3_4b.safetensors` | 7.5 GB | `text_encoders` |
+   | `ae.safetensors` | 0.3 GB | `vae` |
+
+   *No download links?* Get the files from [Comfy-Org/z_image_turbo on Hugging Face](https://huggingface.co/Comfy-Org/z_image_turbo/tree/main/split_files) and put each one in its model folder. Desktop's shared models folder is `%LOCALAPPDATA%\Comfy-Desktop\ComfyUI-Shared\models` (Desktop settings → **Folders** shows the exact one). Then restart ComfyUI.
+6. Optional check: click **Run** in ComfyUI. If a picture appears, the model works.
+7. In Angry Blob Cat: **⚙ Settings → Services → 🎨 Images**. Turn it **On** and click **Test connection**. You want 4 green ✅ lines. (It finds the port by itself: the Desktop app uses 8000, the portable version 8188.)
+8. Click **Save**. Done!
+
+**Every day:** ComfyUI must be running when you ask for a picture. If it isn't, the cat tells you.
+
+#### What you can ask
+
+| Say | What happens |
+|-----|--------------|
+| "draw a cozy cabin in the snow at night" | 1 square picture |
+| "make me a wide desktop wallpaper of a neon city" | 16:9 picture (1344×768) |
+| "draw 4 different logo ideas for a cat cafe" | 4 pictures at once |
+| "a phone wallpaper of a sleeping fox" | tall picture (832×1216) |
+
+Under each picture: **Open** (your photo viewer), **Folder** (shows the file), **Copy** (paste it anywhere). Click the picture to open it full size.
+
+#### Images settings
+
+| Setting | What it does |
+|---------|--------------|
+| ComfyUI address | Where ComfyUI listens. **Test connection** fixes the port for you. |
+| Save folder | Default `Pictures\Angry Blob Cat`. |
+| Use my own workflow… | For other models: in ComfyUI use **Workflow → Export (API)** and choose that `.json`. The cat puts your prompt in the box that says `%prompt%` (or the main prompt box), and sets a new random seed and the size. |
+| Unload the chat model while drawing | Keep it on. A 20-27B chat model (~13-18 GB) and Z-Image (~16 GB) don't fit on 24 GB together. The next answer reloads the chat model (a few seconds). |
+
+**Troubleshooting**
+- *"ComfyUI isn't running"*: start the ComfyUI app and wait for the canvas, then ask again.
+- *"can't find the model files"*: run **Test connection** and download any ❌ file (step 5).
+- *"ran out of memory"*: close games, or click 💤 first, and ask for 1 picture at a time.
+
+### 🎬 Videos and GIFs
+
+**Quick tip:** draw something first, then type **/animate the cat waves and blinks**. That animates your last picture.
+
+**Setup (once, about 17 GB of downloads):**
+1. Easiest way: in ComfyUI Desktop open **Workflow → Browse Templates → Video → "Wan 2.2 5B"**. It offers to download the 3 files. Run it once there to check it works.
+2. Or download them yourself into ComfyUI's `models` folder:
+
+| File | Folder | Size |
+|------|--------|------|
+| `wan2.2_ti2v_5B_fp16.safetensors` | `models\diffusion_models` | ~10 GB |
+| `umt5_xxl_fp8_e4m3fn_scaled.safetensors` | `models\text_encoders` | ~6.7 GB |
+| `wan2.2_vae.safetensors` | `models\vae` | ~1.4 GB |
+
+3. ⚙ Settings → Services → 🎨 Images → **Test connection**. The 🎬 lines should show ✅.
+
+**Try:**
+
+| Say | What you get |
+|-----|--------------|
+| "animate my last picture: the cat slowly waves and blinks" | That picture comes to life (picture-to-video) |
+| "make a 5 second video of rain on a neon street, slow camera pan" | A video from words only |
+| "make it a GIF" / tick "Also make a .gif" in Settings | A 480 px looping GIF for Discord or chats |
+| "same, but in HD" | 720p instead of 480p (much slower) |
+
+```
+ you: /animate the cat waves
+        |
+        v
+ the chat model steps off the graphics card (it would not fit next to Wan)
+        |
+        v
+ ComfyUI + Wan 2.2: your picture is frame 1, the words say what moves
+        |
+        v
+ .mp4 + looping .webp (+ .gif) saved in Pictures\Angry Blob Cat
+        |
+        v
+ plays in the chat on a loop, with Open / Folder / GIF buttons
+```
+
+Good to know:
+- **Videos render in the background**: the cat answers right away, you keep chatting, and the video pops in as its own message when it's done. Say "is my video done?" or "cancel the video" anytime.
+- **Time on a 3090** (a guess until you try it): "fast" 480p, 4 s is roughly 2 to 4 minutes; "hd" 720p, 5 s can be 10+ minutes. The first video is slower because the model loads.
+- **Describe the motion**, not just the scene: "slowly turns its head and smiles, gentle wind, camera pushes in".
+- **Max 5 seconds** per clip (121 frames at 24 fps). That's what Wan 2.2 is trained for.
+- If your ComfyUI is older and doesn't have the "Save Video" node, you still get the looping .webp (it plays like a GIF).
+- **LTX-2 or another model?** Export your own video workflow (API format) and set `video.workflow` in settings.json to its path. The prompt goes where `%prompt%` is, the picture in "Load Image", and the frame count in any `length` box.
+
+---
+
+## 🧮 Learn: calculator, formulas, flashcards
 
 **Quick tip:** after the cat explains a formula, say "make it a flashcard". Then type **/quiz** once a day and it comes back right before you'd forget it.
 
@@ -599,507 +1235,6 @@ Pythagorean theorem: a² + b² = ?::c² (c = the long side)
 
 ---
 
-## 🧊 3D previews (v0.39)
-
-> **Quick tip:** ask *"show me a solar system in 3D"* and a window opens. Drag to spin, right-drag to pan, scroll to zoom. Drop any .glb .obj .stl file onto the window to look at it.
-
-Turn it on: ⚙ Settings → Services → **🧊 3D previews** (on by default). Works only from this PC's chat windows (not Discord or the browser dashboard).
-
-```
- you: "show me a DNA helix in 3D"
-   │
-   ▼
- model writes a small three.js scene ──► preview_3d_scene { title, code }
-   │
-   ▼
- 🧊 a new window opens (up to 4 at once; the oldest closes)
-   │  error in the code? the window shows it AND the model gets it,
-   │  so it fixes its code and tries again by itself
-   ▼
- toolbar:  ⟲ Fit (F) · ↻ Spin (S) · ▦ Wire (W) · ▤ Grid (G) · ◐ Bg (B) · 📷 Save PNG (P) · { } Code (C)
-```
-
-1. **Scenes from words** (`preview_3d_scene`): the model writes three.js code; the window gives it `THREE`, `scene`, `camera`, `controls`, `onFrame(fn)` for animation and a few add-ons (rounded boxes, noise, teapot...).
-2. **Your 3D files** (`preview_3d_file`): .glb .gltf .obj (+ .mtl) .stl .ply .fbx .3mf from your allowed PC folders. Animations in .glb/.fbx play by themselves.
-3. **Close them** (`preview_3d_close`), or just close the windows.
-
-Safety: the window is sandboxed, has no Node.js and **no internet** (a Content-Security-Policy blocks every outside address), can't navigate away, and can only read the one file you asked for (and the textures next to it) inside your allowed folders. Big files: up to 200 MB.
-
-## 🧱 Blender and ☁️ Meshy AI (v0.41)
-
-> **Quick tip:** install Blender (free, blender.org), turn on ⚙ Settings → Services → **🧱 Blender**, then ask *"make a low-poly tree in Blender"*. No Blender window opens: the tree appears in the cat's 3D viewer.
-
-```
- you: "make a low-poly tree"           you: "use Meshy to make a cat wizard"
-   │                                      │  (asks: this spends Meshy credits)
-   ▼                                      ▼
- blender_run (asks Yes/No,            meshy_text_to_3d ──► api.meshy.ai (1-5 min)
- shows the script)                        │
-   │                                      ▼
-   ▼                                  meshy-cat-wizard-….glb in your 3D folder
- Blender runs HIDDEN                      │
- (blender.exe -b workshop.blend)          │  "now make its hat red"
-   │  saves workshop.blend                ▼
-   │  exports workshop.glb ◄──────── blender_import + blender_run
-   ▼
- 🧊 the cat's 3D viewer opens it   (+ render: true shows a picture in the chat)
-```
-
-1. **Turn on 🧱 Blender** in Settings → Services. Click **Check**: it finds `C:\Program Files\Blender Foundation\Blender x.y\blender.exe` by itself, or paste the path.
-2. **Ask for a model.** Each step builds on the same scene (the "workshop"); say "start over" for an empty scene.
-3. **Save it:** "save it as STL for printing" (`blender_export`: glb, gltf, fbx, obj, stl, blend).
-4. **Move things yourself (v0.42):** in the 3D viewer click **✥ Edit**, click an object, then drag the arrows. **1** ↔ Move · **2** ⟳ Turn · **3** ⤢ Size · **Ctrl+Z** undo · **Esc** let go. Click **💾 Save to Blender** (or Ctrl+S) and the hidden Blender scene gets the new places, so the cat's next step builds on them.
-   ```
-   ✥ Edit ─► click object ─► drag arrows ─► 💾 Save to Blender ─► workshop.blend updated
-   ```
-   You can move things in any 3D window (Meshy models, your own files); 💾 only shows in Blender windows.
-5. **Take over by hand:** "open it in Blender" (`blender_open_window`) opens the real Blender window.
-6. **Meshy (optional, cloud):** turn on ☁️ Meshy AI, paste your key from meshy.ai → Developers → API keys, **Save key**. Then "use Meshy to make …" or "turn this photo into 3D" (`meshy_text_to_3d`, `meshy_image_to_3d`, `meshy_balance`). If it takes longer than 10 minutes, `meshy_check` picks the same job up again (never a second paid job).
-
-Everything is saved in **Documents\Angry Blob Cat 3D** (📁 Open 3D folder in Settings). Both work only from this PC's chat windows.
-
-Safety: a Blender script is Python running as you, so every `blender_run` asks Yes/No and shows the whole script, with a 3-minute limit. Files come only from your allowed PC folders or the 3D folder. Meshy is off until you save a key, and each new model asks first because it spends credits; your prompt or picture is sent to Meshy.
-
-## Web: search, pages, weather, news
-
-**Quick tip:** set your **home town** in **Settings → Services → 🌐 Web**, then just ask "what's the weather?"
-
-```
- "what's new in llama.cpp?" ─► web_search ─► top results ─► web_fetch the best 1-2 ─► answer + sources
- "weather this weekend?" ─► weather_get (Open-Meteo, free, no key)
- "tech news?" ───────────► news_headlines (your RSS feeds)
-```
-
-| Tool | What it does |
-|------|--------------|
-| `web_search` | Searches the web. **DuckDuckGo** by default (free, no account). For the most reliable results, switch to **Brave Search** (free API key, 2,000 searches a month) or your own **SearXNG** server. |
-| `web_fetch` | Opens a page and reads its text (links you give it, or search results). |
-| `weather_get` | Now plus up to 7 days, °F or °C (automatic from your Windows region). |
-| `news_headlines` | Latest headlines from your feeds. The defaults are Hacker News, BBC World, The Verge and PC Gamer. Add your own as `Name | RSS link`, one per line. |
-
-**Safety:** `web_fetch` refuses addresses inside your PC or home network, so a web page can't trick the cat into poking your router or llama.cpp.
-
-**If DuckDuckGo says "robot check":** wait a minute, or switch to Brave: get a free key at [api-dashboard.search.brave.com](https://api-dashboard.search.brave.com), choose Brave in Settings, and paste the key.
-
----
-
-## YouTube Music
-
-**Quick tip:** click 🎵 in the top bar and sign in to YouTube Music once. Then ask: "play some lofi", "pause", "next song", "play my liked songs".
-
-```
-you: "play Daft Punk"
-  └─► music_play ─► hidden YouTube Music window searches and plays it
-                          │
-     player bar ◄─────────┘  (full chat AND the mini chat)
-     [cover] One More Time · Daft Punk   ⏮ ⏸ ⏭ 🎵
-```
-
-1. Music plays in a hidden window running the real music.youtube.com website. Closing that window only hides it, so music keeps playing.
-2. Your sign-in is saved in its own private profile, separate from the rest of the app.
-3. Tools: `music_play` (song, album, playlist, artist or your likes), `music_control` (pause, resume, next, previous, volume) and `music_now_playing`.
-4. If YouTube changes its website, the buttons may need updating in `src/music.js`.
-
----
-
-## Images (draw pictures with ComfyUI)
-
-**Quick tip:** after setup, just ask: *"draw a grumpy cat in a wizard hat"*. The first picture takes longer (about 30 to 60 seconds) because the model loads; after that it's much faster.
-
-llama.cpp only reads and writes text (and looks at pictures), so the cat hands drawing jobs to **ComfyUI**, a free program that runs image models on your graphics card. Nothing leaves your PC.
-
-```
-you: "draw a grumpy cat in a wizard hat"
-  └─► gpt-oss calls the draw_image tool (prompt, size, count)
-        └─► the cat unloads gpt-oss from the graphics card (makes room)
-              └─► ComfyUI (127.0.0.1:8000) draws with Z-Image Turbo
-                    └─► picture shows in the chat  [Open] [Folder] [Copy]
-                          and is saved in Pictures\Angry Blob Cat
-```
-
-**Model: Z-Image Turbo** (built in). It needs about 16 GB of graphics memory, so it fits a 24 GB card like the RTX 3090. It's fast (8 steps), photo-quality, and good at text inside pictures.
-
-#### Setup (one time, about 20 minutes, mostly downloading)
-
-1. **Download Comfy Desktop** from [comfy.org/download](https://www.comfy.org/download): click **DOWNLOAD DESKTOP** (Windows x64) and run the `.exe`.
-2. On the setup screen, check two rows:
-   - **Hardware** should show your **NVIDIA** card. If not, click **Change**, pick NVIDIA, then **Save changes**.
-   - **Location** is where it installs. The models need about **20 GB**, so if C: is tight, click **Change** and pick a bigger drive.
-3. Click **Install** and wait. ComfyUI opens with a big canvas of boxes.
-4. In ComfyUI, open **Templates** (left sidebar, or **Workflow → Browse Templates**), search **"Z-Image Turbo"** and open the **text to image** one.
-5. ComfyUI says the workflow is **missing models** (a pop-up, or the **Errors** tab on the right). Click the download link for each of the 3 files. Watch them with the **Downloads** button in the title bar:
-
-   | File | Size | Model folder |
-   |------|------|--------------|
-   | `z_image_turbo_bf16.safetensors` | 11.5 GB | `diffusion_models` |
-   | `qwen_3_4b.safetensors` | 7.5 GB | `text_encoders` |
-   | `ae.safetensors` | 0.3 GB | `vae` |
-
-   *No download links?* Get the files from [Comfy-Org/z_image_turbo on Hugging Face](https://huggingface.co/Comfy-Org/z_image_turbo/tree/main/split_files) and put each one in its model folder. Desktop's shared models folder is `%LOCALAPPDATA%\Comfy-Desktop\ComfyUI-Shared\models` (Desktop settings → **Folders** shows the exact one). Then restart ComfyUI.
-6. Optional check: click **Run** in ComfyUI. If a picture appears, the model works.
-7. In Angry Blob Cat: **⚙ Settings → Services → 🎨 Images**. Turn it **On** and click **Test connection**. You want 4 green ✅ lines. (It finds the port by itself: the Desktop app uses 8000, the portable version 8188.)
-8. Click **Save**. Done!
-
-**Every day:** ComfyUI must be running when you ask for a picture. If it isn't, the cat tells you.
-
-#### What you can ask
-
-| Say | What happens |
-|-----|--------------|
-| "draw a cozy cabin in the snow at night" | 1 square picture |
-| "make me a wide desktop wallpaper of a neon city" | 16:9 picture (1344×768) |
-| "draw 4 different logo ideas for a cat cafe" | 4 pictures at once |
-| "a phone wallpaper of a sleeping fox" | tall picture (832×1216) |
-
-Under each picture: **Open** (your photo viewer), **Folder** (shows the file), **Copy** (paste it anywhere). Click the picture to open it full size.
-
-#### Images settings
-
-| Setting | What it does |
-|---------|--------------|
-| ComfyUI address | Where ComfyUI listens. **Test connection** fixes the port for you. |
-| Save folder | Default `Pictures\Angry Blob Cat`. |
-| Use my own workflow… | For other models: in ComfyUI use **Workflow → Export (API)** and choose that `.json`. The cat puts your prompt in the box that says `%prompt%` (or the main prompt box), and sets a new random seed and the size. |
-| Unload the chat model while drawing | Keep it on. gpt-oss:20b (~13 GB) and Z-Image (~16 GB) don't fit on 24 GB together. The next answer reloads gpt-oss (a few seconds). |
-
-**Troubleshooting**
-- *"ComfyUI isn't running"*: start the ComfyUI app and wait for the canvas, then ask again.
-- *"can't find the model files"*: run **Test connection** and download any ❌ file (step 5).
-- *"ran out of memory"*: close games or LM Studio, and ask for 1 picture at a time.
-
-### 🎬 Videos and GIFs (v0.27)
-
-**Quick tip:** draw something first, then type **/animate the cat waves and blinks**. That animates your last picture.
-
-**Setup (once, about 17 GB of downloads):**
-1. Easiest way: in ComfyUI Desktop open **Workflow → Browse Templates → Video → "Wan 2.2 5B"**. It offers to download the 3 files. Run it once there to check it works.
-2. Or download them yourself into ComfyUI's `models` folder:
-
-| File | Folder | Size |
-|------|--------|------|
-| `wan2.2_ti2v_5B_fp16.safetensors` | `models\diffusion_models` | ~10 GB |
-| `umt5_xxl_fp8_e4m3fn_scaled.safetensors` | `models\text_encoders` | ~6.7 GB |
-| `wan2.2_vae.safetensors` | `models\vae` | ~1.4 GB |
-
-3. ⚙ Settings → Services → 🎨 Images → **Test connection**. The 🎬 lines should show ✅.
-
-**Try:**
-
-| Say | What you get |
-|-----|--------------|
-| "animate my last picture: the cat slowly waves and blinks" | That picture comes to life (picture-to-video) |
-| "make a 5 second video of rain on a neon street, slow camera pan" | A video from words only |
-| "make it a GIF" / tick "Also make a .gif" in Settings | A 480 px looping GIF for Discord or chats |
-| "same, but in HD" | 720p instead of 480p (much slower) |
-
-```
- you: /animate the cat waves
-        |
-        v
- gpt-oss steps off the graphics card (it would not fit next to Wan)
-        |
-        v
- ComfyUI + Wan 2.2: your picture is frame 1, the words say what moves
-        |
-        v
- .mp4 + looping .webp (+ .gif) saved in Pictures\Angry Blob Cat
-        |
-        v
- plays in the chat on a loop, with Open / Folder / GIF buttons
-```
-
-Good to know:
-- **Videos render in the background** (v0.28): the cat answers right away, you keep chatting, and the video pops in as its own message when it's done. Say "is my video done?" or "cancel the video" anytime.
-- **Time on a 3090** (a guess until you try it): "fast" 480p, 4 s is roughly 2 to 4 minutes; "hd" 720p, 5 s can be 10+ minutes. The first video is slower because the model loads.
-- **Describe the motion**, not just the scene: "slowly turns its head and smiles, gentle wind, camera pushes in".
-- **Max 5 seconds** per clip (121 frames at 24 fps). That's what Wan 2.2 is trained for.
-- If your ComfyUI is older and doesn't have the "Save Video" node, you still get the looping .webp (it plays like a GIF).
-- **LTX-2 or another model?** Export your own video workflow (API format) and set `video.workflow` in settings.json to its path. The prompt goes where `%prompt%` is, the picture in "Load Image", and the frame count in any `length` box.
-
----
-
-## 💬 Discord
-
-**Quick tip:** after setup, just DM the bot from the Discord app on your phone. It's the same cat, with the same tools and memory, as long as your PC is on.
-
-```
- 📱 Discord (phone) ──► Discord ◄── bot connection (outgoing only) ── 🖥️ Angry Blob Cat ─► llama.cpp, tools, memory
-```
-
-### Setup (once, about 10 minutes)
-
-1. Go to **[discord.com/developers/applications](https://discord.com/developers/applications)** → **New Application** → name it "Angry Blob Cat".
-2. **Bot** page → **Reset Token** → **Copy**.
-3. Same page: turn on **Message Content Intent** → **Save Changes**. (It's free, with no review, for bots in under 100 servers.)
-4. In the app: **⚙ Settings → Discord** → paste the token → **Save token & connect**. The badge turns **Online**. The token is stored encrypted, never in settings.json.
-5. Click **Invite the bot to my server** and pick your server. (No server? In Discord: **+** → *Create My Own* → *For me and my friends*.)
-6. In Discord, click the bot in the member list → **Message** → "hi". Or click **Send me a test DM**.
-
-The bot belongs to **you**: the person who made the application is the owner, and everyone else is ignored unless you allow guests.
-
-### What it can do
-
-| Feature | How |
-|---------|-----|
-| **Chat from anywhere** | DM the bot. Send pictures, PDFs or .py files too (same as 📎). Drawn pictures come back as images. |
-| **Approve actions** | Writing files, calendar events and posts show **✅ Yes / ❌ No** buttons. Only you can press them, and they time out after 5 minutes. |
-| **Alerts** | "Action done" / "picture ready" DMs (optionally only when you're away from the PC), GPU too hot, drive almost full. |
-| **Reminders** | "Remind me at 5pm to stretch" (in the app or Discord) → a DM at 5. Saved, so they survive a restart. |
-| **Morning briefing** | Pick a time. You get calendar, to-dos and weather as a DM. |
-| **In your server** | @mention the cat (or reply to it) in allowed channels. |
-| **Slash commands** | `/ask`, `/draw`, `/status` (temps), `/music`, `/focus`, `/new` (fresh conversation). |
-| **Guests** (off by default) | Friends can chat with it (and optionally `/draw`), but **never** reach your PC, files, email, calendar or memory. |
-| **Discord as a tool** | "Summarize #general", "what did Sam say about the game?", "post this in #announcements" (asks first, never pings @everyone). |
-| **Rich Presence** | Your profile shows "Playing Angry Blob Cat: 🎨 Drawing your picture / 🎵 song". Turn it on in the Discord tab. Needs the Discord desktop app open. For the picture, upload the icon as **cat** under *Rich Presence → Art Assets*. |
-
-Each DM and each channel has its own short conversation, separate from the chat window. Type **new** (or `/new`) to start fresh. Only one answer runs at a time, so messages wait in line.
-
-**Not included, on purpose:** using *your own* Discord account (a "self-bot" breaks Discord's rules and can get you banned), and voice channels.
-
----
-
-## 🌐 Browser dashboard (v0.33)
-
-**Quick tip:** right-click the tray icon and pick **🌐 Open in browser**. It works once you've turned the dashboard on (steps below).
-
-```
- 🖥️ Angry Blob Cat ── tiny private web server ── http://127.0.0.1:4815
-                                                     │  (only this PC)
-                                                     ▼
- 🌐 browser tab:  ┌ status cards ┐┌ chat (live) ─────────────────┐
-                  │ 🧠 model     ││ you: hello                   │
-                  │ 🔌 services  ││ 🐱: Hmph. Fine…              │
-                  │ ⏰ reminders ││ [✅ Yes] [❌ No]  approvals    │
-                  └──────────────┘└──────────────────────────────┘
-```
-
-### Turn it on
-
-1. Open **Settings → General → 🌐 Browser dashboard**.
-2. Tick **Turn on the browser dashboard** and click **Save**. The note should say **Running at http://127.0.0.1:4815/**.
-3. Click **🌐 Open in browser**. Your default browser opens and logs in by itself.
-4. Bookmark **http://127.0.0.1:4815/**. Your browser stays logged in for 30 days.
-
-### What's on it
-
-| Part | What it shows |
-|---|---|
-| 💬 Chat | The same cat, tools and memory. Answers stream in live. Risky actions show a **✅ Yes / ❌ No** card, just like the app. |
-| 🧠 Brain | Model, whether llama.cpp is running, GPU/RAM, idle or thinking |
-| 🔌 Services | Which services are on |
-| 🔗 Connections | Google, GitHub, Discord |
-| ⏰ Reminders · 🎬 Videos | Reminders you've set, and videos rendering now |
-| ℹ️ App | Version and update status |
-
-**Good to know:**
-
-- The browser has **its own conversation**, the way Discord does. Click **＋ New** to start fresh.
-- **Only this PC** can open it. The server listens on `127.0.0.1` only.
-- **The secret link** (`…/?key=…`) logs a browser in. Don't share it. If it ever leaks, click **Make a new link**, and every old link and logged-in tab stops working.
-- **Phone on your Wi-Fi:** tick **Also let my phone / other PCs on my Wi-Fi open it**. Then use **Copy secret link**, swap `127.0.0.1` for your PC's address shown in Settings, and open it on the phone. Only do this on a home network you trust, because the connection is plain http. Windows may ask to allow the app through the firewall.
-- **Port already used?** Pick another port (for example 4816) and click Save.
-
----
-
-## 🦙 Local AI: llama.cpp and the Models tab (v0.38)
-
-**Quick tip:** open **⚙ Settings → 🦙 Models**, click **📥 Download** on a model, wait for the bar, then **Use for chat**. llama.cpp does the downloading.
-
-```
- Angry Blob Cat ──► 🦙 llama-server :9931 (started by the cat, "router mode")
-                      ├─ 📥 downloads (Hugging Face, saved in the Download folder)
-                      ├─ 📁 your own models folder (*.gguf, optional)
-                    + 🧠 llama-server :9932 = memory search (EmbeddingGemma, downloads itself the first time)
-```
-
-Ollama was removed in v0.38. llama.cpp is faster, and it can now download models itself, so nothing is lost.
-
-**What happens when the app opens**
-1. The cat checks whether llama.cpp answers at `http://127.0.0.1:9931` (llama.cpp's own default port).
-2. If nothing answers, it finds `llama-server.exe` (your Browse… pick, then PATH, then the usual install folders) and starts it in **router mode**: one server, many models, each loaded when a message needs it.
-3. It writes `llama-presets.ini` in the app's settings folder each time: your context size, RAM mode, "keep loaded" time, and the 🧠 memory-search model.
-4. When the app closes, it stops the server (and the model processes under it).
-5. Already running your own `llama-server`? Untick **Start llama-server for me** and the cat just connects to it. The small memory-search server (:9932) still runs, as long as the cat can find `llama-server.exe`.
-
-**🦙 Models tab**
-
-| Part | What it does |
-|---|---|
-| 🔁 Your old Ollama models | Shows once after the update: each old Ollama pick and its llama.cpp twin, with **📥 Download** |
-| 📦 Your models | Everything llama.cpp has. **Use for chat / Quick / Backup**, ⏸️ pause a download, 🗑️ delete a download |
-| 📥 Get more models | Suggestions sized for a 24 GB card (below), plus a box for any Hugging Face name like `unsloth/Qwen3.5-9B-GGUF:UD-Q4_K_XL` |
-| 🧠 Memory search | Whether memory search is running, and **Use for memory search** to swap EmbeddingGemma. It runs in its own small llama-server on port 9932 (log: `llama-embed.log`) |
-| 📁 Download folder | Where downloads go. A Hugging Face cache folder (with `hub` inside, like `D:\hf-cache`) works |
-
-**Suggested models (checked 2026-12-15)**
-
-| Job | Model | Download | Size | Fits 24 GB? | 👀 |
-|---|---|---|---|---|---|
-| 💬 Chat | Qwen3.8 27B | `unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_XL` | 17.7 GB | ✅ | ✅ |
-| 💬 Chat | Qwen3.6 35B-A3B | `unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q4_K_XL` | 22.4 GB | ✅ tight | ✅ |
-| 💬 Chat | Gemma 4 26B-A4B | `unsloth/gemma-4-26B-A4B-it-GGUF:UD-Q4_K_XL` | 17.0 GB | ✅ | ✅ |
-| 💬 Chat | Qwen4 35B-A3B | `unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS` | 32 GB | part in RAM | ✅ |
-| ⚡ Quick | Qwen3.5 4B | `unsloth/Qwen3.5-4B-GGUF:UD-Q4_K_XL` | 2.9 GB | ✅ | ✅ |
-| ⚡ Quick / 👀 | Qwen3.5 9B | `unsloth/Qwen3.5-9B-GGUF:UD-Q4_K_XL` | 6.0 GB | ✅ | ✅ |
-| ⚡ Quick | gpt-oss 20B | `unsloth/gpt-oss-20b-GGUF:Q4_K_M` | 11.6 GB | ✅ | ❌ |
-| 🧠 Memory | EmbeddingGemma 2 | `unsloth/embeddinggemma-2-GGUF:Q8_0` | 0.31 GB | ✅ | |
-| 🧠 Memory | EmbeddingGemma 300M | `ggml-org/embeddinggemma-300M-GGUF:Q8_0` | 0.33 GB | ✅ | |
-
-The list lives in `src/local/model-catalog.js`.
-
-**📊 Memory use and 💤 unloading (v0.40)**
-
-1. Under the chat header: `🧠 RAM 41/128 GB · 🎮 VRAM 21.3/24 GB · 💬 the loaded model`, plus a bar while a model downloads.
-2. Hover the tray icon or the taskbar button to see the same numbers. The taskbar button turns into a progress bar while a model downloads.
-3. **💤** (next to the numbers, in the tray menu, or in Settings → Memory & Speed) unloads every model now. They load again on your next message.
-4. **Settings → Memory & Speed → ⚡ Speed → "💤 Unload the model after it sits idle for"** = the automatic unload timer (1 minute to never). **"Load the model when the app starts"** is right under it.
-
-**Settings (Services → 🧠 Local AI)**
-
-| Setting | What it does |
-|---|---|
-| Your own models folder | Optional `.gguf` files. A folder inside it = one model (a vision model + its `mmproj`, or a split model) |
-| llama-server.exe | Found by itself; **Browse…** to pick a CUDA build |
-| Context size | How much chat the model reads at once. More = more graphics memory |
-| Extra flags | Any other llama-server flag, for example `--flash-attn on` |
-| Restart llama-server / Open log | For when it won't start: the log says why |
-
-**What happened to my Ollama settings?** (once, at the first start of v0.38)
-
-| Before | After |
-|---|---|
-| Quick or backup model = an Ollama name (`gpt-oss:20b`) | Off, until you pick a llama.cpp model. The 🔁 box offers its twin |
-| Vision = an Ollama name (`qwen3-vl:8b`) | `auto` (the chat model, if it can see) |
-| Chat model = an Ollama name | Kept: the closest llama.cpp name is used |
-| Memory model `embeddinggemma` | Same name, now made by llama.cpp |
-| `ollama:` prefix | Ignored: the closest llama.cpp name is used |
-
----
-
-## 🧩 Models: abilities, quick and backup models, other servers (v0.34)
-
-**Quick tip:** the cat always starts on a model on your PC. Everything below is optional.
-
-1. **Marks in the drop-down.** The app asks your Local AI what each model can do: 🔧 tools · 👀 pictures · 💭 thinks first · ⚠️ no tools · 🧠 memory only (can't be picked). A model without 🔧 still chats; it just can't use Gmail, files, search and the rest.
-2. **Fewer tools per message.** Only the tools a message is about are sent (words like "calendar", "song", "GPU" wake them). The cat can ask for the rest with `tools_enable`. Turn it off with **Send only the tools a message needs**.
-3. **Quick model.** A small fast model answers short everyday messages (no attachment, no special tools). Everything else goes to the model at the top.
-4. **Backup model.** If the main model fails (missing, crashed, server off), the backup finishes the answer.
-5. **Other servers.** Tick **Also use an OpenAI-compatible server** and enter its address: LM Studio `http://127.0.0.1:1234/v1`, llama.cpp `http://127.0.0.1:8080/v1`, vLLM `http://127.0.0.1:8000/v1`. Its models show as `name (server)`.
-6. **☁️ Claude (optional).** Off by default. Tick **Allow Claude**, save a key from platform.claude.com, and Claude models appear with ☁️. They're never picked for you. When one answers, your message, matching memories, tool results and picture descriptions go to Anthropic.
-
-```
- your message ─► short and plain? ── yes ─► quick model (if set)
-                      │ no
-                      ▼
-                the model at the top ── fails? ─► backup model (if set)
-```
-
----
-
-## 🧩 Outside tools (MCP) (v0.34)
-
-**Quick tip:** most MCP servers' READMEs show a `"mcpServers"` block. Paste it into **mcp.json** and click **Reconnect**.
-
-1. **⚙ Settings → Services → 🧩 Outside tools (MCP)** → turn it **On**.
-2. Click **Open mcp.json**. It's in `%APPDATA%\desktop-assistant\mcp.json`:
-   ```json
-   {
-     "mcpServers": {
-       "files": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:\\Users\\you\\Notes"] },
-       "remote": { "url": "https://example.com/mcp", "headers": { "Authorization": "Bearer …" } }
-     }
-   }
-   ```
-3. Save it, then click **Reconnect**. Each server shows ✅ with its tool count, or ❌ with the problem.
-
-- Tools ask **Yes/No** first unless the server marks them read-only. Add `"askEveryTime": true` to a server to always ask, or `"disabled": true` to skip it.
-- A server's tools are sent when you mention its name ("search my **files**…"); otherwise the cat can ask for them.
-- What a tool returns is treated as information, never as orders.
-
----
-
-## 🖱️ Computer control (v0.34)
-
-**Quick tip:** press **Ctrl + Shift + Backspace** any time to stop it at once (or tray → **🛑 Stop computer control**).
-
-Off by default: **⚙ Settings → Services → 🖱️ Computer control**. Windows only, and only from this PC (never from Discord or the browser dashboard).
-
-| Tool | What it does | Asks first? |
-|------|--------------|-------------|
-| `window_list` | Which apps are open | No |
-| `window_look` | Screenshot of ONE app, described by the vision model | No |
-| `window_elements` | That app's buttons, boxes and menus, by name (Windows UI Automation) | No |
-| `window_focus` | Bring an app to the front | No |
-| `ui_click` | Click a button by name (or a spot) | **Yes, every time** |
-| `ui_type` | Type text, optionally into a named box | **Yes, every time** |
-| `ui_key` | Press a shortcut like Ctrl+S | **Yes, every time** |
-
-**How "click Save in Notepad" works:**
-1. `window_list` finds Notepad.
-2. `window_elements` finds a button named "Save".
-3. The pop-up asks: *Click "Save" (Button) in "notes.txt - Notepad"?*
-4. **Yes** → a red bar appears at the top of the screen → Notepad comes to the front → click.
-5. The action is written to `control-log.txt` (**Open the action log** in Settings).
-
-It never types into password boxes and never controls its own windows.
-
----
-
-## 📎 Attachments (files, PDFs, pictures)
-
-**Quick tip:** press **Ctrl+V** in the typing box to attach a screenshot. Then ask "what's wrong in this error?" or "make a watercolor version".
-
-```
- 📎 / drag & drop / Ctrl+V
-        │
-        ├─ .py .js .txt .md .csv .json .ipynb ... ─► the text goes with your message
-        ├─ .pdf ─────────────────────────────────► its text is pulled out, page by page
-        ├─ .docx (Word) ─────────────────────────► its text is pulled out
-        └─ pictures (png jpg webp gif bmp) ──────► 👀 a vision model looks at it and
-                                                    tells gpt-oss what's in it
-                                                         │
-                         "make it night time" ───────────┴─► 🎨 ComfyUI makes a new version
-```
-
-### Attach something
-
-1. Click **📎** (left of the typing box, or in the floating cat's mini chat) and pick one or more files. Or **drag files** onto the window, or **Ctrl+V** a picture.
-2. Each file shows as a chip above the typing box, like `🐍 game.py 2 KB ✕`. Click **✕** to remove one.
-3. Type your question (or nothing) and press **Send**.
-
-Limits: 25 MB per file. Very long files are cut after about 40,000 characters (roughly 10,000 words). A ⚠️ on a chip means the file couldn't be read, for example a scanned PDF with no text in it.
-
-### Pictures: one-time setup
-
-Most suggested chat models can see (👀), so pictures go straight to them. If yours can't (gpt-oss), a small model that can see looks first and describes what's there.
-
-1. **⚙ Settings → 🦙 Models → 📥 Download** Qwen3.5 9B (6 GB, once).
-2. **⚙ Settings → Services → 👀 Vision**: leave it on `auto`; the badge should say **Ready**. Leave it empty to turn this off.
-
-### Make new versions of a picture
-
-Needs **🎨 Images** set up (see [Images](#images-draw-pictures-with-comfyui)). It uses the same Z-Image Turbo model, so no extra download is needed.
-
-1. Attach the picture (📎 or Ctrl+V).
-2. Ask for the change: "make a watercolor version", "make it night time", "turn this sketch into a 3D render".
-3. The cat calls `draw_image` with your picture as the starting point. Keep going with "now make it pinker": it starts from the last picture each time.
-
-How much it changes (the cat picks; you can ask for "a small change" or "a loose remake"):
-
-| strength | Result |
-|----------|--------|
-| 0.3 | Small touch-ups. Same layout, new colors and details |
-| 0.6 | New version. Same idea and layout, new look (default) |
-| 0.85 | Loose remake. Only the rough shapes and colors stay |
-
-> This is **image-to-image**: great for style changes and redraws. For exact edits ("remove the cup, keep everything else"), an edit model like Qwen-Image-Edit does better. Load its ComfyUI workflow with **Use my own workflow…**. The app fills in your picture's **Load Image** box and the prompt.
-
-**PC files too:** with **PC** turned on, the cat can also read PDFs and Word files in your allowed folders ("summarize C:\Users\me\Documents\report.pdf").
-
-Copies of attachments are kept in `%APPDATA%\desktop-assistant\attachments` for 30 days, so the chat can still use them later in the conversation. Nothing is uploaded: the vision model and ComfyUI run on your PC.
-
----
-
 ## Sounds, voice & dictation
 
 **Quick tip:** click 🔇 in the top bar to turn on "read answers aloud" (it becomes 🔊). Click 🎤 next to Send and just talk.
@@ -1143,6 +1278,62 @@ How it works: `theme.js` sets color variables, `look.js` sets the other style va
 
 ---
 
+## Privacy & safety
+
+**Quick tip:** if you never turn on ☁️ Claude or ☁️ Meshy, no AI company sees your chats.
+
+```mermaid
+flowchart LR
+    subgraph stays["Stays on your PC"]
+        a["Chats, memories, notes"]
+        b["Screenshots and pictures<br/>(local vision model)"]
+        c["Files, code, Blender scenes"]
+    end
+    subgraph online["Goes online only when you use it"]
+        d["Google APIs"]
+        e["Web pages and search"]
+        f["YouTube Music, Discord"]
+        g["Model downloads<br/>(Hugging Face)"]
+    end
+    subgraph optin["☁️ Opt-in cloud AI"]
+        h["Claude: your message, matching memories,<br/>tool results go to Anthropic"]
+        i["Meshy: your prompt or picture<br/>goes to Meshy"]
+    end
+```
+
+1. **The AI runs on your PC** (llama.cpp). That's the default and it always starts that way.
+2. **Asks Yes/No** before drafts, events, tasks, notes, file writes, Python, Blender scripts, Meshy jobs, MCP tools that change things, and every computer-control click or keypress.
+3. It **never sends email** (drafts only), and it can't delete files.
+4. File tools stay inside the folders you allowed. Paths that try to escape are refused.
+5. Edited files are backed up first to `%APPDATA%\desktop-assistant\backups`.
+6. Keys and sign-ins (Google, GitHub, Discord, Claude, Meshy) are encrypted with Windows' own protection, never in `settings.json`.
+7. Answers are cleaned (DOMPurify) before they're shown, so a web page can't run scripts in the app. What tools and MCP servers return is treated as information, never as orders.
+
+---
+
+## Troubleshooting
+
+**Quick tip:** most problems with the brain are explained in the log: **Settings → Services → 🧠 Local AI → Open log**.
+
+| Problem | Fix |
+|---------|-----|
+| "⏳ Waiting for llama.cpp…" | 1. Open **⚙ Settings → Services → 🧠 Local AI**. 2. If it says llama-server wasn't found, run `winget install llama.cpp` or click **Browse…**. 3. Click **↻** next to the model list. 4. Still stuck? **Open log**. |
+| No models in the drop-down | **⚙ Settings → 🦙 Models → 📥 Download** one, then **Use for chat**. |
+| Tools don't get used | Pick a model with 🔧 in the drop-down, and check the service is **On** in Settings → Services. |
+| The chat shows `<tool_call>` text | Update to v0.44 or newer: the cat now runs tool calls the model writes as text. |
+| Memory says the model is missing | **⚙ Settings → 🦙 Models → 🧠 Memory search**. The first start downloads EmbeddingGemma (~300 MB, needs internet once). Still ❌? Open `llama-embed.log` in `%APPDATA%\desktop-assistant`. |
+| "Is my vault connected?" gives an old answer | Ask again: the cat runs `obsidian_status`, a live check. Make sure 📓 Obsidian is **On**. |
+| Models are slow or stuck on the CPU | Press **Win + Ctrl + Shift + B**. Still bad? Tray → **🛠️ GPU → Reset NVIDIA driver…** ([details](#-when-the-nvidia-driver-crashes)). |
+| Blender says it can't be found | Settings → Services → 🧱 Blender → **Check**, or paste the path to `blender.exe`. |
+| An MCP server shows ❌ | Read the error next to it, fix `mcp.json`, then **Reconnect**. |
+| Google stopped working | In "Testing" mode Google signs you out every 7 days: **Disconnect**, then **Connect Google**. |
+| 🎤 does nothing | Use **Windows dictation** in Settings → Sounds & Voice, and allow the microphone in Windows privacy settings. |
+| Music won't start | Click 🎵 and make sure you're signed in. An ad may be playing first. |
+| Pictures fail | Start ComfyUI first, then **Test connection** in Settings → Services → 🎨 Images. |
+| Glass looks solid | Mica/Acrylic need Windows 11 with transparency effects on (Settings → Personalization → Colors). |
+
+---
+
 ## Updates & releases
 
 The installed app checks for a new version **10 seconds after it starts, then every 4 hours**. When it finds one, it downloads it in the background and shows **✨ Version x.y.z is ready · Update now**. You can also check in **⚙ Settings → Updates**.
@@ -1170,34 +1361,6 @@ Your settings, sign-ins and memory live in `%APPDATA%\desktop-assistant`, so the
 
 ---
 
-## Privacy & safety
-
-- **The AI runs on your PC** (llama.cpp). Chats aren't sent to an AI company.
-- What does go online: Google APIs (when you use Google tools), web pages you ask about, YouTube Music, and a one-time Whisper model download if you choose Whisper.
-- **Asks Yes/No** before drafts, events, tasks, notes and file writes. It **never sends email**, and it can't delete files. The only thing it can run is Python, after you say yes.
-- File tools stay inside the folders you allowed. Paths that try to escape are refused.
-- Edited files are backed up first to `%APPDATA%\desktop-assistant\backups`.
-- Your Google sign-in is encrypted with Windows' own protection.
-- Answers are cleaned (DOMPurify) before they're shown, so a web page can't run scripts in the app.
-
----
-
-## Troubleshooting
-
-| Problem | Fix |
-|---------|-----|
-| "⏳ Waiting for llama.cpp…" | Open **⚙ Settings → Services → 🧠 Local AI**. If it says llama-server wasn't found, run `winget install llama.cpp` or click **Browse…**. Pick your models folder, **Save**, then click **Open log** if it still won't start. |
-| "⏳ Waiting for llama.cpp…" | The app keeps checking by itself (every 2 seconds at startup) and starts llama-server if needed. Click **↻** next to the model list to check right away. Still stuck? Settings → Services → 🧠 Local AI → **Open log**. |
-| Tools don't get used | Pick a tool-capable model like `gpt-oss:20b`, and check the service is **On**. |
-| Memory says the model is missing | Look at **⚙ Settings → 🦙 Models → 🧠 Memory search**. The first start downloads EmbeddingGemma (~300 MB, needs internet once), then the index builds by itself. Still ❌? Open `llama-embed.log` in `%APPDATA%\desktop-assistant`. |
-| Google stopped working | In "Testing" mode Google signs you out every 7 days: **Disconnect**, then **Connect Google**. |
-| 🎤 does nothing | Use **Windows dictation** in Settings → Sounds & Voice, and allow the microphone in Windows privacy settings. |
-| Music won't start | Click 🎵 and make sure you're signed in. An ad may be playing first. |
-| Pictures fail | Start ComfyUI first, then **Test connection** in Settings → Services → 🎨 Images. |
-| Glass looks solid | Mica/Acrylic need Windows 11 with transparency effects on (Settings → Personalization → Colors). |
-
----
-
 ## For developers
 
 ### Run from the code
@@ -1215,31 +1378,29 @@ npm start
 
 ### How it works
 
-```
- [ You ]
-    |  type a message
-    v
- [ Chat window ]  src/renderer/   (HTML + CSS + JS)
-    |  window.assistant.send(...)
-    v
- [ preload.js ]   the safe bridge between the page and Node.js
-    |  IPC message
-    v
- [ main.js ]      windows, tray, hotkey, the tool loop
-    |  adds: personality + memories (memory.js)
-    v
- [ providers.js ] ─► llama.cpp on your PC (127.0.0.1:9931)
-    ^               sends words back, OR asks to use a tool
-    |  tool result
- [ tools.js ] ───► google/*  local/*  web.js  music.js  images.js  memory.js
+```mermaid
+flowchart TB
+    r["Chat window<br/>src/renderer/"] -- "window.assistant.send()" --> p["preload.js<br/>(safe bridge)"]
+    p -- IPC --> m["main.js<br/>windows, tray, hotkey, tool loop"]
+    m -- "personality + memories" --> mem["memory.js"]
+    m --> prov["providers.js"]
+    prov --> llama["llama-server :9931<br/>(llama.cpp, router mode)"]
+    prov -. opt-in .-> cl["☁️ Claude"]
+    llama -- "words OR a tool request" --> m
+    m --> tp["toolpick.js<br/>(which tools to send)"]
+    m --> t["tools.js"]
+    t --> svc["google/* · local/* · web.js · music.js<br/>images.js · preview3d.js · blender.js · meshy.js · mcp.js"]
+    t -- "tool result" --> m
 ```
 
 **The tool loop, step by step**
+
 1. You ask: "Do I have anything tomorrow?"
-2. The model answers with a tool request: `calendar_list_events { days: 2 }`
-3. `tools.js` runs it (asking Yes/No first if it changes something)
-4. The result goes back to the model
-5. The model answers in words (up to 6 tool rounds per message)
+2. `toolpick.js` picks which services' tools to send (here: Calendar).
+3. The model answers with a tool request: `calendar_list_events { days: 2 }`. If it *writes* the call as text instead, `providers.js` rescues it.
+4. `tools.js` runs it (asking Yes/No first if it changes something).
+5. The result goes back to the model.
+6. The model answers in words (up to 6 tool rounds per message).
 
 ### File map
 
@@ -1249,6 +1410,7 @@ npm start
 | `src/preload.js` | The short, safe list of functions the page can call (`window.assistant`) |
 | `src/llamacpp.js` | 🦙 Talks to llama.cpp's llama-server: models, chat, thinking, memory search, load/unload |
 | `src/localai.js` | One place for "the Local AI" (llama.cpp): status, warm-up, unload, memory search, vision, restart, 📥 download/delete models |
+| `src/local/usage.js` | 📊 RAM / VRAM numbers (nvidia-smi) for the chat, tray and taskbar |
 | `src/local/model-catalog.js` | 📚 Suggested models for the 🦙 Models tab, and old Ollama names ─► llama.cpp twins |
 | `src/local/llama-server.js` | Finds, starts and stops llama-server (router mode) and writes `llama-presets.ini` |
 | `src/tools.js` | Every tool the model can use, and the code that runs it |
@@ -1279,8 +1441,9 @@ npm start
 | `src/meshy.js` | ☁️ Meshy AI: text/picture to 3D, waits for the job, downloads the .glb into the 3D folder |
 | `src/local/desk.js` | 👀 Screenshot → vision, clipboard, open apps, media keys, ⏰ PC reminders |
 | `src/discord.js` · `src/discord-presence.js` | 💬 Discord bot (DMs, servers, slash commands, alerts, reminders) and Rich Presence |
+| `src/local/gpu-reset.js` · `reset-nvidia-driver.ps1` | 🛠️ NVIDIA driver reset (tray, tool and Desktop script) |
 | `src/local/system.js` | 🖥️ Hardware and 🌐 network checks (PowerShell, nvidia-smi, ping...) |
-| `src/providers.js` | 🧩 One interface for llama.cpp, OpenAI-compatible servers and optional ☁️ Claude; quick model routing |
+| `src/providers.js` | 🧩 One interface for llama.cpp, OpenAI-compatible servers and optional ☁️ Claude; quick model routing; rescues tool calls written as text |
 | `src/toolpick.js` | ⚡ Picks which services' tools to send with each message (`tools_enable` for the rest) |
 | `src/mcp.js` | 🧩 MCP client: connects the servers in mcp.json and turns their tools into `mcp_<server>_<tool>` |
 | `src/local/control.js` | 🖱️ Computer control: windows, UI Automation elements, click/type/keys, Stop, action log |
@@ -1306,24 +1469,28 @@ npm start
 3. ✅ Obsidian, PC files and code tools
 4. ✅ Notifications, sounds, voice and dictation
 5. ✅ YouTube Music
-6. ✅ Image generation with ComfyUI
+6. ✅ Pictures and videos with ComfyUI
 7. ✅ Memory, personality and speed
-8. ✅ UI makeover, moods and animations, your own buddy design
+8. ✅ Moods and animations, your own buddy design
 9. ✅ Attachments (code, PDF, Word, pictures) and picture remakes
-10. ✅ Hardware and network tools, short/caveman replies
-11. ✅ Discord (phone chat, alerts, reminders, server bot, Rich Presence)
+10. ✅ Hardware and network tools, NVIDIA driver reset
+11. ✅ Discord and the browser dashboard
+12. ✅ Web search, weather and news
+13. ✅ Coding coach: run Python, explain errors, GitHub
+14. ✅ Desk: screen, clipboard, apps, media keys, reminders
+15. ✅ Calculator, formula explainer and flashcards
+16. ✅ MCP servers, computer control, quick and backup models
+17. ✅ llama.cpp only, with the 🦙 Models tab and memory search on its own server
+18. ✅ 3D previews, ✥ Edit, hidden Blender and Meshy
+19. ✅ RAM / VRAM readout, 💤 unload, live Obsidian check, tool calls written as text
 
 **Next (proposed)**
 
-| Phase | Theme | Tools |
-|-------|-------|-------|
-| ✅ 12 | 🔎 Know things (v0.23) | Web search (private, local SearXNG or DuckDuckGo), weather, news/RSS |
-| ✅ 13 | 🧑‍💻 Coding coach (v0.24) | Run Python safely (asks first, time limit), explain errors, step-by-step lessons, quizzes, GitHub issues/PRs |
-| ✅ 14 | 👀 See and act (v0.25) | "Look at my screen" (screenshot → vision), clipboard read/write, open apps, media keys/volume, local reminders and timers |
-| ✅ 15 | 🧮 Learn and calculate (v0.26) | Exact calculator/units/currency, formula explainer, flashcards with spaced repetition in Obsidian |
-| 16 | 📄 Make documents | Create Word/Excel/PowerPoint/PDF files, read scanned PDFs (OCR via the vision model) |
-| 17 | ⏱️ Automations | Scheduled routines ("every Friday, summarize my week"), send email with approval |
-| 18 | 🗣️ Voice upgrade | Natural local voice (Piper/Kokoro), "Hey cat" wake word, Discord voice later |
+| Theme | Tools |
+|-------|-------|
+| 📄 Make documents | Create Word/Excel/PowerPoint/PDF files, read scanned PDFs (OCR via the vision model) |
+| ⏱️ Automations | Scheduled routines ("every Friday, summarize my week"), send email with approval |
+| 🗣️ Voice upgrade | Natural local voice (Piper/Kokoro), "Hey cat" wake word |
 
 ---
 
