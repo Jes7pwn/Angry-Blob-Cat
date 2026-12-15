@@ -20,6 +20,11 @@
 // can keep asking for changes. "new": true starts over with an empty scene.
 // blender_open_window opens it in the real Blender when you want to take over.
 //
+// ✥ Moving things by hand: in the 3D viewer, click ✥ Edit, click an object,
+// drag the arrows (or rings / boxes to turn / resize), then 💾 Save to Blender.
+//   viewer ──POST abc3d://app/edits/<token>──► applyEdits() ──► hidden Blender
+//   moves those objects in workshop.blend, so the cat's next step builds on it.
+//
 // Safety, honestly:
 //   ✔ blender_run always asks first and shows the whole script
 //   ✔ files come only from your allowed PC folders or the 3D folder
@@ -119,8 +124,16 @@ function cleanCode(text) {
 }
 
 // ---------- ▶ Running Blender ----------
-// job: { new, import, code, render, export: { path, format }, engine }
-async function runJob(job) {
+// One Blender at a time: two at once would both write workshop.blend.
+let queue = Promise.resolve();
+function runJob(job) {
+  const next = queue.then(() => runJobNow(job));
+  queue = next.catch(() => {});
+  return next;
+}
+
+// job: { new, import, code, edits, render, export: { path, format }, engine }
+async function runJobNow(job) {
   const b = await findBlender();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'abc-blender-'));
   const full = {
@@ -190,7 +203,8 @@ async function report(result, { show = true, title } = {}) {
   lines.push(`Saved: ${workshop()}`);
   if (show && ctx.show && objs.some((o) => o.type === 'MESH' || o.type === 'CURVE' || o.type === 'FONT')) {
     try {
-      lines.push(await ctx.show({ path: workshopGlb(), title: title || 'Blender workshop' }));
+      lines.push(await ctx.show({ path: workshopGlb(), title: title || 'Blender workshop', onSave: applyEdits }));
+      lines.push('The user can also move, turn and resize objects in that window (✥ Edit) and save them back to Blender.');
     } catch (err) { lines.push(`(The 3D viewer did not open: ${err.message})`); }
   }
   return lines.join('\n');
@@ -248,6 +262,19 @@ async function exportScene(args = {}) {
   return `Saved the Blender scene as ${fmt.toUpperCase()}: ${full}`;
 }
 
+// Objects you moved in the 3D viewer: [{ name, matrix: [16 numbers] }].
+// Returns a short line for the viewer to show.
+async function applyEdits(edits) {
+  const list = (Array.isArray(edits) ? edits : []).filter((e) => e && typeof e.name === 'string' && Array.isArray(e.matrix) && e.matrix.length === 16 && e.matrix.every(Number.isFinite)).slice(0, 500);
+  if (!list.length) throw new Error('nothing was moved');
+  if (!fs.existsSync(workshop())) throw new Error('the Blender workshop is empty');
+  const result = await runJob({ edits: list.map((e) => ({ name: e.name.slice(0, 200), matrix: e.matrix })) });
+  if (!result.ok) throw new Error(result.error || 'Blender could not move them');
+  const moved = result.moved || [];
+  const warn = (result.warnings || []).join(' ');
+  return `Saved to Blender: ${moved.length} object${moved.length === 1 ? '' : 's'} moved${warn ? `. ${warn}` : ''}`;
+}
+
 async function openWindow({ path: p } = {}) {
   const b = await findBlender();
   const file = p ? readable(p) : (fs.existsSync(workshop()) ? workshop() : null);
@@ -258,6 +285,6 @@ async function openWindow({ path: p } = {}) {
 }
 
 module.exports = {
-  configure, findBlender, info, run, importFile, exportScene, openWindow,
+  configure, findBlender, info, run, importFile, exportScene, openWindow, applyEdits,
   codePreview, checkRun, cleanCode, exportTarget, workFolder, RUNNER, IMPORTS, EXPORTS
 };

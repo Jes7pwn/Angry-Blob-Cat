@@ -15,6 +15,7 @@
     <span id="stats"></span>
     <span id="gpu" title="The graphics chip drawing this window"></span>
     <span class="grow"></span>
+    <button id="btnEdit" title="Move, turn or resize objects (M)">✥ Edit</button>
     <button id="btnReset" title="Fit the view (F)">⟲ Fit</button>
     <button id="btnSpin" title="Spin by itself (S)">↻ Spin</button>
     <button id="btnWire" title="Wireframe (W)">▦ Wire</button>
@@ -26,6 +27,15 @@
   <main id="stage">
     <div id="hint">Drag to spin · right-drag to pan · scroll to zoom · drop a 3D file here</div>
     <div id="error" hidden></div>
+    <div id="editBar" hidden>
+      <span id="editName">Click an object</span>
+      <button id="modeMove" class="on" title="Move (1)">↔ Move</button>
+      <button id="modeTurn" title="Turn (2)">⟳ Turn</button>
+      <button id="modeSize" title="Resize (3)">⤢ Size</button>
+      <button id="btnUndo" title="Undo (Ctrl+Z)">↶ Undo</button>
+      <button id="btnSave" title="Save the new places into Blender" hidden>💾 Save to Blender</button>
+    </div>
+    <div id="toast" hidden></div>
     <div id="drop" hidden>Drop to open (.glb .gltf .obj .stl .ply .fbx .3mf)</div>
   </main>
   <aside id="codePanel" hidden><pre id="code"></pre></aside>

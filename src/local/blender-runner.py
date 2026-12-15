@@ -8,6 +8,7 @@
 #   1. "new": true          start from an empty scene
 #   2. "import": "C:\\...glb" bring a 3D file into the scene
 #   3. "code": "file.py"     run the cat's Python (bpy) script
+#      "edits": [...]        or: objects you moved in the 3D viewer (name + new place)
 #   4. save the scene        -> workshop.blend (so the next step builds on it)
 #   5. "glb": "...glb"       export the scene so the cat's 3D viewer can show it
 #   6. "render": "...png"    optional picture of the scene
@@ -74,7 +75,11 @@ def import_file(p):
 def export_file(p, fmt):
     ops = bpy.ops
     if fmt in ('glb', 'gltf'):
-        ops.export_scene.gltf(filepath=p, export_format='GLB' if fmt == 'glb' else 'GLTF_SEPARATE')
+        # Each object carries its Blender name (three.js changes spaces in names),
+        # so a move in the 3D viewer can find the right object again.
+        for ob in bpy.data.objects:
+            ob['abc_name'] = ob.name
+        ops.export_scene.gltf(filepath=p, export_format='GLB' if fmt == 'glb' else 'GLTF_SEPARATE', export_extras=True)
     elif fmt == 'fbx':
         ops.export_scene.fbx(filepath=p)
     elif fmt == 'obj':
@@ -147,6 +152,33 @@ def render_png(p):
         bpy.data.objects.remove(ob, do_unlink=True)
 
 
+def apply_edits(edits):
+    """Put objects where you dragged them in the 3D viewer.
+
+    The viewer is "Y up" (glTF), Blender is "Z up". The exporter turns the
+    world a quarter turn around X, so we turn each matrix back:
+        blender = TO_GLTF⁻¹ · viewer · TO_GLTF
+    """
+    from mathutils import Matrix
+    to_gltf = Matrix.Rotation(-math.pi / 2, 4, 'X')
+    back = to_gltf.inverted()
+    moved, missing = [], []
+    for e in edits:
+        ob = bpy.data.objects.get(e.get('name', ''))
+        m = e.get('matrix') or []
+        if ob is None or len(m) != 16:
+            missing.append(e.get('name', '?'))
+            continue
+        # three.js keeps matrices column by column
+        viewer = Matrix([[m[0], m[4], m[8], m[12]], [m[1], m[5], m[9], m[13]],
+                         [m[2], m[6], m[10], m[14]], [m[3], m[7], m[11], m[15]]])
+        ob.matrix_world = back @ viewer @ to_gltf
+        moved.append(ob.name)
+    result['moved'] = moved
+    if missing:
+        result['warnings'].append(f"Not found in Blender: {', '.join(missing)}")
+
+
 def describe():
     obs = []
     for ob in bpy.context.scene.objects:
@@ -172,6 +204,12 @@ try:
         import_file(job['import'])
 except Exception:
     fail('import')
+
+if result['ok'] and job.get('edits'):
+    try:
+        apply_edits(job['edits'])
+    except Exception:
+        fail('moving objects')
 
 if result['ok'] and job.get('code'):
     out = io.StringIO()

@@ -67,6 +67,8 @@ const MIME = {
 let ctx = { icon: undefined, extraFolders: () => [] }; // extraFolders: the cat's own 3D folder (Blender / Meshy results)
 const windows = [];                 // open preview windows, oldest first
 const fileTokens = new Map();       // token -> folder of a file the cat was asked to open
+const saveTokens = new Map();       // token -> where ✥ moved objects are saved (Blender workshop)
+const MAX_EDIT_BYTES = 512 * 1024;
 let handlerReady = false;
 
 function configure(options) { ctx = { ...ctx, ...options }; }
@@ -202,12 +204,32 @@ function contentPolicy(extraScript = '') {
   ].join('; ');
 }
 
+// 💾 The window sends the objects you moved: POST abc3d://app/edits/<token>.
+// Only a window that was opened WITH a save target has a token.
+async function handleEdits(token, text) {
+  const save = saveTokens.get(token);
+  if (!save) return { status: 403, body: { ok: false, message: 'This window can\'t save.' } };
+  if (String(text || '').length > MAX_EDIT_BYTES) return { status: 413, body: { ok: false, message: 'Too many changes at once.' } };
+  let edits;
+  try { edits = JSON.parse(text).edits; } catch { return { status: 400, body: { ok: false, message: 'Bad data.' } }; }
+  try {
+    return { status: 200, body: { ok: true, message: await save(edits) } };
+  } catch (err) {
+    return { status: 200, body: { ok: false, message: err.message } };
+  }
+}
+
 function previewSession() {
   const ses = session.fromPartition(PARTITION);
   if (handlerReady) return ses;
   handlerReady = true;
   ses.protocol.handle(SCHEME, async (request) => {
     const url = new URL(request.url);
+    const edits = url.host === 'app' && /^\/edits\/([0-9a-f]{24})$/.exec(url.pathname);
+    if (edits && request.method === 'POST') {
+      const out = await handleEdits(edits[1], await request.text());
+      return new Response(JSON.stringify(out.body), { status: out.status, headers: { 'content-type': MIME['.json'] } });
+    }
     if (url.host === 'app' && (url.pathname === '/' || url.pathname === '/viewer.html')) {
       const page = viewerPage();
       return new Response(page.html, { headers: { 'content-type': MIME['.html'], 'content-security-policy': page.csp } });
@@ -339,7 +361,8 @@ async function showScene({ code, title = '3D preview', background } = {}) {
   return report(w, result, 'scene code');
 }
 
-async function showFile({ path: p, title } = {}) {
+// onSave (optional): (edits) => Promise<message>. Turns on 💾 Save in the window.
+async function showFile({ path: p, title, onSave } = {}) {
   const full = checkFile(p);
   const ext = path.extname(full).slice(1).toLowerCase();
   if (!FORMATS.includes(ext)) throw new Error(`I can show ${FORMATS.map((f) => '.' + f).join(' ')} files, not .${ext || '?'}`);
@@ -353,9 +376,16 @@ async function showFile({ path: p, title } = {}) {
   const url = `${SCHEME}://app/file/${token}/${encodeURIComponent(path.basename(full))}`;
   const name = String(title || path.basename(full)).slice(0, 80);
   const w = openWindow(name);
+  let saveUrl = null;
+  if (typeof onSave === 'function') {
+    const saveToken = crypto.randomBytes(12).toString('hex');
+    saveTokens.set(saveToken, onSave);
+    saveUrl = `${SCHEME}://app/edits/${saveToken}`;
+    w.on('closed', () => saveTokens.delete(saveToken));
+  }
   w.on('closed', () => fileTokens.delete(token));
   await loadViewer(w);
-  const result = await inPage(w, `window.preview.openUrl(${JSON.stringify({ url, name: path.basename(full), title: name })})`);
+  const result = await inPage(w, `window.preview.openUrl(${JSON.stringify({ url, name: path.basename(full), title: name, saveUrl })})`);
   return report(w, result, 'file');
 }
 
@@ -364,4 +394,4 @@ function closeAll() {
   return 'Closed every 3D preview window.';
 }
 
-module.exports = { configure, checkFile, registerScheme, applyGpuChoice, setWindowsGpuPreference, windowsGpuValue, normalizeGpu, showScene, showFile, closeAll, cleanCode, resolveRequest, contentPolicy, FORMATS, SCHEME };
+module.exports = { configure, checkFile, registerScheme, applyGpuChoice, setWindowsGpuPreference, windowsGpuValue, normalizeGpu, showScene, showFile, closeAll, cleanCode, handleEdits, _saveTokens: saveTokens, resolveRequest, contentPolicy, FORMATS, SCHEME };

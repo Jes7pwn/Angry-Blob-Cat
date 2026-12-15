@@ -50,6 +50,23 @@ test('preview3d may open files from the 3D folder too', () => {
   assert.throws(() => preview3d.checkFile(path.join(os.tmpdir(), 'not-here.glb')));
 });
 
+test('preview3d: only a window opened with a save target can save moved objects', async () => {
+  const got = [];
+  preview3d._saveTokens.set('a'.repeat(24), async (edits) => { got.push(edits); return 'Saved to Blender: 1 object moved'; });
+  const ok = await preview3d.handleEdits('a'.repeat(24), JSON.stringify({ edits: [{ name: 'Ball', matrix: Array(16).fill(0) }] }));
+  assert.deepStrictEqual(ok, { status: 200, body: { ok: true, message: 'Saved to Blender: 1 object moved' } });
+  assert.strictEqual(got.length, 1);
+  assert.strictEqual((await preview3d.handleEdits('b'.repeat(24), '{}')).status, 403);
+  assert.strictEqual((await preview3d.handleEdits('a'.repeat(24), 'not json')).status, 400);
+  assert.strictEqual((await preview3d.handleEdits('a'.repeat(24), 'x'.repeat(600 * 1024))).status, 413);
+  preview3d._saveTokens.clear();
+});
+
+test('blender: bad moves are refused before Blender starts', async () => {
+  await assert.rejects(blender.applyEdits([]), /nothing was moved/);
+  await assert.rejects(blender.applyEdits([{ name: 'x', matrix: [1, 2] }]), /nothing was moved/);
+});
+
 // A pretend Meshy server: create -> 2 polls -> done -> downloads.
 function fakeMeshy(log) {
   let polls = 0;
@@ -117,5 +134,11 @@ test('blender: a real hidden run builds on the workshop and exports', { skip: !b
   assert.match(await blender.exportScene({ format: 'obj', path: 'shapes' }), /shapes\.obj/);
   assert.ok(fs.existsSync(path.join(dir, 'shapes.obj')));
   assert.ok(opened.every((p) => p === path.join(dir, 'workshop.glb')));
+
+  // ✥ A move from the 3D viewer (Y up): turn "Box" a quarter around the viewer's up axis and lift it.
+  // In Blender (Z up) that is: 90° around Z, and z goes up.
+  assert.match(await blender.applyEdits([{ name: 'Box', matrix: [0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 2, 0, 1] }]), /1 object moved/);
+  const where = await blender.run({ code: 'import math\nob = bpy.data.objects["Box"]\nprint([round(v, 3) for v in ob.location], round(math.degrees(ob.rotation_euler.z)))' });
+  assert.match(where, /\[1\.0, -?0\.0, 2\.0\] 90/);
   assert.ok(!fs.existsSync(path.join(dir, 'workshop.blend1')));
 });

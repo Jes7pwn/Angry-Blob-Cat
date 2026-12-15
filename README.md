@@ -646,8 +646,13 @@ Safety: the window is sandboxed, has no Node.js and **no internet** (a Content-S
 1. **Turn on 🧱 Blender** in Settings → Services. Click **Check**: it finds `C:\Program Files\Blender Foundation\Blender x.y\blender.exe` by itself, or paste the path.
 2. **Ask for a model.** Each step builds on the same scene (the "workshop"); say "start over" for an empty scene.
 3. **Save it:** "save it as STL for printing" (`blender_export`: glb, gltf, fbx, obj, stl, blend).
-4. **Take over by hand:** "open it in Blender" (`blender_open_window`) opens the real Blender window.
-5. **Meshy (optional, cloud):** turn on ☁️ Meshy AI, paste your key from meshy.ai → Developers → API keys, **Save key**. Then "use Meshy to make …" or "turn this photo into 3D" (`meshy_text_to_3d`, `meshy_image_to_3d`, `meshy_balance`). If it takes longer than 10 minutes, `meshy_check` picks the same job up again (never a second paid job).
+4. **Move things yourself (v0.42):** in the 3D viewer click **✥ Edit**, click an object, then drag the arrows. **1** ↔ Move · **2** ⟳ Turn · **3** ⤢ Size · **Ctrl+Z** undo · **Esc** let go. Click **💾 Save to Blender** (or Ctrl+S) and the hidden Blender scene gets the new places, so the cat's next step builds on them.
+   ```
+   ✥ Edit ─► click object ─► drag arrows ─► 💾 Save to Blender ─► workshop.blend updated
+   ```
+   You can move things in any 3D window (Meshy models, your own files); 💾 only shows in Blender windows.
+5. **Take over by hand:** "open it in Blender" (`blender_open_window`) opens the real Blender window.
+6. **Meshy (optional, cloud):** turn on ☁️ Meshy AI, paste your key from meshy.ai → Developers → API keys, **Save key**. Then "use Meshy to make …" or "turn this photo into 3D" (`meshy_text_to_3d`, `meshy_image_to_3d`, `meshy_balance`). If it takes longer than 10 minutes, `meshy_check` picks the same job up again (never a second paid job).
 
 Everything is saved in **Documents\Angry Blob Cat 3D** (📁 Open 3D folder in Settings). Both work only from this PC's chat windows.
 

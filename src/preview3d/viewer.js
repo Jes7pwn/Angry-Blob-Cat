@@ -4,7 +4,8 @@
 // no Node.js, no internet). src/preview3d.js opens the window and calls:
 //
 //   window.preview.runScene({ code, title, background })   model-written three.js
-//   window.preview.openUrl({ url, name, title })           a 3D file you allowed
+//   window.preview.openUrl({ url, name, title, saveUrl })  a 3D file you allowed
+//                                    (saveUrl: 💾 sends moved objects back, e.g. to Blender)
 //   window.preview.errors()                                errors thrown since
 //
 // Scene code is the BODY of an async function. It gets these ready-made:
@@ -23,6 +24,7 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
@@ -118,6 +120,10 @@ function resetScene() {
   frameFns = [];
   errors = [];
   hideError();
+  select(null);
+  undoStack.length = 0;
+  changed.clear();
+  setDirty(false);
 }
 
 // ---------- Errors (shown in the window AND sent back to the model) ----------
@@ -148,6 +154,11 @@ function contentBox() {
   return box;
 }
 
+// Visit only the content (not the grid, lights or the move arrows).
+function contentTraverse(fn) {
+  for (const child of scene.children) if (!builtins.has(child)) child.traverse(fn);
+}
+
 function fit() {
   const box = contentBox();
   if (box.isEmpty()) return;
@@ -166,8 +177,7 @@ function fit() {
 
 function stats() {
   let meshes = 0; let tris = 0; let points = 0;
-  scene.traverse((o) => {
-    if (builtins.has(o)) return;
+  contentTraverse((o) => {
     if (o.isMesh && o.geometry) {
       meshes++;
       const g = o.geometry;
@@ -278,8 +288,10 @@ async function loadBuffer(buffer, name, base = '') {
   return stats() + extra;
 }
 
-async function openUrl({ url, name, title }) {
+async function openUrl({ url, name, title, saveUrl }) {
   setTitle(title || name);
+  saveTarget = saveUrl || null;
+  $('btnSave').hidden = !saveTarget;
   $('code').textContent = `(opened a file: ${name})`;
   try {
     const res = await fetch(url);
@@ -302,11 +314,145 @@ window.addEventListener('drop', async (e) => {
   const file = e.dataTransfer?.files?.[0];
   if (!file) return;
   setTitle(file.name);
+  saveTarget = null;
+  $('btnSave').hidden = true;
   $('code').textContent = `(dropped file: ${file.name})`;
   try { await loadBuffer(await file.arrayBuffer(), file.name); } catch (err) {
     addError(extOf(file.name) === 'gltf' ? new Error(`${err.message}. A .gltf that uses separate files can't be dropped; use a .glb or ask the cat to open it.`) : err);
   }
 });
+
+// ---------- ✥ Move, turn, resize (TransformControls) ----------
+//
+//   ✥ Edit on ─► click an object ─► arrows appear on it
+//        drag an arrow  = move along it      1 ↔ Move · 2 ⟳ Turn · 3 ⤢ Size
+//        Ctrl+Z = undo · Esc = let go · 💾 Save to Blender (Blender windows only)
+//
+// Each object remembers its Blender name in userData.abc_name (the exporter
+// adds it), so Blender can find the same object when you save.
+let saveTarget = null;      // abc3d://app/edits/<token>, or null (nothing to save to)
+let editing = false;
+let picked = null;
+let dirty = false;
+const undoStack = [];       // [{ object, matrix }] before each drag
+const changed = new Set();  // objects you moved (only these are sent to Blender)
+const gizmo = new TransformControls(camera, renderer.domElement);
+const gizmoHelper = gizmo.getHelper();
+builtins.add(gizmoHelper);
+gizmo.addEventListener('dragging-changed', (e) => {
+  controls.enabled = !e.value;                     // don't spin the camera while dragging
+  if (e.value && picked) undoStack.push({ object: picked, matrix: picked.matrix.clone() });
+  if (!e.value && undoStack.length) {
+    const last = undoStack[undoStack.length - 1];
+    last.object.updateMatrix();
+    if (last.object.matrix.equals(last.matrix)) undoStack.pop(); // a click on the arrows, nothing moved
+    else { changed.add(last.object); setDirty(true); }
+  }
+});
+
+function setDirty(v) {
+  dirty = v;
+  $('btnSave').classList.toggle('dirty', v);
+}
+
+// The thing to move when you click a mesh: the nearest parent that has a
+// Blender name, else the top object of the file (so a whole model moves).
+function movable(o) {
+  let top = o;
+  for (let x = o; x && x !== scene; x = x.parent) {
+    if (x.userData?.abc_name) return x;
+    top = x;
+  }
+  return builtins.has(top) ? null : top;
+}
+
+function select(o) {
+  picked = o;
+  if (o) { gizmo.attach(o); if (!gizmoHelper.parent) scene.add(gizmoHelper); }
+  else { gizmo.detach(); }
+  $('editName').textContent = o ? (o.userData?.abc_name || o.name || 'object') : 'Click an object';
+}
+
+function setMode(mode) {
+  gizmo.setMode(mode);
+  for (const [id, m] of [['modeMove', 'translate'], ['modeTurn', 'rotate'], ['modeSize', 'scale']]) $(id).classList.toggle('on', m === mode);
+}
+
+function setEditing(on) {
+  editing = on;
+  toggle('btnEdit', on);
+  $('editBar').hidden = !on;
+  if (on) { controls.autoRotate = toggle('btnSpin', false); }
+  else select(null);
+}
+
+// Click (not drag) on an object picks it.
+const ray = new THREE.Raycaster();
+let downAt = null;
+renderer.domElement.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!editing || !downAt || gizmo.dragging) return;
+  const moved = Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]);
+  downAt = null;
+  if (moved > 4) return; // that was a camera drag
+  const r = renderer.domElement.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+  const targets = scene.children.filter((c) => !builtins.has(c) && !c.isLight && !c.isCamera);
+  const hit = ray.intersectObjects(targets, true).find((h) => h.object.visible && (h.object.isMesh || h.object.isPoints));
+  select(hit ? movable(hit.object) : null);
+});
+
+function undo() {
+  const last = undoStack.pop();
+  if (!last) return;
+  last.object.matrix.copy(last.matrix);
+  last.object.matrix.decompose(last.object.position, last.object.quaternion, last.object.scale);
+  setDirty(undoStack.length > 0);
+}
+
+function toast(text, bad = false) {
+  const t = $('toast');
+  t.textContent = text;
+  t.className = bad ? 'bad' : '';
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { t.hidden = true; }, 5000);
+}
+
+// What you moved, with its new place in the world (16 numbers), parents first.
+function editsForSave() {
+  const out = [];
+  scene.updateMatrixWorld(true);
+  contentTraverse((o) => {
+    if (changed.has(o) && o.userData?.abc_name && !o.isLight && !o.isCamera) out.push({ name: o.userData.abc_name, matrix: o.matrixWorld.toArray() });
+  });
+  return out;
+}
+
+async function save() {
+  if (!saveTarget) return;
+  const edits = editsForSave();
+  if (!edits.length) { toast(changed.size ? 'What you moved has no Blender name, so it can\'t be saved.' : 'Move something first.', true); return; }
+  $('btnSave').disabled = true;
+  toast('Saving to Blender…');
+  try {
+    const res = await fetch(saveTarget, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ edits }) });
+    const out = await res.json();
+    toast(out.message || (out.ok ? 'Saved.' : 'Could not save.'), !out.ok);
+    if (out.ok) { setDirty(false); undoStack.length = 0; changed.clear(); }
+  } catch (err) {
+    toast(`Could not save: ${err.message}`, true);
+  } finally {
+    $('btnSave').disabled = false;
+  }
+}
+
+$('btnEdit').onclick = () => setEditing(!editing);
+$('modeMove').onclick = () => setMode('translate');
+$('modeTurn').onclick = () => setMode('rotate');
+$('modeSize').onclick = () => setMode('scale');
+$('btnUndo').onclick = undo;
+$('btnSave').onclick = save;
 
 // ---------- Toolbar ----------
 function toggle(id, on) { const b = $(id); const v = on ?? !b.classList.contains('on'); b.classList.toggle('on', v); return v; }
@@ -314,8 +460,8 @@ $('btnReset').onclick = () => fit();
 $('btnSpin').onclick = () => { controls.autoRotate = toggle('btnSpin'); };
 $('btnWire').onclick = () => {
   const on = toggle('btnWire');
-  scene.traverse((o) => {
-    if (builtins.has(o) || !o.material) return;
+  contentTraverse((o) => {
+    if (!o.material) return;
     for (const m of [].concat(o.material)) if ('wireframe' in m) m.wireframe = on;
   });
 };
@@ -336,8 +482,15 @@ $('btnShot').onclick = () => {
 };
 $('btnCode').onclick = () => { $('codePanel').hidden = !toggle('btnCode'); };
 window.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && saveTarget) { e.preventDefault(); save(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const map = { f: 'btnReset', s: 'btnSpin', w: 'btnWire', g: 'btnGrid', b: 'btnBg', p: 'btnShot', c: 'btnCode' };
+  if (editing) {
+    const modes = { 1: 'translate', 2: 'rotate', 3: 'scale' };
+    if (modes[e.key]) { setMode(modes[e.key]); return; }
+    if (e.key === 'Escape') { select(null); return; }
+  }
+  const map = { m: 'btnEdit', f: 'btnReset', s: 'btnSpin', w: 'btnWire', g: 'btnGrid', b: 'btnBg', p: 'btnShot', c: 'btnCode' };
   const id = map[e.key.toLowerCase()];
   if (id) $(id).click();
 });
@@ -368,4 +521,6 @@ renderer.setAnimationLoop((now) => {
 setTimeout(() => { $('hint').style.opacity = '0'; }, 8000);
 
 resetScene();
-window.preview = { ready: true, runScene, openUrl, errors: () => [...errors], code: () => lastCode };
+window.preview = { ready: true, runScene, openUrl, errors: () => [...errors], code: () => lastCode,
+  picked: () => (picked ? { name: picked.userData?.abc_name || picked.name, position: picked.position.toArray() } : null),
+  nudge: (x, y, z) => { if (picked) { picked.position.add(new THREE.Vector3(x, y, z)); changed.add(picked); setDirty(true); } } };
