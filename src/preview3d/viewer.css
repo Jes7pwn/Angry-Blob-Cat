@@ -8,7 +8,7 @@ body { display: flex; flex-direction: column; }
 #gpu { color: var(--muted); font-size: 11px; white-space: nowrap; opacity: 0.8; }
 #stats { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .grow { flex: 1; }
-button { background: #2a2c38; color: var(--fg); border: 1px solid #3a3d4d; border-radius: 6px; padding: 4px 8px; cursor: pointer; font: inherit; }
+button { white-space: nowrap; background: #2a2c38; color: var(--fg); border: 1px solid #3a3d4d; border-radius: 6px; padding: 4px 8px; cursor: pointer; font: inherit; }
 button:hover { border-color: var(--accent); }
 button.on { background: var(--accent); color: #1b1b1b; border-color: var(--accent); }
 #stage { position: relative; flex: 1; min-height: 0; }
@@ -18,4 +18,9 @@ button.on { background: var(--accent); color: #1b1b1b; border-color: var(--accen
 #drop { position: absolute; inset: 10px; border: 3px dashed var(--accent); border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 18px; background: #0009; pointer-events: none; }
 #codePanel { position: absolute; top: 41px; right: 0; bottom: 0; width: min(520px, 55%); background: #101117f2; border-left: 1px solid #2c2e3a; overflow: auto; }
 #code { margin: 0; padding: 12px; font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; color: #cfd3e6; }
+#editBar { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; background: #1f2029ee; border: 1px solid #3a3d4d; border-radius: 10px; padding: 6px 8px; user-select: none; }
+#editName { color: var(--muted); font-size: 12px; min-width: 90px; max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
+#btnSave.dirty { border-color: var(--accent); box-shadow: 0 0 0 2px #ff8a5c55; }
+#toast { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); background: #0c0d12ee; border: 1px solid #3a3d4d; border-radius: 10px; padding: 6px 12px; font-size: 12px; max-width: 80%; }
+#toast.bad { border-color: #a33; color: #ffd7d7; }
 [hidden] { display: none !important; }
