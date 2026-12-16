@@ -47,6 +47,10 @@ contextBridge.exposeInMainWorld('assistant', {
   localAiPickCache: () => ipcRenderer.invoke('localai:pickCache'),
   send: (messages) => ipcRenderer.invoke('chat:send', messages),
   stop: () => ipcRenderer.invoke('chat:stop'),
+  // 🧩 Slash-command plugins (src/plugins.js)
+  listPlugins: () => ipcRenderer.invoke('plugins:list'),
+  togglePlugin: (name) => ipcRenderer.invoke('plugins:toggle', name),
+  openPluginsFolder: () => ipcRenderer.invoke('plugins:openFolder'),
 
   // Google connection
   googleStatus: () => ipcRenderer.invoke('google:status'),

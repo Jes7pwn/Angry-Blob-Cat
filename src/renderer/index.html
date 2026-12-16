@@ -53,9 +53,15 @@
   <!-- Where you type -->
   <div id="queueTray" class="queue-tray" hidden aria-live="polite"></div>
   <div id="attachTray" class="attach-tray" hidden></div>
+  <!-- 🧩 "/" menu and the hint line (src/renderer/slash.js) -->
+  <div id="slashMenu" class="slash-menu" role="listbox" hidden></div>
+  <div id="inputHint" class="input-hint" hidden></div>
   <footer>
     <button id="attach" title="Attach files: code, PDF, Word, pictures (or drag them in, or Ctrl+V a picture)">📎</button>
-    <textarea id="input" rows="2" placeholder="Ask me anything… (Enter to send, Shift+Enter for a new line)"></textarea>
+    <div id="inputWrap" class="input-wrap">
+      <div id="inputHl" class="input-hl" aria-hidden="true"></div>
+      <textarea id="input" rows="2" placeholder="Ask me anything… Type / for plugins (Enter to send, Shift+Enter for a new line)"></textarea>
+    </div>
     <button id="mic" title="Talk instead of typing (click to start, click again to stop)">🎤</button>
     <button id="send">Send</button>
     <button id="stop" hidden>Stop</button>
@@ -828,6 +834,7 @@
   <script src="babble.js"></script>
   <script src="voice.js"></script>
   <script type="module" src="stt.mjs"></script>
+  <script src="slash.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

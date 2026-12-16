@@ -187,7 +187,7 @@ function setBusy(on) {
   $('stop').hidden = !on;
   inputEl.placeholder = on
     ? 'Type to ask next… (Ctrl+Enter = stop and ask now)'
-    : 'Ask me anything… (Enter to send, Shift+Enter for a new line)';
+    : 'Ask me anything… Type / for plugins (Enter to send, Shift+Enter for a new line)';
 }
 
 // ---------- ✍️ Typing while Neko answers ----------
@@ -338,6 +338,51 @@ async function send(item) {
     addBubble('assistant', { normal: '😼 Back to normal answers.', short: '⚡ Short answers from now on.', caveman: '🪨 Me talk short now. Me fast. Type /normal to stop.' }[style]);
     return;
   }
+  // 🧩 "/plugins" lists every command; "/plugins folder" opens the folder for your own.
+  const pluginsCmd = /^\/plugins(?:\s+(folder|open))?$/i.exec(text);
+  if (pluginsCmd) {
+    clearBox();
+    await window.slash?.refresh();
+    if (pluginsCmd[1]) {
+      const dir = await window.assistant.openPluginsFolder();
+      addBubble('assistant', `📂 Opened your plugins folder:\n\n\`${dir}\`\n\nAdd a **.md** file there (copy *eli5.md* to start). It shows up in the **/** menu the next time you type /.`);
+      return;
+    }
+    const all = window.slash?.commands() || [];
+    const row = (c) => `| ${c.emoji} \`/${c.name}${c.args ? ` ${c.args}` : ''}\` | ${c.description}${c.mode === 'toggle' ? (c.on ? ' **(ON)**' : ' *(on/off)*') : ''} |`;
+    const mine = all.filter((c) => !c.builtin);
+    addBubble('assistant', '🧩 **Plugins** (type **/** in the chat box for this menu)\n\n| Type | What it does |\n|---|---|\n' +
+      all.filter((c) => c.builtin).map(row).join('\n') +
+      (mine.length ? `\n\n**Yours**\n\n| Type | What it does |\n|---|---|\n${mine.map(row).join('\n')}` : '') +
+      '\n\nMake your own: type `/plugins folder` and add a .md file. They work with every model, local ones too.');
+    return;
+  }
+  // 🧩 Your own plugins (src/plugins.js): a "toggle" one typed alone switches on/off.
+  // A "once" one (and /btw) goes to the model with the message; main.js adds its instructions.
+  const slashCmd = /^\/([a-z0-9][a-z0-9_-]*)(?:\s+([\s\S]*))?$/i.exec(text);
+  const plugin = slashCmd && window.slash?.find(slashCmd[1]);
+  if (slashCmd && !plugin && !window.slash?.commands().length) await window.slash?.refresh();
+  if (slashCmd && window.slash && !window.slash.find(slashCmd[1])) {
+    addBubble('error', `❓ I don't know /${slashCmd[1]}. Type / to see the plugins, or /plugins for the full list.`);
+    if (!fromBox && !inputEl.value.trim()) inputEl.value = text; // a queued one goes back in the box to fix
+    return;
+  }
+  if (plugin && plugin.mode === 'toggle' && !slashCmd[2]) {
+    clearBox();
+    const r = await window.assistant.togglePlugin(plugin.name);
+    await window.slash?.refresh();
+    addBubble('assistant', r?.on
+      ? `${plugin.emoji} **/${plugin.name} is ON.** ${plugin.description} Type /${plugin.name} again to switch it off.`
+      : `😼 /${plugin.name} is off.`);
+    return;
+  }
+  // 💬 "/btw <question>": a side question. Asked with the chat so far, but neither the
+  // question nor the answer is saved in it, so the main task carries on undisturbed.
+  const side = /^\/btw(\s|$)/i.test(text);
+  if (side && !/^\/btw\s+\S/i.test(text)) {
+    addBubble('assistant', '💬 Type your side question after it, like: `/btw what does VRAM mean?` I answer it quickly and it won\'t change what we\'re working on.');
+    return;
+  }
   // 😺 Did you say something the cat reacts to? (thanks, bad cat, treat, good night...)
   const heard = moods?.hear(text);
   if (heard) window.assistant.buddyReact(heard);
@@ -356,12 +401,17 @@ async function send(item) {
   window.voice.stopSpeaking(); // a new question interrupts the old answer
   const files = takeFiles(); // 📎 anything attached goes with this message
   const userRow = addRow('user', text);
+  if (side) userRow.row.classList.add('aside');
   if (files.length) window.attach.renderList(userRow.bubble, files);
-  history.push(files.length
+  const userMsg = files.length
     ? { role: 'user', content: text, attachments: files.map(({ id, name, kind }) => ({ id, name, kind })) }
-    : { role: 'user', content: text });
+    : { role: 'user', content: text };
+  // /btw: the model sees the chat + this question, but the saved chat doesn't change.
+  const convo = side ? [...history, userMsg] : history;
+  if (!side) history.push(userMsg);
 
   const { row, bubble, tools } = addRow('assistant');
+  if (side) row.classList.add('aside');
   showTyping(bubble);
   let reply = '';
   setBusy(true);
@@ -401,7 +451,7 @@ async function send(item) {
   // 🎨 A picture finished drawing: show it in this answer.
   const stopImageListening = window.assistant.onImage((data) => addPictures(row, data));
 
-  const result = await window.assistant.send(history);
+  const result = await window.assistant.send(convo);
   stopListening();
   stopToolListening();
   stopImageListening();
@@ -415,11 +465,11 @@ async function send(item) {
     window.renderMarkdown(bubble, reply || (result.stopped ? '_(stopped)_' : '_(no reply)_'));
     if (reply) addActions(row, reply);
     if (reply && !result.stopped) window.voice.speak(reply); // only if "Read answers aloud" is on
-    history.push({ role: 'assistant', content: reply });
+    if (!side) history.push({ role: 'assistant', content: reply });
     if (pendingNotes.length) { history.push(...pendingNotes); pendingNotes = []; }
   } else {
     row.remove();
-    history.pop(); // forget the message that failed, so you can retry
+    if (!side) history.pop(); // forget the message that failed, so you can retry
     addBubble('error', friendlyError(result.error));
   }
   scrollToBottom();
@@ -978,6 +1028,7 @@ $('googleDisconnect').addEventListener('click', async () => {
 
 async function saveSettings(event) {
   event.preventDefault();
+  setTimeout(() => window.slash?.refresh(), 500); // switched services change which words light up
   const { hotkeyOk } = await window.assistant.saveSettings({
     hotkey: $('hotkey').value.trim(),
     startWithWindows: $('startWithWindows').checked,
@@ -1057,7 +1108,7 @@ async function saveSettings(event) {
 
 // ---------- Wire up buttons and keys ----------
 
-$('send').addEventListener('click', send);
+$('send').addEventListener('click', () => send()); // not send(event): a click event isn't a queued message
 $('stop').addEventListener('click', stopAnswer);
 $('newChat').addEventListener('click', () => {
   queue = [];
@@ -1103,6 +1154,7 @@ $('saveSettings').addEventListener('click', saveSettings);
 modelEl.addEventListener('change', () => { showModelWarning(); window.assistant.saveSettings({ model: modelEl.value }); });
 
 inputEl.addEventListener('keydown', (e) => {
+  if (window.slash?.handleKey(e)) return; // 🧩 the "/" menu is open: arrows, Tab, Enter pick a command
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
     // ⚡ Ctrl+Enter while Neko answers: stop the answer and ask this right away.
