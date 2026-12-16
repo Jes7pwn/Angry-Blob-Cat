@@ -214,14 +214,25 @@ function embedStatus() {
 
 // Make sure the memory-search server runs. Quick: doesn't wait for the download.
 // Returns { ok, message }.
-async function ensureEmbed(s) {
+// One check at a time: two quick calls (start + settings) used to both see "nobody there"
+// while the first server was still loading, and start a second copy on the same port.
+let embedBusy = null;
+function ensureEmbed(s) {
+  if (!embedBusy) embedBusy = ensureEmbedNow(s).finally(() => { embedBusy = null; });
+  return embedBusy;
+}
+// Is anything listening there? A server that's still loading answers 503, which counts.
+async function answersAt(url) {
+  try { await fetch(`${url}/health`, { signal: AbortSignal.timeout(3000) }); return true; } catch { return false; }
+}
+async function ensureEmbedNow(s) {
   if (s.llamacpp?.embedServer === false) return { ok: false, message: 'Turned off.' };
   embedRepo.lastValue = embedRepo(s);
   if (isEmbedOurs()) {
     if (embedConfigKey(s) === embedKey) return { ok: true, message: 'Running.' };
     await stopEmbed(); // settings changed (another memory model…): start again below
   }
-  if (await llamacpp.health(embedUrl(s)).catch(() => false)) return { ok: true, message: 'Another server already answers there.' };
+  if (await answersAt(embedUrl(s))) return { ok: true, message: 'Another server already answers there.' };
   const exe = findExe(s.llamacpp || {});
   if (!exe) { embedError = 'llama-server was not found (Settings → Services → Local AI → llama-server.exe).'; return { ok: false, message: embedError }; }
   fs.mkdirSync(userDataDir, { recursive: true });
