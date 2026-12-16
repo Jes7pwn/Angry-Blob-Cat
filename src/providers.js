@@ -215,8 +215,32 @@ async function chatOpenAI({ s, name, messages, tools, onToken, signal }) {
 // ---------- Provider: 🦙 llama.cpp (this PC, the default and only local AI) ----------
 // Same OpenAI-style chat as above, plus thinking on/off. If the model's template
 // doesn't accept our thinking setting, we ask once more without it.
+// Thinking levels a model's template turned down, so we don't ask wrong twice: model → level to use instead.
+const effortFix = new Map();
+
+// "reasoning_effort "medium" is not supported by the chat template, supported levels: low, high, xhigh"
+// → the closest level it does take (medium → high, else low), or '' to send none.
+function closestEffort(wanted, errorText) {
+  const m = /supported levels?:\s*([a-z, ]+)/i.exec(String(errorText));
+  if (!m) return '';
+  const ok = m[1].split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  const order = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+  const at = order.indexOf(String(wanted).toLowerCase());
+  if (at < 0 || !ok.length) return '';
+  // Look one step up first, then one down, then further out.
+  for (let d = 1; d < order.length; d++) {
+    for (const i of [at + d, at - d]) if (order[i] && ok.includes(order[i])) return order[i];
+  }
+  return '';
+}
+
 async function chatLlamaCpp({ s, name, messages, tools, onToken, signal, think }) {
   const body = { model: name, messages: toOpenAI(messages), stream: true, ...llamacpp.thinkFields(think) };
+  const fixKey = `${name}|${body.reasoning_effort || ''}`;
+  if (effortFix.has(fixKey)) {
+    const level = effortFix.get(fixKey);
+    if (level) body.reasoning_effort = level; else { delete body.reasoning_effort; delete body.chat_template_kwargs; }
+  }
   if (tools?.length) body.tools = tools;
   const post = () => fetch(`${llamaUrl(s)}/v1/chat/completions`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal
@@ -225,7 +249,9 @@ async function chatLlamaCpp({ s, name, messages, tools, onToken, signal, think }
   if (!res.ok && 'reasoning_effort' in body) {
     const text = await res.text();
     if (!/reason|think|template/i.test(text)) throw new Error(`llama.cpp answered ${res.status}: ${text}`);
-    delete body.reasoning_effort; delete body.chat_template_kwargs;
+    const level = closestEffort(body.reasoning_effort, text);
+    effortFix.set(fixKey, level); // remembered until the app restarts: no more failed first tries
+    if (level) body.reasoning_effort = level; else { delete body.reasoning_effort; delete body.chat_template_kwargs; }
     res = await post();
   }
   if (!res.ok) throw new Error(`llama.cpp answered ${res.status}: ${await res.text()}`);
@@ -449,6 +475,7 @@ async function chat(opts) {
 }
 
 module.exports = {
+  closestEffort,
   parseSpec, isCloud, isLocal, llamaUrl, DEFAULT_URL, listAll, chooseModel, canUseTools, canSee, capabilities, routeSpec, chat, saveKey, hasKey, readKey, CLAUDE_MODELS,
   // for tests
   _test: { withIds, toOpenAI, toClaude, readOpenAIStream, claudeTools, rescueToolCalls, toolTextFilter, withRescue, setKeyDir: (fn) => { keyDir = fn; } }
