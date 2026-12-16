@@ -31,6 +31,7 @@ const llamaServer = require('./local/llama-server');
 const rust = require('./host/rust'); // 🦀 Tauri preview: Rust runs the chat rounds (Electron: not plugged in)
 const usage = require('./local/usage');
 const toolpick = require('./toolpick');
+const plugins = require('./plugins');
 const timecap = require('./timecap');
 const providers = require('./providers');
 const mcp = require('./mcp');
@@ -797,11 +798,18 @@ async function runChat(history, io) {
   control.newAnswer(); // a new answer may control the PC again (after a Stop)
   // ⚡ Only the newest messages of a long chat (old ones slow every answer down).
   const recent = history.slice(-(s.speed.historyLimit || 30));
+  // 🧩 "/btw …" or one of your plugins ("/eli5 …")? Its instructions go on the end of this message (src/plugins.js).
+  //   /btw = side question: no tools, short answer (the chat window keeps it out of the history).
+  const newest = recent[recent.length - 1];
+  const plug = newest?.role === 'user' ? plugins.applyToMessage(String(newest.content || '')) : { text: '' };
+  if (newest?.role === 'user' && plug.text !== newest.content) recent[recent.length - 1] = { ...newest, content: plug.text, original: plug.query };
+  if (plug.plugin) io.onTool?.(`🧩 /${plug.plugin}`);
   // ⚡ Only send the services this message is about (src/toolpick.js). The model can ask
   // for the rest with tools_enable. Settings → Memory & Speed can turn this off.
-  const active = s.speed.toolPicking === false
-    ? { ...enabled }
-    : toolpick.pick(enabled, history.filter((m) => m.role === 'user').map((m) => String(m.content || '')));
+  const active = plug.side ? {}
+    : s.speed.toolPicking === false
+      ? { ...enabled }
+      : toolpick.pick(enabled, history.filter((m) => m.role === 'user').map((m) => String(m.content || '')));
   // 🧩 Which model answers (src/providers.js): your pick, or the quick model for a
   // short everyday message if you set one. The default is always a local model.
   // A short or old name (e.g. "gpt-oss:20b") finds the closest llama.cpp model.
@@ -818,14 +826,14 @@ async function runChat(history, io) {
   const native = hasPictures && await providers.canSee(s, spec);
   for (let i = 0; i < recent.length; i++) {
     const m = recent[i];
-    if (m.role !== 'user' || !m.attachments?.length) { recent[i] = { role: m.role, content: m.content }; continue; }
+    if (m.role !== 'user' || !m.attachments?.length) { recent[i] = { role: m.role, content: m.content, ...(m.original !== undefined ? { original: m.original } : {}) }; continue; }
     const out = await attachments.expand(m, {
       native,
       onLook: () => { setBuddyState('thinking', '👀 Looking at your picture…', 'image_look'); io.onTool?.('👀 Looking at your picture'); }
     });
     recent[i] = native
-      ? { role: 'user', content: out.content, ...(out.images.length ? { images: out.images } : {}), original: m.content }
-      : { role: 'user', content: out, original: m.content };
+      ? { role: 'user', content: out.content, ...(out.images.length ? { images: out.images } : {}), original: m.original ?? m.content }
+      : { role: 'user', content: out, original: m.original ?? m.content };
   }
   // 🧠 Add the time and any matching memories/notes to the NEWEST message only.
   const last = recent[recent.length - 1];
@@ -835,11 +843,12 @@ async function runChat(history, io) {
     recent[recent.length - 1] = { role: 'user', content: last.content + extra, ...(last.images ? { images: last.images } : {}) };
   }
   for (const m of recent) delete m.original;
-  const system = buildSystemPrompt(s, active, enabled) + (io.extraSystem ? `\n\n${io.extraSystem}` : '');
+  // 🧩 Plugins you switched on (mode: toggle) add their instructions to the system prompt.
+  const system = buildSystemPrompt(s, active, enabled) + plugins.activePrompt(s) + (io.extraSystem ? `\n\n${io.extraSystem}` : '');
   const messages = [{ role: 'system', content: system }, ...recent];
   // 🔧 A model that can't use tools would fail with "does not support tools".
   // Ask first; if it says no, chat without tools instead of failing.
-  const toolsAllowed = async (sp) => (await providers.canUseTools(s, sp)) !== false && Object.values(enabled).some(Boolean);
+  const toolsAllowed = async (sp) => !plug.side && (await providers.canUseTools(s, sp)) !== false && Object.values(enabled).some(Boolean);
   let anyTools = await toolsAllowed(spec);
   // In RAM? Only when RAM mode is set (llama-server starts with 0 GPU layers then).
   const ram = providers.isLocal(spec) && s.speed.device === 'ram';
@@ -987,6 +996,43 @@ async function runChat(history, io) {
     setBuddyState('idle');
   }
 }
+
+// 🧩 Slash-command plugins (src/plugins.js) for the chat box's "/" menu and highlighting.
+//   plugins:list    every command + the words that wake each tool service (to highlight them)
+//   plugins:toggle  /name of a "mode: toggle" plugin: on ⇄ off
+//   plugins:openFolder  where your own plugin .md files go
+function pluginsReady() {
+  if (!plugins.dir()) plugins.setFolder(path.join(app.getPath('userData'), 'plugins'));
+  try { plugins.ensureFolder(); } catch { /* read-only: the built-ins still work */ }
+}
+ipcMain.handle('plugins:list', () => {
+  pluginsReady();
+  const s = settings.load();
+  const enabled = enabledServices(s, { from: 'app' });
+  const on = Object.keys(enabled).filter((k) => enabled[k]);
+  const services = on.map((id) => {
+    const re = toolpick.KEYWORDS[id];
+    const words = id.startsWith('mcp_') ? id.slice(4).split('_').filter((w) => w.length > 2) : [];
+    if (!re && !words.length) return null;
+    return {
+      id,
+      label: SERVICE_LABELS[id] || (id.startsWith('mcp_') ? `🧩 ${id.slice(4)}` : id),
+      source: re ? re.source : `\\b(${words.map((w) => w.replace(/[^a-z0-9]/gi, '')).join('|')})`,
+      flags: 'i'
+    };
+  }).filter(Boolean);
+  const toolNames = tools.definitions(enabled).map((d) => d.function.name);
+  return { commands: plugins.list(s), services, tools: toolNames, folder: plugins.dir() };
+});
+ipcMain.handle('plugins:toggle', (_event, name) => {
+  pluginsReady();
+  const s = settings.load();
+  const r = plugins.toggle(s, String(name || '').toLowerCase());
+  if (!r) return null;
+  settings.save({ plugins: { ...s.plugins, on: r.list } });
+  return { name: r.name, on: r.on };
+});
+ipcMain.handle('plugins:openFolder', async () => { pluginsReady(); await shell.openPath(plugins.dir()); return plugins.dir(); });
 
 // The chat window sends the conversation; we stream the reply back piece by piece.
 ipcMain.handle('chat:send', async (event, history) => {

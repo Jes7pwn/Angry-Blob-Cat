@@ -109,6 +109,7 @@ flowchart TB
 | 🧠 | Memory and personality saved in your vault, with search by meaning (EmbeddingGemma on its own small server) | "Remember that my dog is Biscuit" |
 | 📊 | RAM / VRAM readout under the chat, in the tray and on the taskbar, plus 💤 unload | "Where did my VRAM go?" |
 | ⚡ | Short or caveman replies, thinking on/off | `/short` · `/caveman` · `/nothink` · `/think` |
+| 🧩 | Slash-command plugins: a **/** menu, side questions, your own plugins, and highlighted plugin and tool words as you type | `/btw what is VRAM?` · `/plugins` |
 | 🧩 | Quick model, backup model, other local servers, optional ☁️ Claude | Settings → Memory & Speed → 🧩 Models |
 
 ### 🧊 3D
@@ -216,6 +217,44 @@ Already have `.gguf` files? **Settings → Services → 🧠 Local AI → Your o
 - Hover over an answer for **Copy** and **🔊 Listen**.
 - **Tool chips** above an answer show what the cat did, like "✓ Checking your calendar".
 - **New** starts a fresh chat. **Stop** cancels an answer.
+
+### 🧩 Slash-command plugins
+
+**Quick tip:** type **/** in the chat box. A menu pops up. Use ↑ ↓ and **Tab** (or click) to pick one.
+
+<img src="docs/images/slash-menu.png" width="320" alt="The / menu above the chat box listing /btw, /caveman, /short and more"> <img src="docs/images/slash-highlight.png" width="320" alt="The chat box with /btw highlighted purple and the words song, playing and youtube music highlighted teal">
+
+While you type, the chat box colors the words that matter:
+
+```
+ [/btw] what [song] is [playing] on [youtube music]?
+   │            └──────────┴───────────┴── teal: these words bring in a tool (🎵 YouTube Music)
+   └── purple: a plugin           red wavy line: a /command that doesn't exist
+```
+
+The line above the box says what will happen (which plugin, which tools).
+
+1. **`/btw <question>`** asks a side question. The cat answers briefly, without tools, and the question and answer are **not saved in the chat** (they show with a dashed border). So the main task stays on track.
+2. **Built-ins:** `/caveman`, `/short`, `/normal`, `/think`, `/nothink`, `/coach`, `/quiz`, `/animate`, `/focus`.
+3. **`/plugins`** lists everything. **`/plugins folder`** opens the folder for your own (`%APPDATA%\desktop-assistant\plugins`).
+4. **Make your own:** add a `.md` file to that folder. Two examples are there already:
+
+```markdown
+---
+name: eli5            # the command: /eli5
+emoji: 🧸
+description: Explain like I'm five
+mode: once            # once = only that message · toggle = on/off, stays on
+---
+Explain the answer like the user is five years old...
+```
+
+```
+ /eli5 how do magnets work   ──►  "how do magnets work" + the file's instructions  ──►  model
+ /steps  (mode: toggle)      ──►  ON: the instructions go with every message until you type /steps again
+```
+
+Plugins are only extra instructions, so they work with **every model**: your local llama.cpp models, another server, or Claude. They also work from the mini chat.
 
 ### Buddy, mini chat and roaming
 

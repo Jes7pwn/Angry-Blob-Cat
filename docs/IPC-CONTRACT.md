@@ -2,7 +2,7 @@
 
 <!-- Made by `node scripts/ipc-contract.js`. Do not edit by hand: `npm test` checks it. -->
 
-Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 131 bridge functions over 129 channels.
+Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 134 bridge functions over 132 channels.
 Stage 1 of the Rust plan (Tauri) must answer each of these the same way, so nothing on screen notices the change.
 
 ```
@@ -11,7 +11,7 @@ invoke('models:list') ── asks, waits ──► ipcMain.handle('models:list')
 on('chat:token')      ◄── pushed ─────── webContents.send('chat:token')
 ```
 
-## Asks and waits for an answer (103)
+## Asks and waits for an answer (106)
 
 The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[tauri::command]`.
 
@@ -47,6 +47,9 @@ The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[taur
 | `localai:pickCache` | `localAiPickCache` | src/main.js |
 | `chat:send` | `send` | src/main.js |
 | `chat:stop` | `stop` | src/main.js |
+| `plugins:list` | `listPlugins` | src/main.js |
+| `plugins:toggle` | `togglePlugin` | src/main.js |
+| `plugins:openFolder` | `openPluginsFolder` | src/main.js |
 | `google:status` | `googleStatus` | src/main.js |
 | `google:importCredentials` | `googleImportCredentials` | src/main.js |
 | `google:connect` | `googleConnect` | src/main.js |

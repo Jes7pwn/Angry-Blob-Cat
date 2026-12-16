@@ -67,6 +67,8 @@ const DEFAULTS = {
   routing: { quickModel: '', fallbackModel: '', quickMaxChars: 160 },
   // 🖱️ Computer control (src/local/control.js): the hotkey that stops it at once.
   control: { stopHotkey: 'Control+Shift+Backspace' },
+  // 🧩 Slash-command plugins (src/plugins.js): which of your "mode: toggle" plugins are switched on.
+  plugins: { on: [] },
   pcFolders: [],                        // folders the PC tools may look in (and code tools may write in)
   // 🧱 Blender (src/local/blender.js): exePath '' = find it (C:\Program Files\Blender Foundation\…); timeout in seconds per step
   blender: { exePath: '', timeout: 180 },
@@ -224,6 +226,7 @@ function load() {
       },
       routing: { ...DEFAULTS.routing, ...(saved.routing || {}) },
       control: { ...DEFAULTS.control, ...(saved.control || {}) },
+      plugins: { ...DEFAULTS.plugins, ...(saved.plugins || {}) },
       discord: { ...DEFAULTS.discord, ...(saved.discord || {}),
         alerts: { ...DEFAULTS.discord.alerts, ...(saved.discord?.alerts || {}) },
         presence: { ...DEFAULTS.discord.presence, ...(saved.discord?.presence || {}) } },
