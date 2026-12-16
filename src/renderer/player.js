@@ -15,7 +15,7 @@ window.createPlayer = function createPlayer(el) {
   el.classList.add('player');
   el.innerHTML = `
     <img class="art" alt="" hidden />
-    <div class="info"><div class="title"></div><div class="artist"></div></div>
+    <div class="info"><div class="title"></div><div class="artist"></div><div class="warn" hidden></div></div>
     <button type="button" data-do="previous" title="Previous song">⏮</button>
     <button type="button" data-do="toggle" class="playpause" title="Play / pause">⏯</button>
     <button type="button" data-do="next" title="Next song">⏭</button>
@@ -43,6 +43,12 @@ window.createPlayer = function createPlayer(el) {
     art.hidden = !st.art;
     if (st.art && art.src !== st.art) art.src = st.art;
     el.classList.toggle('playing', !!st.playing);
+    // ⚠ Not signed in / ad playing: say so under the song (hover for the fix).
+    const warn = el.querySelector('.warn');
+    const a = st.account || {};
+    warn.hidden = !st.accountNote;
+    warn.textContent = a.signedIn === false ? '⚠ Not signed in (ads)' : a.ad ? '⚠ Ad: not a Premium account' : '⚠ Not Premium';
+    warn.title = st.accountNote || '';
   }
 
   window.assistant.onMusicState(show);

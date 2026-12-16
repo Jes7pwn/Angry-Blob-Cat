@@ -1676,7 +1676,7 @@ app.whenReady().then(() => {
   }));
 });
 
-app.on('before-quit', () => { quitting = true; music.setQuitting(); });
+app.on('before-quit', () => { quitting = true; music.setQuitting(); music.flushCookies(); });
 app.on('will-quit', () => { globalShortcut.unregisterAll(); mcp.stop().catch(() => {}); llamaServer.stop().catch(() => {}); });
 
 // Keep running in the tray even when the window is hidden.

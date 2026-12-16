@@ -26,6 +26,7 @@ let musicWin = null;
 let quitting = false;
 let pollTimer = null;
 let lastState = '';
+let flushTimer = null;
 let ctx = { send: () => {}, icon: undefined };
 
 // main.js tells us how to send updates to the chat windows.
@@ -65,7 +66,21 @@ function ensureWindow() {
   musicWin.on('close', (e) => {
     if (!quitting) { e.preventDefault(); musicWin.hide(); }
   });
-  musicWin.on('closed', () => { musicWin = null; stopPolling(); });
+  musicWin.on('closed', () => { musicWin = null; stopPolling(); clearInterval(flushTimer); flushTimer = null; });
+
+  // Save the sign-in to disk often. Electron only writes cookies every so
+  // often, and Google keeps swapping its sign-in cookies. If the app is
+  // killed before a write (Windows shutdown, Task Manager, a crash), the
+  // saved profile ends up with old cookies and YouTube signs you out
+  // (and a signed-out YouTube Music plays ads, even with Premium).
+  //
+  //   sign in / page change ──► save now
+  //   every 2 minutes       ──► save
+  //   Windows shutting down ──► save
+  musicWin.webContents.on('did-navigate', (_e, url) => { if (/^https:\/\/music\.youtube\.com\//.test(url)) flushCookies(); });
+  musicWin.on('session-end', flushCookies);
+  clearInterval(flushTimer);
+  flushTimer = setInterval(flushCookies, 2 * 60 * 1000);
 
   // Links to other sites open in your real browser.
   musicWin.webContents.setWindowOpenHandler(({ url }) => {
@@ -79,6 +94,15 @@ function ensureWindow() {
   musicWin.loadURL(HOME);
   startPolling();
   return musicWin;
+}
+
+// Write the music window's cookies (your sign-in) to its profile folder now.
+// Profile folder: %APPDATA%\\desktop-assistant\\Partitions\\ytmusic
+function flushCookies() {
+  try {
+    const p = session.fromPartition('persist:ytmusic').cookies?.flushStore?.();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  } catch { /* the Tauri preview has no cookie store to flush */ }
 }
 
 // Run a bit of JavaScript inside the YouTube Music page.
@@ -115,10 +139,21 @@ function loadAndWait(url) {
 // The page fills in navigator.mediaSession (the same info Windows shows
 // in its volume pop-up), so we read that plus the <video> element.
 
+// "account" answers: is this window signed in, and is it Premium?
+//   signedIn: true / false / null (can't tell yet)
+//   premium:  false when the page offers "Upgrade" or shows an ad, else null
+//             (YouTube doesn't say "you have Premium" anywhere we can read)
+//   ad:       true while an ad is playing
 const READ_STATE = `
   const v = document.querySelector('video');
   const m = navigator.mediaSession && navigator.mediaSession.metadata;
-  if (!m || !m.title) return { playing: false, title: '' };
+  const logged = window.ytcfg && typeof ytcfg.get === 'function' ? ytcfg.get('LOGGED_IN') : undefined;
+  const signInLink = document.querySelector('ytmusic-nav-bar a.sign-in-link, ytmusic-nav-bar a[href*="ServiceLogin"], a.sign-in-link');
+  const signedIn = logged === true ? true : logged === false ? false : (signInLink ? false : null);
+  const upgrade = !!document.querySelector('ytmusic-guide-entry-renderer a[href*="music_premium"], ytmusic-pivot-bar-item-renderer a[href*="music_premium"]');
+  const ad = !!document.querySelector('#movie_player.ad-showing, .ytp-ad-player-overlay, .ytp-ad-player-overlay-layout, ytmusic-player-bar .ytmusic-player-bar.advertisement');
+  const account = { signedIn, premium: (upgrade || ad) ? false : null, ad };
+  if (!m || !m.title) return { playing: false, title: '', account };
   const art = (m.artwork || []).slice(-1)[0];
   return {
     title: m.title, artist: m.artist || '', album: m.album || '',
@@ -126,12 +161,32 @@ const READ_STATE = `
     playing: !!(v && !v.paused && !v.ended),
     position: v ? Math.round(v.currentTime) : 0,
     duration: v && isFinite(v.duration) ? Math.round(v.duration) : 0,
-    volume: v ? Math.round(v.volume * 100) : 0
+    volume: v ? Math.round(v.volume * 100) : 0,
+    account
   };`;
+
+// Turn "account" into a sentence for the cat (and for you). Empty = all fine.
+function accountNote(account) {
+  if (!account) return '';
+  if (account.signedIn === false) {
+    return 'The music window is NOT signed in to YouTube, so YouTube Music plays ads even if you have Premium. ' +
+      'Open the 🎵 music window and press "Sign in" (top right) with your Premium Google account.';
+  }
+  if (account.ad) {
+    return 'An ad is playing, so the account signed in to the music window does not have Premium. ' +
+      'In the 🎵 music window, click your picture (top right) → "Switch account" and pick your Premium account.';
+  }
+  if (account.signedIn === true && account.premium === false) {
+    return 'The music window is signed in, but YouTube offers "Upgrade" there, so that account does not have Premium. ' +
+      'Click your picture (top right) → "Switch account" and pick your Premium account.';
+  }
+  return '';
+}
 
 async function nowPlaying() {
   if (!musicWin || musicWin.isDestroyed()) return { title: '', playing: false, open: false };
   const st = (await inPage(READ_STATE).catch(() => null)) || { title: '', playing: false };
+  st.accountNote = accountNote(st.account);
   return { ...st, open: true };
 }
 
@@ -140,7 +195,7 @@ function startPolling() {
   pollTimer = setInterval(async () => {
     const st = await nowPlaying();
     // Only tell the chat windows when the song or play/pause changed (not every second's position).
-    const key = JSON.stringify([st.title, st.artist, st.playing, st.art]);
+    const key = JSON.stringify([st.title, st.artist, st.playing, st.art, st.accountNote]);
     if (key !== lastState) { lastState = key; ctx.send(st); }
   }, 1000);
 }
@@ -244,8 +299,9 @@ async function reportStarted(what) {
     const m = navigator.mediaSession && navigator.mediaSession.metadata;
     if (v && v.paused && v.src) v.play();
     return (v && !v.paused && m && m.title) ? { title: m.title, artist: m.artist } : null;`, 15000);
-  if (!st) return `I opened "${what}", but it hasn't started yet. It may be showing an ad or need you to sign in (open the 🎵 music window).`;
-  return `Now playing "${st.title}" by ${st.artist}.`;
+  const note = accountNote((await nowPlaying()).account);
+  if (!st) return `I opened "${what}", but it hasn't started yet. ${note || 'It may be showing an ad or need you to sign in (open the 🎵 music window).'}`;
+  return `Now playing "${st.title}" by ${st.artist}.${note ? ' ' + note : ''}`;
 }
 
 // Show the music window (to sign in, browse, or see the video).
@@ -257,4 +313,4 @@ function show() {
 
 function isOpen() { return !!musicWin && !musicWin.isDestroyed(); }
 
-module.exports = { configure, setQuitting, show, isOpen, play, pause, resume, toggle, next, previous, setVolume, nowPlaying };
+module.exports = { configure, setQuitting, flushCookies, accountNote, show, isOpen, play, pause, resume, toggle, next, previous, setVolume, nowPlaying };
