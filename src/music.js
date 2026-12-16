@@ -91,6 +91,15 @@ function ensureWindow() {
     if (!ALLOWED.test(url)) { e.preventDefault(); shell.openExternal(url); }
   });
 
+  // While a song plays, YouTube Music asks "Leave site?" before the page
+  // changes. In a hidden window nobody can click "Leave", so Electron just
+  // cancels the change: the old song keeps playing and "play X" never lands.
+  // Always answer "Leave".
+  //
+  //   play "song B" ──► load search page ──► "Leave site?" ──► (before) cancelled ❌
+  //                                                         └► (now)    leave ✅
+  musicWin.webContents.on('will-prevent-unload', (e) => e.preventDefault());
+
   musicWin.loadURL(HOME);
   startPolling();
   return musicWin;
@@ -124,14 +133,34 @@ async function waitFor(code, timeoutMs = 15000) {
   return null;
 }
 
-function loadAndWait(url) {
+function loadAndWait(url, timeoutMs = 20000) {
   const w = ensureWindow();
   return new Promise((resolve) => {
-    const done = () => { w.webContents.off('did-fail-load', done); resolve(); };
-    w.webContents.once('did-finish-load', done);
-    w.webContents.once('did-fail-load', done);
-    w.loadURL(url);
+    let timer = null;
+    const done = () => {
+      clearTimeout(timer);
+      w.webContents.off('did-finish-load', done);
+      w.webContents.off('did-fail-load', failed);
+      resolve();
+    };
+    // -3 = "aborted", which also happens when a page redirects itself; wait for the real load.
+    const failed = (_e, code) => { if (code !== -3) done(); };
+    w.webContents.on('did-finish-load', done);
+    w.webContents.on('did-fail-load', failed);
+    timer = setTimeout(done, timeoutMs); // never hang the tool
+    w.loadURL(url).catch(() => {});
   });
+}
+
+// A music.youtube.com link opens here (the music window), not in your browser,
+// so the cat can still press play / pause / next on it.
+function isMusicUrl(url) { return /^https:\/\/music\.youtube\.com(\/|$)/i.test(String(url || '')); }
+async function openUrl(url) {
+  const w = ensureWindow();
+  if (isMusicUrl(url) && w.webContents.getURL() !== url) await loadAndWait(url);
+  w.show();
+  w.focus();
+  return 'Opened YouTube Music in the 🎵 music window (not your browser), so I can control it.';
 }
 
 // ---------- Reading "what's playing?" ----------
@@ -313,4 +342,4 @@ function show() {
 
 function isOpen() { return !!musicWin && !musicWin.isDestroyed(); }
 
-module.exports = { configure, setQuitting, flushCookies, accountNote, show, isOpen, play, pause, resume, toggle, next, previous, setVolume, nowPlaying };
+module.exports = { configure, setQuitting, flushCookies, accountNote, isMusicUrl, openUrl, show, isOpen, play, pause, resume, toggle, next, previous, setVolume, nowPlaying };

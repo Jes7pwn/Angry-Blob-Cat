@@ -20,3 +20,13 @@ test('signed in, no ad, no Upgrade: nothing to say', () => {
   assert.strictEqual(accountNote({ signedIn: null, premium: null, ad: false }), '');
   assert.strictEqual(accountNote(undefined), '');
 });
+
+const { isMusicUrl } = require('../src/music');
+test('only music.youtube.com links go to the music window', () => {
+  assert.ok(isMusicUrl('https://music.youtube.com/'));
+  assert.ok(isMusicUrl('https://music.youtube.com/watch?v=abc'));
+  assert.ok(isMusicUrl('https://music.youtube.com'));
+  assert.ok(!isMusicUrl('https://www.youtube.com/watch?v=abc'));
+  assert.ok(!isMusicUrl('https://music.youtube.com.evil.example/'));
+  assert.ok(!isMusicUrl('http://music.youtube.com/'));
+});
