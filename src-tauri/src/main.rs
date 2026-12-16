@@ -29,6 +29,12 @@ pub struct LogFile(pub PathBuf);
 /// window.assistant.something() in any app window lands here.
 #[tauri::command]
 async fn abc_invoke(window: tauri::WebviewWindow, channel: String, args: Value) -> Result<Value, String> {
+    // Only the app's own pages get window.assistant. The 3D viewer runs model-written
+    // code on its own abc3d:// page, so it must not reach main.js (it can't in Electron either).
+    let own_page = window.url().map(|u| u.scheme() == "abc" || u.host_str() == Some("abc.localhost")).unwrap_or(false);
+    if !own_page {
+        return Err("Not allowed from this page".into());
+    }
     let host = host::get(window.app_handle());
     host.invoke(window.label(), &channel, args).await
 }
@@ -74,26 +80,37 @@ pub fn user_data_dir(app: &tauri::AppHandle) -> PathBuf {
     base.join("desktop-assistant")
 }
 
-/// The abc:// protocol: files from the app folder (and, under __abs/, a full path on this PC).
-fn serve(root: &PathBuf, path: &str) -> Response<Vec<u8>> {
-    let decoded = percent_encoding::percent_decode_str(path.trim_start_matches('/')).decode_utf8_lossy().into_owned();
-    let file = match decoded.strip_prefix("__abs/") {
-        Some(abs) => PathBuf::from(if cfg!(windows) { abs.to_string() } else { format!("/{}", abs.trim_start_matches('/')) }),
-        None => {
-            if decoded.split('/').any(|p| p == "..") {
-                return Response::builder().status(StatusCode::FORBIDDEN).body(Vec::new()).unwrap();
-            }
-            root.join(&decoded)
+/// The abc:// protocol: files from the app folder (and, under __abs/, a file in the
+/// userData folder, such as your background picture).
+///
+/// Only the app's own pages may read it. Other pages (YouTube in the music window,
+/// the 3D viewer) can't, so they can't read the app's files or yours.
+fn serve(root: &PathBuf, data: &PathBuf, path: &str, origin: Option<&str>) -> Response<Vec<u8>> {
+    let deny = || Response::builder().status(StatusCode::FORBIDDEN).body(Vec::new()).unwrap();
+    if let Some(o) = origin {
+        if !(o == "http://abc.localhost" || o == "abc://localhost") {
+            return deny();
         }
+    }
+    let decoded = percent_encoding::percent_decode_str(path.trim_start_matches('/')).decode_utf8_lossy().into_owned();
+    if decoded.split(['/', '\\']).any(|p| p == "..") {
+        return deny();
+    }
+    let file = match decoded.strip_prefix("__abs/") {
+        Some(abs) => {
+            let f = PathBuf::from(if cfg!(windows) { abs.to_string() } else { format!("/{}", abs.trim_start_matches('/')) });
+            let inside = dunce::canonicalize(&f).ok().zip(dunce::canonicalize(data).ok()).map_or(false, |(f, d)| f.starts_with(d));
+            if !inside {
+                return deny();
+            }
+            f
+        }
+        None => root.join(&decoded),
     };
     match std::fs::read(&file) {
         Ok(bytes) => {
             let mime = mime_guess::from_path(&file).first_or_octet_stream();
-            Response::builder()
-                .header(header::CONTENT_TYPE, mime.essence_str())
-                .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
-                .body(bytes)
-                .unwrap()
+            Response::builder().header(header::CONTENT_TYPE, mime.essence_str()).body(bytes).unwrap()
         }
         Err(_) => Response::builder().status(StatusCode::NOT_FOUND).body(Vec::new()).unwrap(),
     }
@@ -144,8 +161,10 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .register_asynchronous_uri_scheme_protocol("abc", |ctx, request, responder| {
             let root = ctx.app_handle().state::<AppRoot>().0.clone();
+            let data = user_data_dir(ctx.app_handle());
             let path = request.uri().path().to_string();
-            std::thread::spawn(move || responder.respond(serve(&root, &path)));
+            let origin = request.headers().get(header::ORIGIN).and_then(|v| v.to_str().ok()).map(String::from);
+            std::thread::spawn(move || responder.respond(serve(&root, &data, &path, origin.as_deref())));
         })
         // abc3d:// (the 3D viewer): main.js serves it with protocol.handle, so ask Node.
         .register_asynchronous_uri_scheme_protocol("abc3d", |ctx, request, responder| {
@@ -163,6 +182,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(ops::Updates::default())
         .manage(ops::OwnLoads::default())
+        .manage(ops::Locked::default())
         .invoke_handler(tauri::generate_handler![abc_invoke])
         // Every menu click (tray menu and the cat's click menu) goes to main.js.
         .on_menu_event(|app, ev| {

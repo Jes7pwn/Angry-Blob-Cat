@@ -107,6 +107,11 @@ pub struct Updates(pub std::sync::Mutex<(Option<tauri_plugin_updater::Update>, O
 #[derive(Default)]
 pub struct OwnLoads(pub std::sync::Mutex<std::collections::HashSet<String>>);
 
+/// Windows showing an abc3d:// page (3D viewer): they may never leave it.
+/// Electron's will-navigate stopped that before it happened, so we stop it here too.
+#[derive(Default)]
+pub struct Locked(pub std::sync::Mutex<std::collections::HashSet<String>>);
+
 /// True when a page address belongs to the app itself.
 pub fn is_app_url(url: &tauri::Url) -> bool {
     url.scheme() == "abc" || url.host_str() == Some("abc.localhost") || url.scheme() == "about" || url.scheme() == "data"
@@ -197,7 +202,8 @@ fn create_window(app: &AppHandle, h: &SharedHost, args: &Value) -> R {
         if is_app_url(url) || PAGE_SCHEMES.iter().any(|sch| url.scheme() == *sch || url.host_str() == Some(&format!("{sch}.localhost"))) {
             return true;
         }
-        if bridge {
+        let locked = app_nav.state::<Locked>().0.lock().unwrap().contains(&l_nav);
+        if bridge || (locked && !ours) {
             h_nav.window_event(&l_nav, "navigate", json!({ "url": url.as_str() }));
             return false;
         }
@@ -394,6 +400,10 @@ pub async fn handle(app: &AppHandle, h: &SharedHost, op: &str, args: Value) -> R
         "win.load" => {
             let w = window(app, &args)?;
             app.state::<OwnLoads>().0.lock().unwrap().insert(s(&args, "label"));
+            let ext = args["url"]["external"].as_str().unwrap_or("");
+            if PAGE_SCHEMES.iter().any(|sch| ext.starts_with(&format!("{sch}://"))) {
+                app.state::<Locked>().0.lock().unwrap().insert(s(&args, "label"));
+            }
             w.navigate(page_url(&args["url"])?).map_err(err)?;
             Ok(json!(true))
         }
