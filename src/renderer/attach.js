@@ -161,6 +161,11 @@
       draw();
       return list;
     },
+    // Put files back in the tray (a queued message that went back to the typing box).
+    putBack(list) {
+      pending.unshift(...list);
+      draw();
+    },
     count: () => pending.filter((a) => a.kind !== 'busy').length,
     isBusy: () => pending.some((a) => a.kind === 'busy'),
     // Show what was attached inside your chat bubble.
