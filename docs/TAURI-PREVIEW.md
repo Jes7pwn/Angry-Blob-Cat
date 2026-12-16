@@ -17,13 +17,13 @@
                                 └─────────────────────────────────────┘
 ```
 
-## What's in it (Stage 1, parts 1 and 2)
+## What's in it (Stage 1, parts 1, 2 and 3)
 
-| Works | Not yet (comes in part 3) |
+| Works | Not yet |
 | --- | --- |
-| Chat window, Settings, streaming answers, tools | Auto-update |
-| Floating cat window and its click menu (no browser right-click menu) | Start with Windows |
-| Tray icon and its menu | Clicking a Windows notification (it shows, but a click does nothing) |
+| Chat window, Settings, streaming answers, tools | Clicking a Windows notification (it shows, but a click does nothing) |
+| Floating cat window and its click menu (no browser right-click menu) | |
+| Tray icon and its menu | |
 | Ctrl+Shift+Space and the Stop hotkey | |
 | Yes/No pop-ups, folder and file pickers | |
 | Opening links and files | |
@@ -35,6 +35,8 @@
 | 🔔 Windows notifications | |
 | 🎨 Glass look (Mica / Acrylic) | |
 | 📎 Dropping files onto the chat keeps their real paths | |
+| 🚀 Start with Windows (Settings → General; opens hidden in the tray) | |
+| ⬆️ Auto-update from GitHub Releases (Settings → Updates → Check for updates) | |
 
 ### How part 2 works
 
@@ -60,6 +62,19 @@ file dropped ──► Tauri gets the paths ──► page gets drop event with 
 | `src/host/webview-bridge.js` | Runs `preload.js` unchanged inside each Tauri window, replays file drops |
 | `src/host/bitmap.js` | Screenshot pictures: shrink and save as PNG (Electron's NativeImage) |
 | `scripts/tauri-stage.js` | Copies the app + its npm packages for the installer |
+
+## Releases and updates
+
+```
+tag vX.Y.Z ─► build-windows.yml ─► Electron installer + latest.yml        (normal app updates)
+                    └─ preview job ─► Tauri installer + .sig + latest-tauri.json (preview updates)
+```
+
+1. The preview installer on a Release is signed with the `TAURI_SIGNING_PRIVATE_KEY` secret.
+   The matching public key is in `src-tauri/tauri.conf.json` → `plugins.updater.pubkey`.
+2. The private key file lives on David's PC (`%USERPROFILE%\.tauri\angry-blob-cat-updater.key`). Keep a backup:
+   without it, installed previews can't take new updates (a new key needs one manual reinstall).
+3. The preview checks `releases/latest/download/latest-tauri.json`. "Update now" stops llama-server, then runs the new installer, which reopens the app.
 
 ## Building
 

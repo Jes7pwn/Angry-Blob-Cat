@@ -157,6 +157,11 @@ fn main() {
             });
         })
         .plugin(tauri_plugin_notification::init())
+        // Start with Windows: a "Run" entry that opens the cat hidden in the tray.
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
+        // Updates: latest-tauri.json on the newest GitHub Release, signed with David's key.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(ops::Updates::default())
         .manage(ops::OwnLoads::default())
         .invoke_handler(tauri::generate_handler![abc_invoke])
         // Every menu click (tray menu and the cat's click menu) goes to main.js.
@@ -173,9 +178,14 @@ fn main() {
             let _ = std::fs::write(&log, ""); // a fresh log each start
             app.manage(AppRoot(root.clone()));
             app.manage(LogFile(log.clone()));
+            let autostart = {
+                use tauri_plugin_autostart::ManagerExt;
+                handle.autolaunch().is_enabled().unwrap_or(false)
+            };
             let hello = json!({
                 "displays": ops::screen_info(&handle),
                 "osCryptKey": oscrypt::key(&data),
+                "autostart": autostart,
                 "argv": std::env::args().skip(1).collect::<Vec<_>>()
             });
             let host = tauri::async_runtime::block_on(host::start(&handle, host::Paths { node: plain(node_path(&handle)), app_root: root, log }, hello));

@@ -28,13 +28,11 @@ process.stdout.write = process.stderr.write.bind(process.stderr);
 const send = (msg) => writeOut(`${JSON.stringify(msg)}\n`);
 
 // 2. require('electron') gets the shim. electron-updater needs the real Electron,
-//    so it gets a quiet stand-in (the Tauri updater comes in Stage 1, part 3).
+//    so it gets the shim's autoUpdater (Rust: tauri-plugin-updater).
 const realLoad = Module._load;
-const fakeUpdater = new (require('events').EventEmitter)();
-Object.assign(fakeUpdater, { checkForUpdates: async () => null, checkForUpdatesAndNotify: async () => null, quitAndInstall: () => {}, setFeedURL: () => {}, logger: null });
 Module._load = function load(request, parent, isMain) {
   if (request === 'electron') return shim;
-  if (request === 'electron-updater') return { autoUpdater: fakeUpdater };
+  if (request === 'electron-updater') return { autoUpdater: shim.autoUpdater };
   return realLoad.call(this, request, parent, isMain);
 };
 
