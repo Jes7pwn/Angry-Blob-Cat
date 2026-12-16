@@ -68,7 +68,11 @@ window.assistant.getSettings().then((s) => window.applyTheme(s.theme));
 window.assistant.onThemeChanged((theme) => window.applyTheme(theme));
 
 // A new reply is starting (from either window): clear the old one.
+let answering = false; // true while Neko is answering (you can still type: it gets queued)
+const ASK_HINT = askEl.placeholder;
 window.assistant.onMiniStart(() => {
+  answering = true;
+  askEl.placeholder = ASK_HINT;
   reply = '';
   replyEl.textContent = '…';
   $('miniPic').hidden = true;
@@ -97,6 +101,7 @@ window.assistant.onMiniToken((piece) => {
   });
 });
 window.assistant.onMiniDone(({ text, error }) => {
+  answering = false;
   if (error) replyEl.textContent = `😾 ${error}`;
   else if (text) window.renderMarkdown(replyEl, text);
   askEl.disabled = false;
@@ -144,14 +149,14 @@ $('askForm').addEventListener('submit', (e) => {
   if (window.attach.isBusy()) { replyEl.textContent = '📎 Still reading your file, one second…'; return; }
   const files = window.attach.take();
   askEl.value = '';
-  askEl.disabled = true;
-  reply = '';
-  replyEl.textContent = '…';
+  // ✍️ Still answering? The big window queues it and asks it right after this answer.
+  if (answering) askEl.placeholder = '📝 Got it, I\'ll ask that next…';
+  else {
+    reply = '';
+    replyEl.textContent = '…';
+  }
   window.assistant.miniSend(text, files).then((r) => {
-    if (!r.ok) {
-      replyEl.textContent = `😾 ${r.error}`;
-      askEl.disabled = false;
-    }
+    if (!r.ok) replyEl.textContent = `😾 ${r.error}`;
   });
 });
 

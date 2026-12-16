@@ -301,10 +301,10 @@ ipcMain.handle('mini:setChat', (_event, open) => {
 
 // The mini box hands its question to the big chat window, so both share one conversation.
 // files = 📎 attachments added in the mini box (already read and stored by attachments.js).
+// While an answer is running, the big window queues it and asks it next.
 ipcMain.handle('mini:send', (_event, text, files = []) => {
-  if (busy) return { ok: false, error: 'Hold on, I\'m still answering something else.' };
   win.webContents.send('mini:ask', { text, files });
-  return { ok: true };
+  return { ok: true, queued: busy };
 });
 
 // "New" chat in the big window: the mini box forgets the old answer too.
