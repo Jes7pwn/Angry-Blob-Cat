@@ -71,3 +71,12 @@ jobs:
             dist/*.exe
             dist/*.exe.blockmap
             dist/latest.yml
+
+  # 🦀 The Tauri preview goes on the same Release (with latest-tauri.json for its updates).
+  preview:
+    needs: build
+    if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/build-tauri-preview.yml
+    with:
+      release: true
+    secrets: inherit

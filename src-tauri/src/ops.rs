@@ -99,6 +99,10 @@ fn page_scheme_code(code: &str) -> String {
     out
 }
 
+/// The update found by update.check, and its installer once downloaded.
+#[derive(Default)]
+pub struct Updates(pub std::sync::Mutex<(Option<tauri_plugin_updater::Update>, Option<Vec<u8>>)>);
+
 /// Pages that navigate on their own (music window): the loads we started ourselves are not "will-navigate".
 #[derive(Default)]
 pub struct OwnLoads(pub std::sync::Mutex<std::collections::HashSet<String>>);
@@ -681,7 +685,56 @@ pub async fn handle(app: &AppHandle, h: &SharedHost, op: &str, args: Value) -> R
         "app.relaunch" => {
             app.restart();
         }
-        "app.autostart" => Ok(Value::Null), // Start with Windows: Stage 1, part 3
+        "app.autostart" => {
+            use tauri_plugin_autostart::ManagerExt;
+            let auto = app.autolaunch();
+            if b(&args, "on") { auto.enable().map_err(err)? } else { auto.disable().map_err(err)? }
+            Ok(json!(auto.is_enabled().unwrap_or(false)))
+        }
+
+        // ---------- updates (electron-updater's job in the normal app) ----------
+        "update.check" => {
+            use tauri_plugin_updater::UpdaterExt;
+            let found = app.updater().map_err(err)?.check().await.map_err(err)?;
+            let info = found.as_ref().map(|u| json!({ "version": u.version, "releaseNotes": u.body, "releaseDate": u.date.map(|d| d.to_string()) }));
+            *app.state::<Updates>().0.lock().unwrap() = (found, None);
+            Ok(info.unwrap_or(Value::Null))
+        }
+        "update.download" => {
+            let update = app.state::<Updates>().0.lock().unwrap().0.clone().ok_or("no update was found")?;
+            let h2 = h.clone();
+            let mut done = 0usize;
+            let mut last = 0u64;
+            let bytes = update
+                .download(
+                    move |chunk, total| {
+                        done += chunk;
+                        let pct = total.map(|t| (done as u64 * 100) / t.max(1)).unwrap_or(0);
+                        if pct != last {
+                            last = pct;
+                            h2.event("update-progress", json!({ "percent": pct, "transferred": done, "total": total }));
+                        }
+                    },
+                    || {},
+                )
+                .await
+                .map_err(err)?;
+            let version = update.version.clone();
+            app.state::<Updates>().0.lock().unwrap().1 = Some(bytes);
+            Ok(json!({ "version": version }))
+        }
+        "update.install" => {
+            // Runs the signed installer (it closes this app and opens the new one).
+            let (update, bytes) = {
+                let st = app.state::<Updates>();
+                let g = st.0.lock().unwrap();
+                (g.0.clone(), g.1.clone())
+            };
+            match (update, bytes) {
+                (Some(u), Some(b)) => u.install(b).map(|_| Value::Null).map_err(err),
+                _ => Err("no update is downloaded".into()),
+            }
+        }
         _ => {
             let _ = app.emit("abc-unknown-op", op);
             host::log_line(&app.state::<crate::LogFile>().0, &format!("[tauri] unknown op {op}"));

@@ -83,8 +83,12 @@ class App extends EventEmitter {
   isReady() { return !!host; }
   requestSingleInstanceLock() { return true; } // Rust keeps one copy (tauri-plugin-single-instance)
   setAppUserModelId() {}
-  setLoginItemSettings(opts) { tell('app.autostart', { on: !!opts?.openAtLogin, args: opts?.args || [] }); }
-  getLoginItemSettings() { return { openAtLogin: false }; }
+  // Start with Windows (Rust: tauri-plugin-autostart, always with --hidden).
+  setLoginItemSettings(opts) {
+    this._autostart = !!opts?.openAtLogin;
+    host?.call('app.autostart', { on: this._autostart }).then((on) => { this._autostart = !!on; }).catch((e) => console.error('[shim] autostart:', e.message));
+  }
+  getLoginItemSettings() { return { openAtLogin: this._autostart ?? !!host?.hello?.autostart }; }
   disableHardwareAcceleration() {}
   getAppMetrics() { return [{ pid: process.pid, type: 'Node' }, ...(host?.hello?.pid ? [{ pid: host.hello.pid, type: 'Browser' }] : [])]; }
   getGPUFeatureStatus() { return {}; }
@@ -97,8 +101,12 @@ class App extends EventEmitter {
     this.emit('will-quit', ev);
     if (ev.defaultPrevented) return;
     this.emit('quit');
-    // Give shut-down work (stopping llama-server, MCP) a moment, then leave.
-    setTimeout(() => this.exit(0), 1500);
+    // Give shut-down work (stopping llama-server, MCP) a moment, then leave
+    // (or, after "Update now", run the new installer, which closes us itself).
+    setTimeout(() => {
+      if (!this._installUpdate) return this.exit(0);
+      host.call('update.install', {}).catch((e) => { console.error('[shim] update install:', e.message); this.exit(0); });
+    }, 1500);
   }
   exit(code = 0) { tell('app.exit', { code }); setTimeout(() => process.exit(code), 300); }
   relaunch() { tell('app.relaunch', {}); }
@@ -562,6 +570,39 @@ const desktopCapturer = {
   }
 };
 
+// ---------- Updates (stands in for electron-updater's autoUpdater) ----------
+//
+//   checkForUpdates ─► Rust update.check (latest-tauri.json on the newest Release, signature checked)
+//        └─ found ─► update.download (progress events) ─► 'update-downloaded'
+//   quitAndInstall ─► normal quit (llama-server stops) ─► update.install (installer reopens the app)
+const autoUpdater = Object.assign(new EventEmitter(), {
+  autoDownload: true,
+  autoInstallOnAppQuit: false, // the Tauri installer reopens the app, so only on "Update now"
+  logger: null,
+  async checkForUpdates() {
+    this.emit('checking-for-update');
+    try {
+      const info = await host.call('update.check', {});
+      if (!info) { this.emit('update-not-available', {}); return null; }
+      this.emit('update-available', info);
+      if (this.autoDownload) this.downloadUpdate().catch(() => {});
+      return { updateInfo: info };
+    } catch (e) {
+      this.emit('error', e);
+      throw e;
+    }
+  },
+  async downloadUpdate() {
+    try {
+      const info = await host.call('update.download', {});
+      this.emit('update-downloaded', info);
+    } catch (e) { this.emit('error', e); }
+  },
+  checkForUpdatesAndNotify() { return this.checkForUpdates(); },
+  quitAndInstall() { app._installUpdate = true; app.quit(); },
+  setFeedURL() {}
+});
+
 // ---------- Notifications ----------
 class Notification extends EventEmitter {
   static isSupported() { return !!host; }
@@ -606,13 +647,14 @@ function onHostEvent(name, data = {}) {
     case 'displays': if (host?.hello) host.hello.displays = data.displays; screen.emit('display-metrics-changed'); break;
     case 'second-instance': app.emit('second-instance', {}, data.argv || [], data.cwd || ''); break;
     case 'quit': app.quit(); break;
+    case 'update-progress': autoUpdater.emit('download-progress', { percent: data.percent || 0, transferred: data.transferred || 0, total: data.total || 0 }); break;
     default: break;
   }
 }
 
 module.exports = {
   app, ipcMain, BrowserWindow, Menu, Tray, nativeImage, shell, clipboard, dialog, globalShortcut, screen,
-  safeStorage, powerMonitor, session, protocol, desktopCapturer, Notification,
+  safeStorage, powerMonitor, session, protocol, desktopCapturer, Notification, autoUpdater,
   // for node-host.js
   _attach: attach, _onHostEvent: onHostEvent, _protocolRequest: protocolRequest, _encode: encode, _ready: () => app._setReady()
 };
