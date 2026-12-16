@@ -43,6 +43,7 @@ test('every window.assistant.* a screen calls exists in preload.js', () => {
 });
 
 test('docs/IPC-CONTRACT.md is up to date (run: node scripts/ipc-contract.js)', () => {
-  const onDisk = fs.readFileSync(contract.DOC, 'utf8');
+  // Windows checks text files out with CRLF line endings; compare the words, not the line ends.
+  const onDisk = fs.readFileSync(contract.DOC, 'utf8').replace(/\r\n/g, '\n');
   assert.strictEqual(onDisk, contract.markdown(c));
 });
