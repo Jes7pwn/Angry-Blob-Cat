@@ -1,0 +1,60 @@
+# 🦀 Builds the Tauri preview installer (Stage 1 of the Rust plan) on a Windows
+# computer that GitHub lends us. It installs NEXT TO the normal app
+# ("Angry Blob Cat Tauri Preview"), so the Electron version keeps working.
+#
+# When does it run?
+#   - A push or pull request that changes the Tauri parts (src-tauri, src/host, ...)
+#   - Any time from the Actions tab  -> "Run workflow" button
+# The installer is saved under "Artifacts" on the run page. Release tags
+# still build only the normal Electron installer (build-windows.yml).
+name: Build Tauri preview
+
+on:
+  push:
+    paths: ['src-tauri/**', 'src/host/**', 'scripts/tauri-stage.js', '.github/workflows/build-tauri-preview.yml']
+  pull_request:
+    paths: ['src-tauri/**', 'src/host/**', 'scripts/tauri-stage.js', '.github/workflows/build-tauri-preview.yml']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Check the code
+        run: npm run check
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Stage the app files
+        run: node scripts/tauri-stage.js
+
+      # The hidden helper runs on its own copy of Node.js (the same version as above).
+      - name: Add node.exe
+        shell: pwsh
+        run: |
+          $v = node -v
+          Invoke-WebRequest "https://nodejs.org/dist/$v/win-x64/node.exe" -OutFile build/tauri-stage/node/node.exe
+          build/tauri-stage/node/node.exe -v
+
+      - name: Build the Tauri installer
+        run: npx tauri build
+
+      - name: Save installer on the run page
+        uses: actions/upload-artifact@v4
+        with:
+          name: Angry-Blob-Cat-Tauri-Preview-Setup
+          path: src-tauri/target/release/bundle/nsis/*.exe
