@@ -42,7 +42,7 @@ const KEYWORDS = {
   blender: /\b(blender|bpy|3d|3-d|model(l)?ing|models?|mesh|meshes|modifiers?|bevel|subdivide|sculpt|low-?poly|materials?|stl|3d print(ing)?|glb|fbx|obj|export|render|workshop)\b/i,
   meshy: /\b(meshy|3d|3-d|models?|text to 3d|image to 3d|photo to 3d|character|figurine|credits?)\b/i,
   web: /\b(search|look up|news|weather|latest|current|price|https?|www)\b/i,
-  memory: /\b(remember|forget|recall|my name|you know|preferences?|personality)\b/i
+  memory: /\b(remember|forget|recall|my name|you know|preferences?|personality|soul)\b/i
 };
 
 // How many of your newest messages to read for keywords (follow-ups keep their tools).

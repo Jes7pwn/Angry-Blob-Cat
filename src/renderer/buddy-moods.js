@@ -36,7 +36,7 @@
     [/^flashcard_/, 'reading'],                       // 🐍 running Python
     [/^(github_|coach_|clipboard_|app_open|reminder_)/, 'tinkering'],
     [/^(media_key|volume_set)$/, 'vibing'],
-    [/^(memory_save|personality_learn|memory_forget)$/, 'noted'],
+    [/^(memory_save|soul_learn|memory_forget)$/, 'noted'],
     [/^(calendar_create_event|tasks_create|tasks_complete|obsidian_add_task|obsidian_complete_task|obsidian_create_note|obsidian_append|gmail_create_draft)$/, 'plotting']
   ];
 

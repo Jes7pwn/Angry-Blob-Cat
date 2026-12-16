@@ -810,7 +810,11 @@ function buildSystemPrompt(s, enabled, allowed = enabled) {
   const now = new Date();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const who = PERSONAS[s.character] || PERSONAS.cat;
-  let text = `${s.systemPrompt}\n\nRight now you appear as ${who.name}, ${who.persona}`;
+  // 👻 Soul.md (your vault → Angry Blob Cat/Soul.md) is who the cat IS. If it can't be read,
+  // the Personality box in Settings is used instead.
+  const soul = memory.soulText({ basePrompt: s.systemPrompt, defaultPrompt: settings.DEFAULTS.systemPrompt });
+  let text = soul ? `=== Your soul (Soul.md: who you are) ===\n${soul}` : s.systemPrompt;
+  text += `\n\nRight now you appear as ${who.name}, ${who.persona}`;
   // Only the DATE here (the exact time is added to the newest message instead). Keeping this text
   // the same message after message lets llama.cpp reuse its work on it, which makes answers start faster.
   text += `\n\nToday's date is ${now.toLocaleDateString('en-CA')} (time zone ${zone}).`;
@@ -897,7 +901,7 @@ function buildSystemPrompt(s, enabled, allowed = enabled) {
       '(news, prices, versions, events) or that you are not sure about, SEARCH instead of guessing, open the best 1-2 results, ' +
       'and name your sources. Use weather_get for weather and news_headlines for the news.';
   }
-  if (enabled.memory) text += memory.stablePrompt(who.name, who.persona);
+  if (enabled.memory) text += memory.stablePrompt();
   return text;
 }
 
@@ -1235,6 +1239,12 @@ ipcMain.handle('look:clearBackground', () => { const f = backgroundFile(); if (f
 ipcMain.handle('memory:status', () => memory.getStatus());
 ipcMain.handle('memory:reindex', async () => { await memory.buildIndex(); return memory.getStatus(); });
 ipcMain.handle('memory:openFolder', () => shell.openPath(memory.memoryDir()));
+// 👻 Open Soul.md (made first if it's missing) in your Markdown app, e.g. Obsidian.
+ipcMain.handle('soul:open', () => {
+  const s = settings.load();
+  memory.soulText({ basePrompt: s.systemPrompt, defaultPrompt: settings.DEFAULTS.systemPrompt });
+  return shell.openPath(memory.soulFile());
+});
 
 // ---------- YouTube Music ----------
 // 🎤 with "Windows dictation": focus the window that asked, then press Win+H.

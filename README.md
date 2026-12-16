@@ -12,7 +12,7 @@ A grumpy-but-helpful chibi cat (called **Neko**) that lives on your Windows desk
 > [!TIP]
 > **Quick tip:** press **Ctrl + Shift + Space** anywhere in Windows to open the cat, or to shrink it back to the floating buddy. Closing the window only hides it to the tray. To quit, right-click the tray icon → **Quit**.
 
-Current version: **0.45.0**
+Current version: **0.46.0**
 
 ---
 
@@ -458,7 +458,7 @@ A local model forgets everything when a chat ends. "Memory" means saving notes a
 ```
 every message the model gets ONE text:
 ┌────────────────────────────────────────────────────┐
-│ personality file + newest 40 memories              │ ← same each time → llama.cpp reuses it → faster
+│ Soul.md (who the cat is) + newest 40 memories      │ ← same each time → llama.cpp reuses it → faster
 │ the chat so far (newest 30 messages)               │
 │ your message + time + notes that match by meaning  │ ← RAG
 └────────────────────────────────────────────────────┘
@@ -466,8 +466,13 @@ every message the model gets ONE text:
 
 1. **Where it lives:** `<your vault>/Angry Blob Cat/` (or `%APPDATA%\desktop-assistant\memory` without a vault):
    - `Memories.md`: one fact per line. Edit or delete lines in Obsidian.
-   - `Personality - Angry Blob Cat.md` (one per character): traits and running jokes. It's added to every chat, and the cat adds lines under "Learned".
-2. **Tools:** `memory_save`, `memory_search`, `memory_forget`, `personality_learn`.
+   - `Soul.md` (v0.46): who the cat **is**: its name (Neko), how it talks, the rules it keeps. It goes at the very top of every chat. You write it; the cat can only add a line under "## Learned" with `soul_learn`, and you get a Yes/No pop-up first. Notes inside `<!-- -->` are for you and are never sent to the cat. **Settings → 🧠 Memory → 👻 Open Soul.md** opens it.
+     ```
+     Soul.md      ─► who Neko IS     (name, tone, rules; rarely changes; you write it)
+     Memories.md  ─► what Neko KNOWS (facts about you; grows; the cat writes it)
+     ```
+     The first time, Soul.md is made from a default soul, your Settings personality (if you changed it) and the lines from the old `Personality - Angry Blob Cat.md` (that file isn't read anymore; delete it when you like). If Soul.md is missing or empty, the Settings personality box is the backup. `memory_save` refuses facts like "User's name is Neko", because that's the cat's name.
+2. **Tools:** `memory_save`, `memory_search`, `memory_forget`, `soul_learn`.
 3. **RAG (search by meaning):**
    ```
    your notes ──► chunks ──► EmbeddingGemma (llama-server :9932) turns each into numbers (its meaning)

@@ -129,7 +129,7 @@
         <label>Show/hide shortcut
           <input id="hotkey" placeholder="Control+Shift+Space" />
         </label>
-        <label>Personality (system prompt)
+        <label>Backup personality (only used if Soul.md is missing or empty)
           <textarea id="systemPrompt" rows="6"></textarea>
         </label>
         <fieldset class="moods-box">
@@ -646,8 +646,9 @@
           <div class="row left">
             <button type="button" id="memReindex">Rebuild index</button>
             <button type="button" id="memOpen">Open memory folder</button>
+            <button type="button" id="soulOpen">👻 Open Soul.md</button>
           </div>
-          <p class="note">Memories.md and a Personality file per character live in the "Angry Blob Cat" folder of your vault. Edit them in Obsidian anytime.</p>
+          <p class="note">👻 <b>Soul.md</b> = who the cat IS (name, tone, rules). <b>Memories.md</b> = what it KNOWS about you. Both live in the "Angry Blob Cat" folder of your vault: edit them in Obsidian anytime. The cat only adds to Soul.md after you click Yes.</p>
         </fieldset>
 
         <fieldset>
