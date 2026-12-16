@@ -133,7 +133,6 @@ contextBridge.exposeInMainWorld('assistant', {
   chooseSound: (name) => ipcRenderer.invoke('sound:choose', name),
   resetSound: (name) => ipcRenderer.invoke('sound:reset', name),
   onPlaySound: (callback) => ipcRenderer.on('sound:play', (_event, name) => callback(name)),
-  onSpeak: (callback) => ipcRenderer.on('voice:speak', (_event, text) => callback(text)),
 
   // Look (fonts, bubbles, glass, background picture)
   getBackground: () => ipcRenderer.invoke('look:background'),
