@@ -67,6 +67,22 @@
 
   const contextBridge = { exposeInMainWorld: (name, api) => { window[name] = api; } };
   // WebView2 doesn't give a dropped file's path; part 2 of Stage 1 brings it from Tauri's drop event.
+  // Files dragged onto the window. Tauri catches the drop to learn the real paths
+  // (Rust: drop_into_page), then we replay dragenter / dragover / drop / dragleave
+  // on the element under the mouse, with dataTransfer.files = [{ name, path }].
+  window.__abcDrop = (kind, files, x, y) => {
+    const ratio = window.devicePixelRatio || 1;
+    const at = x >= 0 ? document.elementFromPoint(x / ratio, y / ratio) : null;
+    const target = at || window.__abcDropTarget || document.body;
+    if (kind === 'dragenter' || kind === 'dragover') window.__abcDropTarget = target;
+    if (kind === 'dragenter') window.__abcDropFiles = files;
+    const list = kind === 'drop' ? files : (window.__abcDropFiles || []);
+    const ev = new Event(kind, { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, 'dataTransfer', { value: { files: list, items: [], types: list.length ? ['Files'] : [], dropEffect: 'copy' } });
+    target.dispatchEvent(ev);
+    if (kind === 'drop' || kind === 'dragleave') { window.__abcDropTarget = null; window.__abcDropFiles = null; }
+  };
+
   const webUtils = { getPathForFile: (file) => (file && file.path) || '' };
   window.__abcBridge = { require: (m) => { if (m === 'electron') return { ipcRenderer, contextBridge, webUtils }; throw new Error(`Cannot find module '${m}'`); } };
 })();

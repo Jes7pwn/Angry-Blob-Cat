@@ -21,6 +21,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { Bitmap } = require('./bitmap');
 
 const ROOT = path.join(__dirname, '..', '..'); // the app folder (has package.json)
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
@@ -181,11 +182,12 @@ class WebContents extends EventEmitter {
   isLoading() { return this._loading; }
   isDestroyed() { return this._win._destroyed; }
   setWindowOpenHandler(fn) { this._openHandler = fn; }
-  executeJavaScript(code) { return host.call('win.eval', { label: this._win._label, code }); }
+  // Rust runs the code in the page and sends back its value (a promise is awaited).
+  executeJavaScript(code) { return this._win._call('win.eval', { code: String(code) }); }
   openDevTools() { tell('win.devtools', { label: this._win._label }); }
   getURL() { return this._win._url || ''; }
   setZoomFactor() {} setAudioMuted() {} setBackgroundThrottling() {}
-  get session() { return session.defaultSession; }
+  get session() { return this._win._session; }
 }
 
 class BrowserWindow extends EventEmitter {
@@ -210,6 +212,8 @@ class BrowserWindow extends EventEmitter {
       y: opts.y ?? Math.round(primary.y + (primary.height - height) / 2),
       width, height
     };
+    const prefs = opts.webPreferences || {};
+    this._session = prefs.session || session.fromPartition(prefs.partition || '');
     this.webContents = new WebContents(this);
     windows.set(this._label, this);
     this._created = host
@@ -228,7 +232,9 @@ class BrowserWindow extends EventEmitter {
         backgroundColor: opts.backgroundColor || null,
         icon: opts.icon || null,
         bridge: !!opts.webPreferences?.preload,
-        partition: opts.webPreferences?.partition || null
+        partition: this._session.partition || null,
+        userAgent: this._session.getUserAgent() || null,
+        autoplay: opts.webPreferences?.autoplayPolicy === 'no-user-gesture-required'
       }).catch((e) => console.error('[shim] window failed:', e.message))
       : Promise.resolve();
     if (opts.show === true || opts.show === undefined) this._created.then(() => this.show());
@@ -322,12 +328,21 @@ class BrowserWindow extends EventEmitter {
       case 'maximize': this._maximized = true; this.emit('maximize'); break;
       case 'unmaximize': this._maximized = false; this.emit('unmaximize'); break;
       case 'navigate': {
-        // The page tried to go to (or open) another address: main.js decides, usually "open it in the browser".
+        // App windows: the page tried to leave (Rust stopped it): main.js decides, usually "open it in the browser".
+        // Web windows (music): the page already went (navigated: true); if main.js says no, go back.
         const wc = this.webContents;
         const ev = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
-        if (!data.newWindow && wc.listenerCount('will-navigate')) wc.emit('will-navigate', ev, data.url);
-        else if (wc._openHandler) wc._openHandler({ url: data.url });
-        else if (/^https?:/i.test(data.url)) shell.openExternal(data.url);
+        if (data.newWindow) {
+          if (wc._openHandler) wc._openHandler({ url: data.url });
+          else if (/^https?:/i.test(data.url)) shell.openExternal(data.url);
+          break;
+        }
+        if (wc.listenerCount('will-navigate')) wc.emit('will-navigate', ev, data.url);
+        else if (!data.navigated) {
+          if (wc._openHandler) wc._openHandler({ url: data.url });
+          else if (/^https?:/i.test(data.url)) shell.openExternal(data.url);
+        }
+        if (data.navigated && ev.defaultPrevented && this._url) this._call('win.load', { url: this._url }).catch(() => {});
         break;
       }
       default: break;
@@ -471,15 +486,92 @@ const globalShortcut = {
   isRegistered: (accelerator) => shortcuts.has(accelerator)
 };
 
-// ---------- Not in this part yet (Stage 1, parts 2 and 3) ----------
+// ---------- Sessions and page schemes ----------
+//
+//   session.fromPartition('persist:ytmusic')  → its own saved browser profile (Rust: data folder)
+//   ses.protocol.handle('abc3d', fn)          → Rust asks us for every abc3d:// address
+//
 const powerMonitor = Object.assign(new EventEmitter(), { isOnBatteryPower: () => false, getSystemIdleTime: () => 0, getSystemIdleState: () => 'active' });
-const session = { defaultSession: stub('session.defaultSession'), fromPartition: () => stub('session.fromPartition()') };
-const protocol = stub('protocol');
-const desktopCapturer = { getSources: async () => { console.warn('[shim] desktopCapturer is not in the Tauri preview yet'); return []; } };
+const schemes = new Map(); // scheme → (Request) => Response
+const protocolApi = {
+  handle: (scheme, fn) => { schemes.set(String(scheme), fn); },
+  unhandle: (scheme) => { schemes.delete(String(scheme)); },
+  isProtocolHandled: (scheme) => schemes.has(String(scheme)),
+  registerSchemesAsPrivileged: () => {} // Rust registers abc3d when the app starts (main.rs)
+};
+class Session {
+  constructor(partition) {
+    this.partition = partition;
+    this._ua = '';
+    this.protocol = protocolApi;
+    // Anything this session can't do yet just does nothing (with a note in the log).
+    return new Proxy(this, { get: (t, k) => (k in t || typeof k === 'symbol' || k === 'then' ? t[k] : stub(`session.${String(k)}`)) });
+  }
+  getUserAgent() { return this._ua; }
+  setUserAgent(ua) { this._ua = String(ua || ''); }
+  setPermissionRequestHandler() {}
+  setPermissionCheckHandler() {}
+  setDevicePermissionHandler() {}
+  async clearCache() {}
+  async clearStorageData() {}
+}
+const sessions = new Map();
+const session = {
+  defaultSession: new Session(''),
+  fromPartition: (p = '') => {
+    const key = String(p);
+    if (!key) return session.defaultSession;
+    if (!sessions.has(key)) sessions.set(key, new Session(key));
+    return sessions.get(key);
+  }
+};
+const protocol = protocolApi;
+
+// Rust → here: { method, url, headers, body (base64) } → main.js's handler → { status, headers, body }.
+async function protocolRequest(req) {
+  const scheme = String(req.url).split(':')[0];
+  const fn = schemes.get(scheme);
+  if (!fn) return { status: 404, headers: {}, body: '' };
+  const hasBody = req.body && !/^(GET|HEAD)$/i.test(req.method || 'GET');
+  const request = new Request(req.url, { method: req.method || 'GET', headers: req.headers || {}, body: hasBody ? Buffer.from(req.body, 'base64') : undefined });
+  const res = await fn(request);
+  const headers = {};
+  res.headers?.forEach?.((v, k) => { headers[k] = v; });
+  return { status: res.status || 200, headers, body: Buffer.from(await res.arrayBuffer()).toString('base64') };
+}
+
+// ---------- Screenshots ----------
+// Rust grabs the screens or windows (xcap) into raw files; they become pictures here.
+const desktopCapturer = {
+  async getSources({ types = ['screen'], thumbnailSize } = {}) {
+    let list = [];
+    try {
+      list = await host.call('capture.sources', { types });
+    } catch (e) {
+      console.warn('[shim] screenshots failed:', e.message);
+      return [];
+    }
+    return list.map((src) => {
+      let thumbnail = new Bitmap(0, 0, Buffer.alloc(0));
+      try {
+        if (src.file) thumbnail = new Bitmap(src.width, src.height, fs.readFileSync(src.file)).fitInside(thumbnailSize);
+      } catch (e) { console.warn('[shim] screenshot file:', e.message); }
+      try { if (src.file) fs.unlinkSync(src.file); } catch { /* already gone */ }
+      return { id: src.id, name: src.name, display_id: String(src.display_id ?? ''), thumbnail, appIcon: null };
+    });
+  }
+};
+
+// ---------- Notifications ----------
 class Notification extends EventEmitter {
-  static isSupported() { return false; }
-  constructor(opts) { super(); this.opts = opts; }
-  show() { console.warn('[shim] Notification is not in the Tauri preview yet:', this.opts?.title); }
+  static isSupported() { return !!host; }
+  constructor(opts = {}) { super(); this.opts = opts; }
+  show() {
+    // Windows toasts from Tauri can't report a click yet, so 'click' never fires.
+    tell('notify', { title: String(this.opts.title || app.name), body: String(this.opts.body || '') });
+    this.emit('show');
+  }
+  close() {}
 }
 
 // ---------- Values that cross to the webview ----------
@@ -522,5 +614,5 @@ module.exports = {
   app, ipcMain, BrowserWindow, Menu, Tray, nativeImage, shell, clipboard, dialog, globalShortcut, screen,
   safeStorage, powerMonitor, session, protocol, desktopCapturer, Notification,
   // for node-host.js
-  _attach: attach, _onHostEvent: onHostEvent, _encode: encode, _ready: () => app._setReady()
+  _attach: attach, _onHostEvent: onHostEvent, _protocolRequest: protocolRequest, _encode: encode, _ready: () => app._setReady()
 };

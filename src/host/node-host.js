@@ -51,6 +51,15 @@ function call(op, args = {}) {
 
 const host = { call, send, hello: null };
 
+// A page asked for an address of a scheme main.js serves itself (abc3d://…).
+async function onProtocol({ id, req }) {
+  try {
+    send({ t: 'reply', id, ok: true, value: await shim._protocolRequest(req) });
+  } catch (e) {
+    send({ t: 'reply', id, ok: true, value: { status: 500, headers: {}, body: Buffer.from(String(e?.message || e)).toString('base64') } });
+  }
+}
+
 async function onInvoke({ id, label, channel, args }) {
   try {
     const value = await shim.ipcMain._invoke(label, channel, args || []);
@@ -73,6 +82,7 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
     shim._ready(); // app.whenReady() resolves now
     send({ t: 'ready' });
   } else if (msg.t === 'invoke') onInvoke(msg);
+  else if (msg.t === 'protocol') onProtocol(msg);
   else if (msg.t === 'reply') {
     const w = waiting.get(msg.id);
     if (!w) return;
