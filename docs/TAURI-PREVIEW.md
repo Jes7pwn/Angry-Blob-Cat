@@ -17,7 +17,7 @@
                                 └─────────────────────────────────────┘
 ```
 
-## What's in it (Stage 1, parts 1, 2 and 3)
+## What's in it (Stage 1, parts 1, 2 and 3, and Stage 2)
 
 | Works | Not yet |
 | --- | --- |
@@ -37,6 +37,7 @@
 | 📎 Dropping files onto the chat keeps their real paths | |
 | 🚀 Start with Windows (Settings → General; opens hidden in the tray) | |
 | ⬆️ Auto-update from GitHub Releases (Settings → Updates → Check for updates) | |
+| 🦙 Rust starts and stops llama-server (chat :9931, memory search :9932); they end with the app even after a crash | |
 
 ### How part 2 works
 
@@ -48,6 +49,20 @@ desktopCapturer ──► Rust xcap ──► raw pixels in a temp file ──�
 file dropped ──► Tauri gets the paths ──► page gets drop event with file.path
 ```
 
+### How Stage 2 works (llama-server)
+
+```
+llama-server.js ──► src/local/procs.js ──► op proc.spawn ──► Rust procs.rs
+                                                               │  starts llama-server.exe
+                                                               │  output → llama-server.log / llama-embed.log
+                                                               └─ puts it in its own Windows job ("kill on close")
+server ends ──► Rust watcher ──► event proc-exit {id, code} ──► llama-server.js sees exitCode
+Stop / Quit ──► op proc.kill ──► end the job: the server AND the model processes it started
+App crashes ──► Windows closes the job ──► the servers end too (no VRAM left in use)
+```
+
+The normal Electron app still starts the servers with Node (`child_process` + `taskkill`).
+
 ## Files
 
 | File | What it does |
@@ -55,11 +70,13 @@ file dropped ──► Tauri gets the paths ──► page gets drop event with 
 | `src-tauri/src/main.rs` | Starts Tauri, the `abc://` page server and the Node helper |
 | `src-tauri/src/host.rs` | Talks to the Node helper (one JSON message per line) |
 | `src-tauri/src/ops.rs` | Everything the helper can ask for: windows, tray, dialogs, links |
+| `src-tauri/src/procs.rs` | Starts and stops the llama-servers, each in a Windows job object |
 | `src-tauri/src/capture.rs` | Screenshots of screens and windows (xcap, Windows only) |
 | `src-tauri/src/oscrypt.rs` | Unlocks the saved-keys key with Windows DPAPI (same as Electron) |
 | `src/host/node-host.js` | The helper: loads `main.js` with the pretend Electron |
 | `src/host/electron-shim.js` | The pretend Electron (`app`, `BrowserWindow`, `ipcMain`, …) |
 | `src/host/webview-bridge.js` | Runs `preload.js` unchanged inside each Tauri window, replays file drops |
+| `src/local/procs.js` | Starts/stops the llama-servers: Node in Electron, Rust in the preview |
 | `src/host/bitmap.js` | Screenshot pictures: shrink and save as PNG (Electron's NativeImage) |
 | `scripts/tauri-stage.js` | Copies the app + its npm packages for the installer |
 

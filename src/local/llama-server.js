@@ -52,7 +52,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawn, execFile } = require('child_process');
+const procs = require('./procs'); // starts/stops the servers (Node, or Rust in the Tauri preview)
 const llamacpp = require('../llamacpp');
 const catalog = require('./model-catalog');
 
@@ -237,26 +237,21 @@ async function ensureEmbedNow(s) {
   if (!exe) { embedError = 'llama-server was not found (Settings → Services → Local AI → llama-server.exe).'; return { ok: false, message: embedError }; }
   fs.mkdirSync(userDataDir, { recursive: true });
   const logFile = path.join(userDataDir, 'llama-embed.log');
-  const log = fs.openSync(logFile, 'w');
   embedError = '';
   try {
-    embedChild = spawn(exe, embedArgs(s), { cwd: path.dirname(exe), env: { ...process.env, ...cacheEnv(s.llamacpp || {}) }, stdio: ['ignore', log, log], windowsHide: true });
+    embedChild = procs.startServer(exe, embedArgs(s), { cwd: path.dirname(exe), env: cacheEnv(s.llamacpp || {}), logFile });
   } catch (err) {
     embedError = `The memory-search server could not start: ${err.message}`;
     return { ok: false, message: embedError };
-  } finally { fs.closeSync(log); }
+  }
   embedKey = embedConfigKey(s);
   embedChild.on('error', (err) => { embedError = `The memory-search server could not start: ${err.message}`; });
   embedChild.on('exit', (code) => { if (code) embedError = `The memory-search server stopped (code ${code}). See ${logFile}`; });
   return { ok: true, message: 'Starting (the first time it downloads ~300 MB).' };
 }
 
-async function killTree(c) {
-  if (!c || c.exitCode !== null) return;
-  if (isWin) await new Promise((r) => execFile('taskkill', ['/PID', String(c.pid), '/T', '/F'], { windowsHide: true }, () => r()));
-  else c.kill();
-  for (let i = 0; i < 20 && c.exitCode === null; i++) await sleep(250);
-}
+// Stop a server and the model processes it started (procs.js knows how).
+const killTree = (c) => procs.stopServer(c);
 async function stopEmbed() { const c = embedChild; embedChild = null; await killTree(c); }
 
 // Start the servers if we should. Returns { ok, ours, message } for the chat server.
@@ -280,14 +275,13 @@ async function startChat(s) {
   fs.mkdirSync(userDataDir, { recursive: true });
   fs.writeFileSync(presetFile, presetText(s));
   const logFile = path.join(userDataDir, 'llama-server.log');
-  const log = fs.openSync(logFile, 'w');
   lastError = '';
   try {
-    child = spawn(exe, args(s, presetFile), { cwd: path.dirname(exe), env: { ...process.env, ...cacheEnv(cfg) }, stdio: ['ignore', log, log], windowsHide: true });
+    child = procs.startServer(exe, args(s, presetFile), { cwd: path.dirname(exe), env: cacheEnv(cfg), logFile });
   } catch (err) {
     lastError = `llama-server could not start: ${err.message}`;
     return { ok: false, ours: false, message: lastError };
-  } finally { fs.closeSync(log); }
+  }
   startedKey = configKey(s);
   child.on('error', (err) => { lastError = `llama-server could not start: ${err.message}`; });
   child.on('exit', (code) => { if (code) lastError = `llama-server stopped (code ${code}). See ${logFile}`; });
