@@ -1,7 +1,7 @@
 //! 🦀 The hidden Node.js helper (src/host/node-host.js).
 //!
 //! ```text
-//!   Rust (this file) ──stdin──►  Node: hello, invoke, reply, event
+//!   Rust (this file) ──stdin──►  Node: hello, invoke, ask, reply, event
 //!   Rust (this file) ◄─stdout──  Node: call, reply, ready
 //!   Node's console.log ──stderr──► tauri-host.log in the userData folder
 //! ```
@@ -50,6 +50,16 @@ impl Host {
         let (tx, rx) = oneshot::channel();
         self.pending.lock().unwrap().insert(id, tx);
         self.send(json!({ "t": "protocol", "id": id, "req": req }));
+        rx.await.unwrap_or_else(|_| Err("The Node helper stopped".into()))
+    }
+
+    /// Ask the app's own code for something during an answer (Stage 3: which tools, run a tool…).
+    /// Node answers with a `reply`, like an invoke.
+    pub async fn ask(&self, kind: &str, data: Value) -> Result<Value, String> {
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        let (tx, rx) = oneshot::channel();
+        self.pending.lock().unwrap().insert(id, tx);
+        self.send(json!({ "t": "ask", "id": id, "kind": kind, "data": data }));
         rx.await.unwrap_or_else(|_| Err("The Node helper stopped".into()))
     }
 

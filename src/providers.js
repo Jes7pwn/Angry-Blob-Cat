@@ -265,6 +265,14 @@ async function chatLlamaCpp({ s, name, messages, tools, onToken, signal, think }
   return withRescue(await readOpenAIStream(res.body, tools?.length ? toolTextFilter(onToken) : onToken), tools);
 }
 
+// 🦀 For the Tauri preview's Rust chat loop (src-tauri/src/chat.rs): the request it sends
+// each round, before tools are added. null = not a llama.cpp model (Node does those).
+async function llamaRequest({ s, spec, messages, think }) {
+  const { provider, name } = parseSpec(await routeSpec(s, spec));
+  if (provider !== 'llamacpp') return null;
+  return { url: llamaUrl(s), body: { model: name, messages: toOpenAI(messages), stream: true, ...llamacpp.thinkFields(think) } };
+}
+
 // ---------- 🛟 Tool calls written as plain text ----------
 //
 // llama-server turns the model's tool call into a real one when it can read it.
@@ -482,7 +490,7 @@ async function chat(opts) {
 }
 
 module.exports = {
-  closestEffort,
+  closestEffort, llamaRequest,
   parseSpec, isCloud, isLocal, llamaUrl, DEFAULT_URL, listAll, chooseModel, canUseTools, canSee, capabilities, routeSpec, chat, saveKey, hasKey, readKey, CLAUDE_MODELS,
   // for tests
   _test: { withIds, toOpenAI, toClaude, readOpenAIStream, claudeTools, rescueToolCalls, toolTextFilter, withRescue, setKeyDir: (fn) => { keyDir = fn; } }

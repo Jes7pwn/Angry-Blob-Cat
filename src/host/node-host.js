@@ -8,6 +8,7 @@
 //
 //   Rust ──stdin──►  { t:'hello' }   monitors, paths, the safeStorage key
 //                    { t:'invoke' }  a window called window.assistant.something
+//                    { t:'ask' }     Rust needs the app during an answer (run a tool…)
 //                    { t:'reply' }   the answer to one of our calls
 //                    { t:'event' }   a window moved, a tray item was clicked…
 //   Rust ◄─stdout──  { t:'call' }    please do this (show a window, open a dialog…)
@@ -58,6 +59,15 @@ async function onProtocol({ id, req }) {
   }
 }
 
+// Rust asks the app's own code something during an answer (src/host/rust.js handlers).
+async function onAsk({ id, kind, data }) {
+  try {
+    send({ t: 'reply', id, ok: true, value: (await require('./rust').answer(kind, data)) ?? null });
+  } catch (e) {
+    send({ t: 'reply', id, ok: false, error: e?.name === 'AbortError' ? 'AbortError' : String(e?.message || e) });
+  }
+}
+
 async function onInvoke({ id, label, channel, args }) {
   try {
     const value = await shim.ipcMain._invoke(label, channel, args || []);
@@ -81,6 +91,7 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
     send({ t: 'ready' });
   } else if (msg.t === 'invoke') onInvoke(msg);
   else if (msg.t === 'protocol') onProtocol(msg);
+  else if (msg.t === 'ask') onAsk(msg);
   else if (msg.t === 'reply') {
     const w = waiting.get(msg.id);
     if (!w) return;

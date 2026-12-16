@@ -28,6 +28,7 @@ app.setAppUserModelId('com.jes7pwn.desktopassistant'); // groups the taskbar ico
 const settings = require('./settings');
 const localAi = require('./localai');
 const llamaServer = require('./local/llama-server');
+const rust = require('./host/rust'); // 🦀 Tauri preview: Rust runs the chat rounds (Electron: not plugged in)
 const usage = require('./local/usage');
 const toolpick = require('./toolpick');
 const timecap = require('./timecap');
@@ -853,7 +854,78 @@ async function runChat(history, io) {
   const askOnce = io.askUser || askUser;
   const ask = (...a) => cap.whileWaiting(askOnce(...a));
 
+  // The streamed pieces of the answer go to the chat window and the mini chat box.
+  const onToken = (piece) => {
+    if (!talking) { talking = true; setBuddyState('talking', 'Answering…'); }
+    io.onToken?.(piece);
+    buddyWin?.webContents.send('mini:token', piece); // the mini chat box shows it too
+  };
+  const finished = (text) => {
+    buddyWin?.webContents.send('mini:done', { text });
+    if (io.from !== 'discord') alerts.replyFinished((PERSONAS[s.character] || PERSONAS.cat).name, text);
+    return { ok: true, text };
+  };
+  // One tool call the model asked for: run it and give back the result text.
+  const runToolCall = async (call) => {
+    const { name, arguments: args } = call.function;
+    // ⚡ The model asked for a service we didn't send: add it for the next round.
+    if (name === 'tools_enable') {
+      let parsed = args || {};
+      if (typeof parsed === 'string') { try { parsed = JSON.parse(parsed); } catch { parsed = {}; } }
+      const want = String(parsed.service || '');
+      if (enabled[want]) active[want] = true;
+      return enabled[want]
+        ? `The ${want} tools are now available. Use them.`
+        : `Error: "${want}" is not switched on. Switched-on services: ${Object.keys(enabled).filter((k) => enabled[k]).join(', ')}.`;
+    }
+    const label = tools.label(name);
+    io.onTool?.(label);
+    talking = false;
+    setBuddyState('thinking', `${label}…`, name);
+    const result = await timecap.raceSignal(tools.runTool(name, args, ask, enabled), currentChat.signal);
+    if (tools.isAction(name) && !/^Error:|^The user said no/.test(result)) {
+      alerts.actionFinished(label, result);
+      if (io.from !== 'discord') discordBot.alert('action', `✅ ${label}: done.`);
+      reactBuddy('happy');
+    }
+    return result;
+  };
+  // 🔁 Backup model (Settings → Memory & Speed → Models): if the model fails
+  // (missing, crashed, server off), try the backup once for the rest of this answer.
+  // Returns the new spec, or null when there's no (different) backup.
+  const switchToBackup = async (err) => {
+    const backup = s.routing?.fallbackModel;
+    if (err.name === 'AbortError' || !backup || backup === spec || (await providers.routeSpec(s, backup)) === spec) return null;
+    io.onTool?.(`🔁 ${providers.parseSpec(spec).name} failed, using the backup model`);
+    spec = await providers.routeSpec(s, backup);
+    anyTools = await toolsAllowed(spec);
+    return spec;
+  };
+
   try {
+    // 🦀 Tauri preview + a llama.cpp model: Rust runs the rounds (src-tauri/src/chat.rs).
+    // Node still builds the prompt, picks the tools of each round and runs every tool.
+    const request = rust.ready() ? await providers.llamaRequest({ s, spec, messages, think: s.speed.thinking }) : null;
+    if (request) {
+      const out = await rust.runAnswer({
+        ...request,
+        maxRounds: MAX_TOOL_ROUNDS,
+        signal: currentChat.signal,
+        onToken,
+        round: (n) => (anyTools && n < MAX_TOOL_ROUNDS ? offeredTools(enabled, active) : null),
+        tool: (call) => runToolCall({ id: call.id, function: { name: call.name, arguments: call.arguments } }),
+        backup: async (error) => {
+          const next = await switchToBackup(Object.assign(new Error(error), { name: 'Error' }));
+          if (!next) return null;
+          const req = await providers.llamaRequest({ s, spec: next, messages, think: s.speed.thinking });
+          if (!req) return null; // a cloud backup: not from the Rust loop
+          return { model: req.body.model, tools: anyTools, stripImages: messages.some((m) => m.images) && !(await providers.canSee(s, next)) };
+        }
+      });
+      if (out.finished) return finished(out.content || '');
+      buddyWin?.webContents.send('mini:done', { text: '' });
+      return { ok: true, text: '' };
+    }
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
       const askModel = (sp) => providers.chat({
         s,
@@ -863,23 +935,13 @@ async function runChat(history, io) {
         signal: currentChat.signal,
         keepAlive: s.speed.keepAlive,
         think: s.speed.thinking,
-        onToken: (piece) => {
-          if (!talking) { talking = true; setBuddyState('talking', 'Answering…'); }
-          io.onToken?.(piece);
-          buddyWin?.webContents.send('mini:token', piece); // the mini chat box shows it too
-        }
+        onToken
       });
       let reply;
       try {
         reply = await askModel(spec);
       } catch (err) {
-        // 🔁 Backup model (Settings → Memory & Speed → Models): if the model fails
-        // (missing, crashed, server off), try the backup once for the rest of this answer.
-        const backup = s.routing?.fallbackModel;
-        if (err.name === 'AbortError' || !backup || backup === spec || (await providers.routeSpec(s, backup)) === spec) throw err;
-        io.onTool?.(`🔁 ${providers.parseSpec(spec).name} failed, using the backup model`);
-        spec = await providers.routeSpec(s, backup);
-        anyTools = await toolsAllowed(spec);
+        if (!(await switchToBackup(err))) throw err;
         // 👀 The backup can't see? Then it gets a note instead of the pictures.
         if (messages.some((m) => m.images) && !(await providers.canSee(s, spec))) {
           for (const m of messages) {
@@ -891,38 +953,13 @@ async function runChat(history, io) {
         reply = await askModel(spec);
       }
 
-      if (reply.toolCalls.length === 0) {
-        buddyWin?.webContents.send('mini:done', { text: reply.content });
-        if (io.from !== 'discord') alerts.replyFinished((PERSONAS[s.character] || PERSONAS.cat).name, reply.content);
-        return { ok: true, text: reply.content };
-      }
+      if (reply.toolCalls.length === 0) return finished(reply.content);
 
       // Remember what the model asked for, then run each tool.
       messages.push({ role: 'assistant', content: reply.content, thinking: reply.thinking, tool_calls: reply.toolCalls, ...(reply.raw ? { _raw: reply.raw } : {}) });
       for (const call of reply.toolCalls) {
-        const { name, arguments: args } = call.function;
-        // ⚡ The model asked for a service we didn't send: add it for the next round.
-        if (name === 'tools_enable') {
-          let parsed = args || {};
-          if (typeof parsed === 'string') { try { parsed = JSON.parse(parsed); } catch { parsed = {}; } }
-          const want = String(parsed.service || '');
-          if (enabled[want]) active[want] = true;
-          messages.push({ role: 'tool', tool_name: name, tool_call_id: call.id, content: enabled[want]
-            ? `The ${want} tools are now available. Use them.`
-            : `Error: "${want}" is not switched on. Switched-on services: ${Object.keys(enabled).filter((k) => enabled[k]).join(', ')}.` });
-          continue;
-        }
-        const label = tools.label(name);
-        io.onTool?.(label);
-        talking = false;
-        setBuddyState('thinking', `${label}…`, name);
-        const result = await timecap.raceSignal(tools.runTool(name, args, ask, enabled), currentChat.signal);
-        if (tools.isAction(name) && !/^Error:|^The user said no/.test(result)) {
-          alerts.actionFinished(label, result);
-          if (io.from !== 'discord') discordBot.alert('action', `✅ ${label}: done.`);
-          reactBuddy('happy');
-        }
-        messages.push({ role: 'tool', tool_name: name, tool_call_id: call.id, content: result });
+        const result = await runToolCall(call);
+        messages.push({ role: 'tool', tool_name: call.function.name, tool_call_id: call.id, content: result });
       }
     }
     buddyWin?.webContents.send('mini:done', { text: '' });
