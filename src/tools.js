@@ -257,7 +257,8 @@ const TOOLS = {
   music_play: {
     service: 'music',
     description: 'Play music on YouTube Music. Searches for the song, artist, album or playlist and starts playing it. ' +
-      'Use kind "likes" for the user\'s liked songs.',
+      'Use kind "likes" for the user\'s liked songs. Use this (not pc_open or app_open) for any music request, ' +
+      'including "play another one": it plays in the app\'s own music window, which the music tools can control.',
     parameters: {
       type: 'object',
       properties: {
