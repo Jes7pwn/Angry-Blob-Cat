@@ -34,7 +34,7 @@ async fn abc_invoke(window: tauri::WebviewWindow, channel: String, args: Value) 
 
 /// Where the app's files are: next to the program when installed, the repo while developing.
 fn app_root(app: &tauri::AppHandle) -> PathBuf {
-    if let Ok(dir) = std::env::var("ABC_APP_ROOT") {
+    if let Some(dir) = std::env::var("ABC_APP_ROOT").ok().filter(|d| !d.is_empty()) {
         return PathBuf::from(dir);
     }
     if cfg!(debug_assertions) {
@@ -43,8 +43,14 @@ fn app_root(app: &tauri::AppHandle) -> PathBuf {
     app.path().resource_dir().map(|d| d.join("app")).unwrap_or_else(|_| PathBuf::from("."))
 }
 
+/// Windows hands back resource paths as `\\?\C:\...`. Node.js can't start a script
+/// from such a path (it crashed with "EISDIR: lstat 'C:'"), so we use the plain form.
+fn plain(path: PathBuf) -> PathBuf {
+    dunce::simplified(&path).to_path_buf()
+}
+
 fn node_path(app: &tauri::AppHandle) -> PathBuf {
-    if let Ok(p) = std::env::var("ABC_NODE") {
+    if let Some(p) = std::env::var("ABC_NODE").ok().filter(|p| !p.is_empty()) {
         return PathBuf::from(p);
     }
     if !cfg!(debug_assertions) {
@@ -112,7 +118,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![abc_invoke])
         .setup(|app| {
             let handle = app.handle().clone();
-            let root = app_root(&handle);
+            let root = plain(app_root(&handle));
             let data = user_data(&handle);
             let log = data.join("tauri-host.log");
             let _ = std::fs::write(&log, ""); // a fresh log each start
@@ -123,7 +129,7 @@ fn main() {
                 "osCryptKey": oscrypt::key(&data),
                 "argv": std::env::args().skip(1).collect::<Vec<_>>()
             });
-            let host = tauri::async_runtime::block_on(host::start(&handle, host::Paths { node: node_path(&handle), app_root: root, log }, hello));
+            let host = tauri::async_runtime::block_on(host::start(&handle, host::Paths { node: plain(node_path(&handle)), app_root: root, log }, hello));
             app.manage(host);
             Ok(())
         })
