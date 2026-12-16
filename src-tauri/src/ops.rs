@@ -171,7 +171,8 @@ fn create_window(app: &AppHandle, h: &SharedHost, args: &Value) -> R {
     // session.fromPartition('persist:x') → its own saved browser profile.
     if let Some(p) = args["partition"].as_str().filter(|p| !p.is_empty()) {
         let name: String = p.trim_start_matches("persist:").chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
-        let dir = crate::user_data_dir(app).join("Partitions").join(name);
+        // Not Electron's Partitions\<name>: that folder is a Chromium profile the normal app is using.
+        let dir = crate::user_data_dir(app).join("Partitions").join(format!("tauri-{name}"));
         wb = wb.data_directory(dir);
         let mut extra = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
         if b(args, "autoplay") {

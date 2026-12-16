@@ -29,7 +29,7 @@
 | Opening links and files | |
 | Saved keys (Claude, GitHub, Google, Discord, Meshy) | |
 | One copy at a time | |
-| 🎵 Music window (own saved sign-in in `Partitions\ytmusic`) | |
+| 🎵 Music window (own saved sign-in in `Partitions\tauri-ytmusic`, apart from the normal app) | |
 | 🧊 3D viewer (`abc3d://` pages served by main.js) | |
 | 📸 Screenshots (`screen_look`) and window pictures for computer control | |
 | 🔔 Windows notifications | |
