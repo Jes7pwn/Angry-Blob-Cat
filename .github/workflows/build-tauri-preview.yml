@@ -5,8 +5,10 @@
 # When does it run?
 #   - A push or pull request that changes the Tauri parts (src-tauri, src/host, ...)
 #   - Any time from the Actions tab  -> "Run workflow" button
-# The installer is saved under "Artifacts" on the run page. Release tags
-# still build only the normal Electron installer (build-windows.yml).
+#   - A release tag: build-windows.yml calls this with release: true, and the
+#     preview installer + latest-tauri.json (for the preview's auto-update,
+#     signed with the TAURI_SIGNING_PRIVATE_KEY secret) go on that Release.
+# Otherwise the installer is saved under "Artifacts" on the run page.
 name: Build Tauri preview
 
 on:
@@ -15,6 +17,11 @@ on:
   pull_request:
     paths: ['src-tauri/**', 'src/host/**', 'scripts/tauri-stage.js', '.github/workflows/build-tauri-preview.yml']
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -51,9 +58,62 @@ jobs:
           build/tauri-stage/node/node.exe -v
 
       - name: Build the Tauri installer
+        if: ${{ !inputs.release }}
         run: npx tauri build
 
+      # Release: also make the signed update files (.sig) the installed preview checks.
+      - name: Build the Tauri installer (signed for updates)
+        if: ${{ inputs.release }}
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        shell: bash
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::The TAURI_SIGNING_PRIVATE_KEY secret is missing (Settings → Secrets → Actions)."
+            exit 1
+          fi
+          npx tauri build --config '{"bundle":{"createUpdaterArtifacts":true}}'
+
+      # latest-tauri.json: "the newest preview is X, here is its installer and signature".
+      # The installer gets a name without spaces (GitHub renames spaces in Release files).
+      - name: Write latest-tauri.json
+        if: ${{ inputs.release }}
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          mkdir -p release
+          EXE=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe | head -1)
+          NAME="Angry-Blob-Cat-Tauri-Preview-Setup-$VERSION.exe"
+          cp "$EXE" "release/$NAME"
+          cp "$EXE.sig" "release/$NAME.sig"
+          node -e '
+            const fs = require("fs");
+            const [version, name, tag, repo] = process.argv.slice(1);
+            const out = {
+              version,
+              notes: "See the release notes on GitHub.",
+              pub_date: new Date().toISOString(),
+              platforms: { "windows-x86_64": {
+                signature: fs.readFileSync(`release/${name}.sig`, "utf8").trim(),
+                url: `https://github.com/${repo}/releases/download/${tag}/${name}`
+              } }
+            };
+            fs.writeFileSync("release/latest-tauri.json", JSON.stringify(out, null, 2));
+          ' "$VERSION" "$NAME" "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY"
+          cat release/latest-tauri.json
+
+      - name: Add the preview to the Release
+        if: ${{ inputs.release }}
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/*.exe
+            release/*.sig
+            release/latest-tauri.json
+
       - name: Save installer on the run page
+        if: ${{ !inputs.release }}
         uses: actions/upload-artifact@v4
         with:
           name: Angry-Blob-Cat-Tauri-Preview-Setup
