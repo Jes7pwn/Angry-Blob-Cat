@@ -61,6 +61,10 @@
     for (const fn of [...set]) { try { fn(event, ...values); } catch (e) { console.error('[bridge]', channel, e); } }
   };
 
+  // Electron shows no right-click menu unless the app makes one; WebView2 shows
+  // Back / Refresh / Print. Turn that off (the page's own right-click code still runs).
+  window.addEventListener('contextmenu', (e) => e.preventDefault());
+
   const contextBridge = { exposeInMainWorld: (name, api) => { window[name] = api; } };
   // WebView2 doesn't give a dropped file's path; part 2 of Stage 1 brings it from Tauri's drop event.
   const webUtils = { getPathForFile: (file) => (file && file.path) || '' };

@@ -338,9 +338,10 @@ class BrowserWindow extends EventEmitter {
 // ---------- Tray and menus ----------
 let nextItem = 1;
 const menuClicks = new Map(); // item id → click function
-function serialize(template = []) {
+function serialize(template = [], ids = []) {
   return template.map((item) => {
     const id = `m${nextItem++}`;
+    ids.push(id);
     if (typeof item.click === 'function') menuClicks.set(id, item);
     return {
       id,
@@ -349,7 +350,7 @@ function serialize(template = []) {
       enabled: item.enabled !== false,
       visible: item.visible !== false,
       checked: !!item.checked,
-      submenu: item.submenu ? serialize(Array.isArray(item.submenu) ? item.submenu : item.submenu.items) : undefined
+      submenu: item.submenu ? serialize(Array.isArray(item.submenu) ? item.submenu : item.submenu.items, ids) : undefined
     };
   });
 }
@@ -357,7 +358,16 @@ class Menu {
   static buildFromTemplate(template) { return new Menu(template); }
   static setApplicationMenu() {}
   constructor(template = []) { this.items = template; }
-  popup() { tell('menu.popup', { items: serialize(this.items) }); }
+  // A menu at the mouse, over one window. Electron calls `callback` once the menu
+  // closes; on Windows Rust answers when it closes, and the click arrives just after.
+  popup(opts = {}) {
+    const win = opts.window || BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0];
+    const ids = [];
+    const items = serialize(this.items, ids);
+    const done = () => setTimeout(() => { ids.forEach((id) => menuClicks.delete(id)); opts.callback?.(); }, 300);
+    if (!host || !win) { done(); return; }
+    host.call('menu.popup', { label: win._label, items }).then(done, (e) => { console.error('[shim] menu.popup failed:', e.message); done(); });
+  }
 }
 class Tray extends EventEmitter {
   constructor(image) {
@@ -372,7 +382,11 @@ class Tray extends EventEmitter {
     this._queue = this._queue.then(() => (host ? host.call(op, args) : null)).catch((e) => console.error(`[shim] ${op} failed:`, e.message));
   }
   setToolTip(text) { this._do('tray.tooltip', { text: String(text) }); }
-  setContextMenu(menu) { menuClicks.clear(); this._do('tray.menu', { items: serialize(menu?.items || []) }); }
+  setContextMenu(menu) {
+    (this._ids || []).forEach((id) => menuClicks.delete(id)); // forget the old tray menu only
+    this._ids = [];
+    this._do('tray.menu', { items: serialize(menu?.items || [], this._ids) });
+  }
   setImage(image) { this._do('tray.icon', { icon: typeof image === 'string' ? image : image?._path || null }); }
   setTitle() {}
   displayBalloon() {}

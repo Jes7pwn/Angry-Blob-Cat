@@ -116,6 +116,12 @@ fn main() {
             std::thread::spawn(move || responder.respond(serve(&root, &path)));
         })
         .invoke_handler(tauri::generate_handler![abc_invoke])
+        // Every menu click (tray menu and the cat's click menu) goes to main.js.
+        .on_menu_event(|app, ev| {
+            if let Some(h) = app.try_state::<host::SharedHost>() {
+                h.event("menu", json!({ "id": ev.id().0 }));
+            }
+        })
         .setup(|app| {
             let handle = app.handle().clone();
             let root = plain(app_root(&handle));

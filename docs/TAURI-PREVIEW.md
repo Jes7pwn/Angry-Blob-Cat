@@ -21,13 +21,13 @@
 
 | Works | Not yet (comes in part 2 or 3) |
 | --- | --- |
-| Chat window, Settings, streaming answers, tools | Right-click menus inside windows |
-| Floating cat window (minimize "–") | Glass/see-through look, window opacity |
+| Chat window, Settings, streaming answers, tools | Glass/see-through look, window opacity |
+| Floating cat window and its click menu (no browser right-click menu) | Windows notifications |
 | Tray icon and its menu | Screenshots (`screen_look`), window pictures for computer control |
-| Ctrl+Shift+Space and the Stop hotkey | Windows notifications |
-| Yes/No pop-ups, folder and file pickers | Music window (YouTube Music), 3D viewer |
-| Opening links and files | Dropping files onto the chat (file paths) |
-| Saved keys (Claude, GitHub, Google, Discord, Meshy) | Auto-update, Start with Windows |
+| Ctrl+Shift+Space and the Stop hotkey | Music window (YouTube Music), 3D viewer |
+| Yes/No pop-ups, folder and file pickers | Dropping files onto the chat (file paths) |
+| Opening links and files | Auto-update, Start with Windows |
+| Saved keys (Claude, GitHub, Google, Discord, Meshy) | |
 | One copy at a time | |
 
 ## Files
