@@ -31,7 +31,7 @@ function engineFiles(dir = SRC) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) {
-      if (['renderer', 'dashboard', 'preview3d'].includes(e.name)) continue; // web pages, not the engine
+      if (['renderer', 'dashboard', 'preview3d', 'host'].includes(e.name)) continue; // web pages and the Tauri bridge, not the engine
       out.push(...engineFiles(p));
     } else if (e.name.endsWith('.js') && e.name !== 'preload.js') out.push(p);
   }
