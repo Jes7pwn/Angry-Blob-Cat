@@ -13,6 +13,7 @@
 //! ```
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod capture;
 mod host;
 mod ops;
 mod oscrypt;
@@ -65,7 +66,7 @@ fn node_path(app: &tauri::AppHandle) -> PathBuf {
 }
 
 /// Same folder as the Electron app: %APPDATA%\desktop-assistant (main.js sets it the same way).
-fn user_data(app: &tauri::AppHandle) -> PathBuf {
+pub fn user_data_dir(app: &tauri::AppHandle) -> PathBuf {
     let base = std::env::var("APPDATA")
         .map(PathBuf::from)
         .or_else(|_| app.path().config_dir())
@@ -98,6 +99,37 @@ fn serve(root: &PathBuf, path: &str) -> Response<Vec<u8>> {
     }
 }
 
+/// One request for a scheme main.js serves (protocol.handle): hand it to Node, send back its answer.
+async fn page_scheme(h: &host::SharedHost, scheme: &str, request: tauri::http::Request<Vec<u8>>) -> Response<Vec<u8>> {
+    use base64::Engine;
+    let b64 = base64::engine::general_purpose::STANDARD;
+    // Windows: http://abc3d.localhost/app/x → abc3d://app/x (the address main.js expects).
+    let uri = request.uri();
+    let url = format!("{scheme}://{}{}", uri.path().trim_start_matches('/'), uri.query().map(|q| format!("?{q}")).unwrap_or_default());
+    let url = if cfg!(windows) { url } else { uri.to_string() };
+    let headers: serde_json::Map<String, serde_json::Value> = request
+        .headers()
+        .iter()
+        .filter_map(|(k, v)| v.to_str().ok().map(|v| (k.to_string(), json!(v))))
+        .collect();
+    let req = json!({ "method": request.method().as_str(), "url": url, "headers": headers, "body": b64.encode(request.body()) });
+    match h.protocol(req).await {
+        Ok(res) => {
+            let mut b = Response::builder().status(res["status"].as_u64().unwrap_or(200) as u16);
+            if let Some(map) = res["headers"].as_object() {
+                for (k, v) in map {
+                    if let Some(v) = v.as_str() {
+                        b = b.header(k.as_str(), v);
+                    }
+                }
+            }
+            let body = b64.decode(res["body"].as_str().unwrap_or("")).unwrap_or_default();
+            b.body(body).unwrap_or_else(|_| Response::builder().status(StatusCode::INTERNAL_SERVER_ERROR).body(Vec::new()).unwrap())
+        }
+        Err(e) => Response::builder().status(StatusCode::INTERNAL_SERVER_ERROR).body(e.into_bytes()).unwrap(),
+    }
+}
+
 fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
@@ -115,6 +147,17 @@ fn main() {
             let path = request.uri().path().to_string();
             std::thread::spawn(move || responder.respond(serve(&root, &path)));
         })
+        // abc3d:// (the 3D viewer): main.js serves it with protocol.handle, so ask Node.
+        .register_asynchronous_uri_scheme_protocol("abc3d", |ctx, request, responder| {
+            let Some(h) = ctx.app_handle().try_state::<host::SharedHost>().map(|h| h.inner().clone()) else {
+                return responder.respond(Response::builder().status(StatusCode::SERVICE_UNAVAILABLE).body(Vec::new()).unwrap());
+            };
+            tauri::async_runtime::spawn(async move {
+                responder.respond(page_scheme(&h, "abc3d", request).await);
+            });
+        })
+        .plugin(tauri_plugin_notification::init())
+        .manage(ops::OwnLoads::default())
         .invoke_handler(tauri::generate_handler![abc_invoke])
         // Every menu click (tray menu and the cat's click menu) goes to main.js.
         .on_menu_event(|app, ev| {
@@ -125,7 +168,7 @@ fn main() {
         .setup(|app| {
             let handle = app.handle().clone();
             let root = plain(app_root(&handle));
-            let data = user_data(&handle);
+            let data = user_data_dir(&handle);
             let log = data.join("tauri-host.log");
             let _ = std::fs::write(&log, ""); // a fresh log each start
             app.manage(AppRoot(root.clone()));

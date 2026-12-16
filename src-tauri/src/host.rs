@@ -44,6 +44,15 @@ impl Host {
         rx.await.unwrap_or_else(|_| Err("The Node helper stopped".into()))
     }
 
+    /// A request for a page of a scheme main.js serves itself (protocol.handle, e.g. abc3d://).
+    pub async fn protocol(&self, req: Value) -> Result<Value, String> {
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        let (tx, rx) = oneshot::channel();
+        self.pending.lock().unwrap().insert(id, tx);
+        self.send(json!({ "t": "protocol", "id": id, "req": req }));
+        rx.await.unwrap_or_else(|_| Err("The Node helper stopped".into()))
+    }
+
     /// Tell Node something happened (a window moved, a tray item was clicked…).
     pub fn event(&self, name: &str, data: Value) {
         self.send(json!({ "t": "event", "name": name, "data": data }));

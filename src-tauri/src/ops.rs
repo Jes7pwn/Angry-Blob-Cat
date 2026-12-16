@@ -46,7 +46,7 @@ fn window(app: &AppHandle, args: &Value) -> Result<WebviewWindow, String> {
 /// A page inside the app folder (served by the `abc` protocol) or a web address.
 pub fn page_url(url: &Value) -> Result<tauri::Url, String> {
     if let Some(ext) = url["external"].as_str() {
-        return ext.parse().map_err(err);
+        return page_scheme_url(ext).parse().map_err(err);
     }
     let path = url["protocol"].as_str().unwrap_or("");
     let encoded: String = path
@@ -71,6 +71,37 @@ pub fn page_url(url: &Value) -> Result<tauri::Url, String> {
     }
     text.parse().map_err(err)
 }
+
+/// Schemes main.js serves itself with protocol.handle (registered in main.rs).
+pub const PAGE_SCHEMES: &[&str] = &["abc3d"];
+
+/// WebView2 (Windows) only loads custom schemes as http://<scheme>.localhost/…,
+/// so abc3d://app/x becomes http://abc3d.localhost/app/x there (and back in main.rs).
+pub fn page_scheme_url(url: &str) -> String {
+    if cfg!(windows) {
+        for sch in PAGE_SCHEMES {
+            if let Some(rest) = url.strip_prefix(&format!("{sch}://")) {
+                return format!("http://{sch}.localhost/{rest}");
+            }
+        }
+    }
+    url.to_string()
+}
+
+/// Rewrite every abc3d:// inside code run in a page (the 3D viewer gets file addresses that way).
+fn page_scheme_code(code: &str) -> String {
+    let mut out = code.to_string();
+    if cfg!(windows) {
+        for sch in PAGE_SCHEMES {
+            out = out.replace(&format!("{sch}://"), &format!("http://{sch}.localhost/"));
+        }
+    }
+    out
+}
+
+/// Pages that navigate on their own (music window): the loads we started ourselves are not "will-navigate".
+#[derive(Default)]
+pub struct OwnLoads(pub std::sync::Mutex<std::collections::HashSet<String>>);
 
 /// True when a page address belongs to the app itself.
 pub fn is_app_url(url: &tauri::Url) -> bool {
@@ -130,18 +161,52 @@ fn create_window(app: &AppHandle, h: &SharedHost, args: &Value) -> R {
             wb = wb.icon(img).map_err(err)?;
         }
     }
-    if b(args, "bridge") {
+    let bridge = b(args, "bridge");
+    if bridge {
         wb = wb.initialization_script(bridge_script(app));
+    } else {
+        // Web windows (music, 3D viewer) get normal browser drops, not file paths.
+        wb = wb.disable_drag_drop_handler();
     }
-    // Links to the web open in your browser; main.js decides (openLinksOutside).
+    // session.fromPartition('persist:x') → its own saved browser profile.
+    if let Some(p) = args["partition"].as_str().filter(|p| !p.is_empty()) {
+        let name: String = p.trim_start_matches("persist:").chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+        let dir = crate::user_data_dir(app).join("Partitions").join(name);
+        wb = wb.data_directory(dir);
+        let mut extra = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
+        if b(args, "autoplay") {
+            extra.push_str(" --autoplay-policy=no-user-gesture-required");
+        }
+        wb = wb.additional_browser_args(&extra);
+    }
+    if let Some(ua) = args["userAgent"].as_str().filter(|u| !u.is_empty()) {
+        wb = wb.user_agent(ua);
+    }
+    // App windows: links to the web open in your browser; main.js decides (openLinksOutside).
+    // Web windows: the page may go anywhere; main.js hears of it and can send it back.
     let h_nav = h.clone();
     let l_nav = label.clone();
+    let app_nav = app.clone();
     wb = wb.on_navigation(move |url| {
-        if is_app_url(url) {
+        let ours = app_nav.state::<OwnLoads>().0.lock().unwrap().remove(&l_nav);
+        if is_app_url(url) || PAGE_SCHEMES.iter().any(|sch| url.scheme() == *sch || url.host_str() == Some(&format!("{sch}.localhost"))) {
             return true;
         }
-        h_nav.window_event(&l_nav, "navigate", json!({ "url": url.as_str() }));
-        false
+        if bridge {
+            h_nav.window_event(&l_nav, "navigate", json!({ "url": url.as_str() }));
+            return false;
+        }
+        if !ours {
+            h_nav.window_event(&l_nav, "navigate", json!({ "url": url.as_str(), "navigated": true }));
+        }
+        true
+    });
+    // window.open / target=_blank: never a new app window; main.js decides (usually your browser).
+    let h_new = h.clone();
+    let l_new = label.clone();
+    wb = wb.on_new_window(move |url, _features| {
+        h_new.window_event(&l_new, "navigate", json!({ "url": url.as_str(), "newWindow": true }));
+        tauri::webview::NewWindowResponse::Deny
     });
     let h_load = h.clone();
     let l_load = label.clone();
@@ -164,6 +229,7 @@ fn create_window(app: &AppHandle, h: &SharedHost, args: &Value) -> R {
                 api.prevent_close();
                 h_ev.window_event(&l_ev, "close-requested", json!({}));
             }
+            DragDrop(dd) => drop_into_page(&w_ev, dd),
             Focused(true) => h_ev.window_event(&l_ev, "focus", json!({})),
             Focused(false) => h_ev.window_event(&l_ev, "blur", json!({})),
             Moved(_) => h_ev.window_event(&l_ev, "moved", json!({ "bounds": logical_bounds(&w_ev) })),
@@ -178,6 +244,73 @@ fn create_window(app: &AppHandle, h: &SharedHost, args: &Value) -> R {
         }
     });
     Ok(json!(true))
+}
+
+/// Files dragged onto an app window: Tauri catches the drop (that's how we get the
+/// real paths), so we hand the page the same drag events Electron would, with
+/// `file.path` set (webview-bridge.js: webUtils.getPathForFile reads it).
+fn drop_into_page(w: &WebviewWindow, ev: &tauri::DragDropEvent) {
+    use tauri::DragDropEvent::*;
+    let (kind, paths, pos) = match ev {
+        Enter { paths, position } => ("dragenter", paths.clone(), Some(*position)),
+        Over { position } => ("dragover", Vec::new(), Some(*position)),
+        Drop { paths, position } => ("drop", paths.clone(), Some(*position)),
+        Leave => ("dragleave", Vec::new(), None),
+        _ => return,
+    };
+    let files: Vec<Value> = paths
+        .iter()
+        .map(|p| json!({ "path": p.to_string_lossy(), "name": p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() }))
+        .collect();
+    let (x, y) = pos.map(|p| (p.x, p.y)).unwrap_or((-1.0, -1.0));
+    let _ = w.eval(format!("window.__abcDrop && window.__abcDrop({}, {}, {}, {});", json!(kind), Value::Array(files), x, y));
+}
+
+/// Run code in a page and get its value back, like Electron's executeJavaScript.
+/// A promise is waited for: it parks its answer in window.__abcEval, which we read back.
+async fn eval_value(w: &WebviewWindow, code: &str) -> R {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    let body = code.trim().trim_end_matches(';').trim();
+    let start = format!(
+        "(() => {{ try {{ const v = ({body}\n); \
+         if (v && typeof v.then === 'function') {{ const s = (window.__abcEval = window.__abcEval || {{}}); s[{id}] = {{ wait: 1 }}; \
+         v.then((x) => {{ s[{id}] = {{ ok: true, v: x === undefined ? null : x }}; }}, (e) => {{ s[{id}] = {{ ok: false, e: String((e && e.message) || e) }}; }}); return {{ wait: 1 }}; }} \
+         return {{ ok: true, v: v === undefined ? null : v }}; }} catch (e) {{ return {{ ok: false, e: String((e && e.message) || e) }}; }} }})()"
+    );
+    let mut answer = eval_once(w, start).await?;
+    let check = format!("(() => {{ const s = window.__abcEval || {{}}; const r = s[{id}]; if (!r) return {{ ok: false, e: 'the page changed before it answered' }}; if (r.wait) return r; delete s[{id}]; return r; }})()");
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    while answer.get("wait").is_some() {
+        if std::time::Instant::now() > until {
+            return Err("the page took too long to answer".into());
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+        answer = eval_once(w, check.clone()).await?;
+    }
+    if answer["ok"].as_bool() == Some(true) {
+        Ok(answer["v"].clone())
+    } else {
+        Err(answer["e"].as_str().unwrap_or("the page's code failed").to_string())
+    }
+}
+
+async fn eval_once(w: &WebviewWindow, js: String) -> R {
+    let (tx, rx) = tokio::sync::oneshot::channel::<String>();
+    let tx = std::sync::Mutex::new(Some(tx));
+    w.eval_with_callback(js, move |text| {
+        if let Some(tx) = tx.lock().unwrap().take() {
+            let _ = tx.send(text);
+        }
+    })
+    .map_err(err)?;
+    let text = tokio::time::timeout(std::time::Duration::from_secs(30), rx)
+        .await
+        .map_err(|_| "the page did not answer".to_string())?
+        .map_err(|_| "the window closed".to_string())?;
+    // WebView2 gives "null" for a page that threw before our try (e.g. a syntax error).
+    Ok(serde_json::from_str::<Value>(&text).unwrap_or(Value::Null)).map(|v| if v.is_null() { json!({ "ok": false, "e": "the code could not run" }) } else { v })
 }
 
 fn displays(app: &AppHandle) -> Value {
@@ -255,6 +388,7 @@ pub async fn handle(app: &AppHandle, h: &SharedHost, op: &str, args: Value) -> R
         }
         "win.load" => {
             let w = window(app, &args)?;
+            app.state::<OwnLoads>().0.lock().unwrap().insert(s(&args, "label"));
             w.navigate(page_url(&args["url"])?).map_err(err)?;
             Ok(json!(true))
         }
@@ -266,10 +400,9 @@ pub async fn handle(app: &AppHandle, h: &SharedHost, op: &str, args: Value) -> R
             Ok(Value::Null)
         }
         "win.eval" => {
-            // Electron's executeJavaScript returns a value; the answer comes back through the bridge.
+            // Electron's executeJavaScript: run code in the page, answer with its value.
             let w = window(app, &args)?;
-            w.eval(s(&args, "code")).map_err(err)?;
-            Ok(Value::Null)
+            eval_value(&w, &page_scheme_code(&s(&args, "code"))).await
         }
         "win.show" => {
             let w = window(app, &args)?;
@@ -326,7 +459,44 @@ pub async fn handle(app: &AppHandle, h: &SharedHost, op: &str, args: Value) -> R
             Ok(Value::Null)
         }
         // Opacity and Windows 11 glass come in Stage 1, part 2.
-        "win.opacity" | "win.material" => Ok(Value::Null),
+        "win.opacity" => {
+            // Only used to get the cat's windows out of a screenshot: 0 = gone, 1 = back (no focus grab).
+            let w = window(app, &args)?;
+            if f(&args, "opacity").unwrap_or(1.0) < 0.05 {
+                w.hide().map_err(err)?;
+            } else {
+                w.show().map_err(err)?;
+            }
+            Ok(Value::Null)
+        }
+        "win.material" => {
+            // 🎨 Windows 11 glass behind the window: mica / acrylic / none.
+            use tauri::window::{Effect, EffectsBuilder};
+            let w = window(app, &args)?;
+            let effect = match s(&args, "material").as_str() {
+                "mica" => Some(Effect::Mica),
+                "acrylic" => Some(Effect::Acrylic),
+                "tabbed" => Some(Effect::Tabbed),
+                _ => None,
+            };
+            match effect {
+                Some(e) => w.set_effects(EffectsBuilder::new().effect(e).build()).map_err(err)?,
+                None => w.set_effects(None).map_err(err)?,
+            }
+            Ok(Value::Null)
+        }
+
+        // ---------- screenshots and notifications ----------
+        "capture.sources" => {
+            let types: Vec<String> = args["types"].as_array().map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect()).unwrap_or_default();
+            let app2 = app.clone();
+            tokio::task::spawn_blocking(move || crate::capture::sources(&app2, &types)).await.map_err(err)?
+        }
+        "notify" => {
+            use tauri_plugin_notification::NotificationExt;
+            app.notification().builder().title(s(&args, "title")).body(s(&args, "body")).show().map_err(err)?;
+            Ok(Value::Null)
+        }
 
         // ---------- screen ----------
         "screen.cursor" => {

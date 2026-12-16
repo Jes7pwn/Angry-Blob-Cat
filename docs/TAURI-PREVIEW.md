@@ -17,18 +17,34 @@
                                 └─────────────────────────────────────┘
 ```
 
-## What's in this part (Stage 1, part 1)
+## What's in it (Stage 1, parts 1 and 2)
 
-| Works | Not yet (comes in part 2 or 3) |
+| Works | Not yet (comes in part 3) |
 | --- | --- |
-| Chat window, Settings, streaming answers, tools | Glass/see-through look, window opacity |
-| Floating cat window and its click menu (no browser right-click menu) | Windows notifications |
-| Tray icon and its menu | Screenshots (`screen_look`), window pictures for computer control |
-| Ctrl+Shift+Space and the Stop hotkey | Music window (YouTube Music), 3D viewer |
-| Yes/No pop-ups, folder and file pickers | Dropping files onto the chat (file paths) |
-| Opening links and files | Auto-update, Start with Windows |
+| Chat window, Settings, streaming answers, tools | Auto-update |
+| Floating cat window and its click menu (no browser right-click menu) | Start with Windows |
+| Tray icon and its menu | Clicking a Windows notification (it shows, but a click does nothing) |
+| Ctrl+Shift+Space and the Stop hotkey | |
+| Yes/No pop-ups, folder and file pickers | |
+| Opening links and files | |
 | Saved keys (Claude, GitHub, Google, Discord, Meshy) | |
 | One copy at a time | |
+| 🎵 Music window (own saved sign-in in `Partitions\ytmusic`) | |
+| 🧊 3D viewer (`abc3d://` pages served by main.js) | |
+| 📸 Screenshots (`screen_look`) and window pictures for computer control | |
+| 🔔 Windows notifications | |
+| 🎨 Glass look (Mica / Acrylic) | |
+| 📎 Dropping files onto the chat keeps their real paths | |
+
+### How part 2 works
+
+```
+executeJavaScript(code) ──► Rust eval_with_callback ──► the page's value comes back
+                                  (a promise parks its answer in window.__abcEval; Rust checks every 40 ms)
+abc3d://app/x ──► Rust (main.rs page_scheme) ──► Node protocol.handle ──► Response ──► the page
+desktopCapturer ──► Rust xcap ──► raw pixels in a temp file ──► src/host/bitmap.js (resize, PNG)
+file dropped ──► Tauri gets the paths ──► page gets drop event with file.path
+```
 
 ## Files
 
@@ -37,10 +53,12 @@
 | `src-tauri/src/main.rs` | Starts Tauri, the `abc://` page server and the Node helper |
 | `src-tauri/src/host.rs` | Talks to the Node helper (one JSON message per line) |
 | `src-tauri/src/ops.rs` | Everything the helper can ask for: windows, tray, dialogs, links |
+| `src-tauri/src/capture.rs` | Screenshots of screens and windows (xcap, Windows only) |
 | `src-tauri/src/oscrypt.rs` | Unlocks the saved-keys key with Windows DPAPI (same as Electron) |
 | `src/host/node-host.js` | The helper: loads `main.js` with the pretend Electron |
 | `src/host/electron-shim.js` | The pretend Electron (`app`, `BrowserWindow`, `ipcMain`, …) |
-| `src/host/webview-bridge.js` | Runs `preload.js` unchanged inside each Tauri window |
+| `src/host/webview-bridge.js` | Runs `preload.js` unchanged inside each Tauri window, replays file drops |
+| `src/host/bitmap.js` | Screenshot pictures: shrink and save as PNG (Electron's NativeImage) |
 | `scripts/tauri-stage.js` | Copies the app + its npm packages for the installer |
 
 ## Building
