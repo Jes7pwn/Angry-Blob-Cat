@@ -454,6 +454,21 @@ body.no-anim *, body.no-anim *::before, body.no-anim *::after {
 .attached .attach-chip.sent img { height: 110px; max-width: 220px; margin: -1px -6px; }
 .attached:only-child { margin-bottom: 0; }
 
+/* ✍️ Messages typed while Neko answers (renderer.js "Typing while Neko answers") */
+.queue-tray {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 8px 14px 0; border-top: 1px solid var(--line);
+}
+.queue-tray[hidden] { display: none; }
+.queue-chip {
+  display: flex; align-items: center; gap: 6px;
+  padding: 3px 4px 3px 10px; border-radius: 12px; font-size: 12px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel, var(--bg)));
+  border: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.queue-chip .queue-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-chip button { padding: 1px 8px; min-height: 0; font-size: 12px; }
+
 #attach { font-size: 16px; }
 
 /* a file is being dragged over the window */

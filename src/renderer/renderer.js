@@ -178,23 +178,114 @@ function showEmpty() {
   messagesEl.innerHTML = `<p class="empty">Hi, I'm ${name}.<br>Press Ctrl+Shift+Space anytime to summon me.</p>`;
 }
 
+// While Neko answers, the typing box stays open (see "Typing while Neko answers" below).
+// Send turns into "Queue", and Stop shows up next to it.
 function setBusy(on) {
   busy = on;
-  $('send').hidden = on;
+  $('send').textContent = on ? 'Queue' : 'Send';
+  $('send').title = on ? 'Ask this next, right after the current answer (Enter). Ctrl+Enter = stop and ask it now.' : '';
   $('stop').hidden = !on;
-  inputEl.disabled = on;
+  inputEl.placeholder = on
+    ? 'Type to ask next… (Ctrl+Enter = stop and ask now)'
+    : 'Ask me anything… (Enter to send, Shift+Enter for a new line)';
+}
+
+// ---------- ✍️ Typing while Neko answers ----------
+//
+//   Neko is answering ──► you type + Enter ──► 📝 queued (chip above the box)
+//                                                   │
+//          ┌────────────────────────────────────────┼──────────────────────────────┐
+//          ▼                                        ▼                              ▼
+//   answer finishes                       ⚡ Ask now / Ctrl+Enter              ⏹ Stop
+//   ─► queued message is sent next        ─► stop the answer,                 ─► stop the answer,
+//      (one at a time, in order)             then send it right away             queued text goes back
+//                                                                                into the box (not sent)
+let queue = [];          // messages waiting for the current answer: { text, files }
+let skipQueue = false;   // true after ⏹ Stop: don't auto-send anything
+
+function drawQueue() {
+  const tray = $('queueTray');
+  tray.hidden = !queue.length;
+  tray.replaceChildren(...queue.map((q, i) => {
+    const chip = document.createElement('div');
+    chip.className = 'queue-chip';
+    const label = document.createElement('span');
+    label.className = 'queue-text';
+    label.textContent = `📝 ${i === 0 ? 'Next' : `#${i + 1}`}: ${q.text || '(files only)'}${q.files.length ? `  📎${q.files.length}` : ''}`;
+    label.title = q.text;
+    const now = document.createElement('button');
+    now.textContent = '⚡ Ask now';
+    now.title = 'Stop the current answer and ask this right away';
+    now.addEventListener('click', () => askNow(i));
+    const drop = document.createElement('button');
+    drop.textContent = '✕';
+    drop.title = 'Don\'t send this one';
+    drop.addEventListener('click', () => { queue.splice(i, 1); drawQueue(); });
+    chip.append(label, now, drop);
+    return chip;
+  }));
+}
+
+function enqueue(item) {
+  queue.push(item);
+  drawQueue();
+}
+
+// ⚡ Stop the current answer, then send queued message i first.
+function askNow(i) {
+  const [item] = queue.splice(i, 1);
+  if (!item) return;
+  queue.unshift(item);
+  drawQueue();
+  if (busy) { window.assistant.stop(); window.voice.stopSpeaking(); } // send() sends it when the answer stops
+  else nextFromQueue();
+}
+
+// ⏹ Stop: stop everything. Queued messages go back into the box so nothing is lost or sent by surprise.
+function stopAnswer() {
+  if (queue.length) {
+    const typed = inputEl.value.trim();
+    inputEl.value = [...queue.map((q) => q.text), typed].filter(Boolean).join('\n\n');
+    window.attach.putBack(queue.flatMap((q) => q.files));
+    queue = [];
+    drawQueue();
+  }
+  skipQueue = true;
+  window.assistant.stop();
+  window.voice.stopSpeaking();
+}
+
+function nextFromQueue() {
+  const stopped = skipQueue;
+  skipQueue = false;
+  if (stopped || busy || !queue.length) return;
+  const item = queue.shift();
+  drawQueue();
+  send(item);
 }
 
 // ---------- Sending a message ----------
 
-async function send() {
-  const text = inputEl.value.trim();
-  if ((!text && !window.attach.count() && !miniFiles) || busy) return;
-  if (window.attach.isBusy()) { addBubble('error', 'Still reading your attachment. One second, then send again.'); return; }
+// send()       = what's in the typing box (Enter / Send button)
+// send(item)   = a queued message, or one from the mini chat box: { text, files }
+async function send(item) {
+  const fromBox = !item;
+  const text = fromBox ? inputEl.value.trim() : (item.text || '').trim();
+  const itemFiles = fromBox ? null : (item.files || []);
+  if (!text && !(fromBox ? window.attach.count() : itemFiles.length)) return;
+  if (fromBox && window.attach.isBusy()) { addBubble('error', 'Still reading your attachment. One second, then send again.'); return; }
+  // ✍️ Neko is still answering: queue it for right after.
+  if (busy) {
+    if (fromBox) inputEl.value = '';
+    enqueue({ text, files: fromBox ? window.attach.take() : itemFiles });
+    return;
+  }
+  const clearBox = () => { if (fromBox) inputEl.value = ''; };
+  const takeFiles = () => (fromBox ? window.attach.take() : itemFiles);
 
   // 🎯 "/focus" turns focus mode on/off (the cat holds perfectly still).
   if (/^\/focus$/i.test(text)) {
-    inputEl.value = '';
+    clearBox();
     const cfg = await window.assistant.setFocusMode(!(await window.assistant.getSettings()).buddy.focus);
     addBubble('assistant', cfg.focus ? '🎯 Focus mode on. I won\'t move a whisker. Type /focus again to let me wiggle.' : '😼 Focus mode off. Freedom!');
     return;
@@ -202,17 +293,17 @@ async function send() {
   // 🎬 "/animate <what happens>" = make a video from the last picture.
   const animateCmd = /^\/animate\s+(.+)/is.exec(text);
   if (animateCmd) {
-    inputEl.value = `Animate the last picture (from_image "last"): ${animateCmd[1]}`;
-    return send();
+    clearBox();
+    return send({ text: `Animate the last picture (from_image "last"): ${animateCmd[1]}`, files: takeFiles() });
   }
   // 🃏 "/quiz" = review the flashcards that are due today.
   if (/^\/quiz$/i.test(text)) {
-    inputEl.value = 'Quiz me on my flashcards that are due today, one question at a time.';
-    return send();
+    clearBox();
+    return send({ text: 'Quiz me on my flashcards that are due today, one question at a time.', files: takeFiles() });
   }
   // 🧑‍🏫 "/coach" turns teaching mode on/off (hints first, lessons, quizzes, progress).
   if (/^\/coach$/i.test(text)) {
-    inputEl.value = '';
+    clearBox();
     const s = await window.assistant.getSettings();
     const on = !s.coach.enabled;
     await window.assistant.saveSettings({ coach: { ...s.coach, enabled: on } });
@@ -224,7 +315,7 @@ async function send() {
   // 💭 "/think" / "/nothink" switch thinking on/off ("/think high" picks a level).
   const thinkCmd = /^\/(nothink|think)(?:\s+(off|low|medium|high|default))?$/i.exec(text);
   if (thinkCmd) {
-    inputEl.value = '';
+    clearBox();
     const s = await window.assistant.getSettings();
     // /nothink = off. /think = back to the last level you used (or medium). /think high = that level.
     const level = thinkCmd[1].toLowerCase() === 'nothink' ? 'off'
@@ -240,7 +331,7 @@ async function send() {
   // ⚡ "/short", "/caveman", "/normal" switch the reply style.
   const styleCmd = /^\/(short|caveman|normal)$/i.exec(text);
   if (styleCmd) {
-    inputEl.value = '';
+    clearBox();
     const style = styleCmd[1].toLowerCase();
     const s = await window.assistant.getSettings();
     await window.assistant.saveSettings({ speed: { ...s.speed, style } });
@@ -261,10 +352,9 @@ async function send() {
     return;
   }
 
-  inputEl.value = '';
+  clearBox();
   window.voice.stopSpeaking(); // a new question interrupts the old answer
-  const files = miniFiles || window.attach.take(); // 📎 anything attached goes with this message
-  miniFiles = null;
+  const files = takeFiles(); // 📎 anything attached goes with this message
   const userRow = addRow('user', text);
   if (files.length) window.attach.renderList(userRow.bubble, files);
   history.push(files.length
@@ -275,6 +365,7 @@ async function send() {
   showTyping(bubble);
   let reply = '';
   setBusy(true);
+  skipQueue = false; // a fresh answer: only a Stop pressed during it counts
 
   // Re-draw at most once per screen frame, so long replies stay smooth.
   let drawPending = false;
@@ -333,6 +424,7 @@ async function send() {
   }
   scrollToBottom();
   inputEl.focus();
+  nextFromQueue(); // ✍️ anything typed during the answer goes next
 }
 
 function friendlyError(message) {
@@ -966,8 +1058,10 @@ async function saveSettings(event) {
 // ---------- Wire up buttons and keys ----------
 
 $('send').addEventListener('click', send);
-$('stop').addEventListener('click', () => { window.assistant.stop(); window.voice.stopSpeaking(); });
+$('stop').addEventListener('click', stopAnswer);
 $('newChat').addEventListener('click', () => {
+  queue = [];
+  drawQueue();
   history = [];
   showEmpty();
   window.assistant.chatCleared(); // the mini box forgets the old answer too
@@ -1011,6 +1105,13 @@ modelEl.addEventListener('change', () => { showModelWarning(); window.assistant.
 inputEl.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
+    // ⚡ Ctrl+Enter while Neko answers: stop the answer and ask this right away.
+    if (busy && e.ctrlKey && (inputEl.value.trim() || window.attach.count())) {
+      const before = queue.length;
+      send(); // queues it at the end...
+      if (queue.length > before) askNow(queue.length - 1); // ...then moves it to the front and stops the answer
+      return;
+    }
     send();
   }
 });
@@ -1051,13 +1152,8 @@ window.attach.onError = (msg) => addBubble('error', `📎 ${msg}`);
 
 // A question typed in the mini box (maybe with 📎 files) is sent from here,
 // so both windows share one conversation.
-let miniFiles = null;
-window.assistant.onMiniAsk(({ text, files }) => {
-  if (busy) return;
-  inputEl.value = text || '';
-  miniFiles = files?.length ? files : null;
-  send();
-});
+// While an answer is running it's queued, same as typing here.
+window.assistant.onMiniAsk(({ text, files }) => send({ text: text || '', files: files || [] }));
 
 // ---------- Buddy avatar ----------
 
@@ -1230,7 +1326,7 @@ applyVoiceButtons();
 //   First click: start recording.  Second click: stop and turn speech into text.
 async function micClick() {
   const mic = $('mic');
-  if (busy || mic.classList.contains('working')) return;
+  if (mic.classList.contains('working')) return; // while Neko answers, what you say gets queued
 
   // Windows dictation (Win+H): Windows types into the box for us.
   const cfgNow = await window.assistant.getSettings();
@@ -1259,7 +1355,6 @@ async function micClick() {
   }
   mic.classList.replace('recording', 'working');
   mic.title = 'Turning your words into text…';
-  const before = inputEl.placeholder;
   inputEl.placeholder = '🎧 Listening back…';
   try {
     const text = await window.voice.stopListening({
@@ -1277,7 +1372,7 @@ async function micClick() {
   } finally {
     mic.classList.remove('working', 'recording');
     mic.title = 'Talk instead of typing (click to start, click again to stop)';
-    inputEl.placeholder = before;
+    setBusy(busy); // puts the normal hint back in the box
   }
 }
 $('mic').addEventListener('click', micClick);
