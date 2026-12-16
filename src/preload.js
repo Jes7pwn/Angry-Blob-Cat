@@ -145,6 +145,7 @@ contextBridge.exposeInMainWorld('assistant', {
   memoryStatus: () => ipcRenderer.invoke('memory:status'),
   memoryReindex: () => ipcRenderer.invoke('memory:reindex'),
   memoryOpenFolder: () => ipcRenderer.invoke('memory:openFolder'),
+  soulOpen: () => ipcRenderer.invoke('soul:open'),
 
   // YouTube Music player
   musicShow: () => ipcRenderer.invoke('music:show'),

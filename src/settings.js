@@ -41,7 +41,7 @@ const DEFAULTS = {
   images: { comfyUrl: 'http://127.0.0.1:8000', saveFolder: '', workflow: '', freeVram: true },
   // 🎬 Videos (src/video.js): Wan 2.2 5B in ComfyUI. quality fast = 864×480, hd = 1280×704. gif = also make a .gif
   video: { enabled: true, quality: 'fast', seconds: 4, gif: false, workflow: '' },
-  // 🧠 Memory: Personality.md + Memories.md in your vault ("Angry Blob Cat" folder),
+  // 🧠 Memory: Soul.md (who the cat is) + Memories.md (facts about you) in your vault ("Angry Blob Cat" folder),
   // and meaning-search (RAG) over your notes with a small embedding model
   // ("embeddinggemma" = the one llama.cpp downloads by itself; see llamacpp.embedRepo).
   memory: { enabled: true, folder: 'Angry Blob Cat', autoRecall: true, indexVault: true, embedModel: 'embeddinggemma', minScore: 0.4 },

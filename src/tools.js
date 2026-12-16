@@ -244,11 +244,13 @@ const TOOLS = {
     parameters: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
     run: memory.forget
   },
-  personality_learn: {
+  soul_learn: {
     service: 'memory',
-    description: 'Add a lasting trait to your own personality, when the user shapes who you are (a nickname, a running joke, a style).',
+    description: 'Add one lasting line to your own Soul.md (who YOU are), when the user shapes you: a nickname, a running joke, a style. ' +
+      'Not for facts about the user (use memory_save). The user is asked Yes/No first.',
     parameters: { type: 'object', properties: { trait: { type: 'string', description: 'e.g. "I call the user \'boss\'."' } }, required: ['trait'] },
-    run: memory.learnTrait
+    confirm: (a) => `👻 Add this line to the cat's Soul.md (who it is)?\n\n- ${String(a.trait || '').slice(0, 300)}`,
+    run: memory.soulLearn
   },
 
   // ---------- YouTube Music ----------
@@ -1127,7 +1129,7 @@ const LABELS = {
   memory_save: '🧠 Remembering that',
   memory_search: '🧠 Searching my memory',
   memory_forget: '🧠 Forgetting that',
-  personality_learn: '🧠 Updating my personality',
+  soul_learn: '👻 Updating my Soul.md',
   draw_image: '🎨 Drawing your picture',
   music_play: '🎵 Finding your music',
   music_control: '🎵 Using the music player',

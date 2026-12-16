@@ -1684,6 +1684,7 @@ $('memReindex').addEventListener('click', async () => {
   $('memStatus').textContent = describeMemory(await window.assistant.memoryReindex());
 });
 $('memOpen').addEventListener('click', () => window.assistant.memoryOpenFolder());
+$('soulOpen').addEventListener('click', () => window.assistant.soulOpen());
 
 
 // ---------- ✨ Look (Theme tab): fonts, bubbles, spacing, glass, picture ----------
