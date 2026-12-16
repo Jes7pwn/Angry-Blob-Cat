@@ -135,10 +135,13 @@ function findApp(name) {
 }
 
 async function appCheck({ name }) {
+  if (/^\s*(youtube|yt)\s*music\s*$/i.test(String(name || ''))) return;
   if (!isWin) throw new Error('Opening apps only works on Windows.');
   findApp(name);
 }
 async function appOpen({ name }) {
+  // "YouTube Music" is built in: open the 🎵 music window, not a browser shortcut.
+  if (/^\s*(youtube|yt)\s*music\s*$/i.test(String(name || ''))) return require('../music').openUrl('https://music.youtube.com/');
   const found = findApp(name);
   if (/^[a-z-]+:/i.test(found.target) && !/^[a-z]:\\/i.test(found.target)) await shell.openExternal(found.target);
   else if (/\.exe$/i.test(found.target) && !found.target.includes('\\')) {
