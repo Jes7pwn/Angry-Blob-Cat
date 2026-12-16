@@ -33,6 +33,11 @@ function startHost() {
     if (msg.t === 'ready') ready();
     if (msg.t === 'call') {
       calls.push(msg);
+      // The cat's click menu: pretend the user picks "Chat here (small)", then the menu closes.
+      if (msg.op === 'menu.popup') {
+        const item = msg.args.items.find((i) => /Chat here/.test(i.label));
+        if (item) write({ t: 'event', name: 'menu', data: { id: item.id } });
+      }
       write({ t: 'reply', id: msg.id, ok: true, value: msg.op === 'win.create' ? true : null });
     }
     if (msg.t === 'reply') replies.get(msg.id)?.(msg);
@@ -76,6 +81,13 @@ test('the Node helper loads main.js and answers window.assistant calls', { timeo
   assert.ok(ops.includes('tray.create'));
   // Every window asks for the bridge, so window.assistant exists there.
   assert.ok(h.calls.filter((c) => c.op === 'win.create').every((c) => c.args.bridge === true));
+
+  // Clicking the floating cat shows its own menu (not the browser one), and the pick comes back.
+  const clicked = await h.invoke('buddy:clicked', [], 'w2');
+  assert.strictEqual(clicked.ok, true, h.log());
+  assert.strictEqual(clicked.value, 'mini');
+  const popup = h.calls.find((c) => c.op === 'menu.popup');
+  assert.ok(popup && popup.args.label, 'menu.popup names the window it opens over');
 });
 
 test('safeStorage in the helper reads and writes Electron\'s "v10" format', () => {

@@ -346,10 +346,8 @@ pub async fn handle(app: &AppHandle, h: &SharedHost, op: &str, args: Value) -> R
                 } else if let Some(img) = app2.default_window_icon() {
                     tb = tb.icon(img.clone());
                 }
-                let h_menu = h2.clone();
                 let h_tray = h2.clone();
                 let res = tb
-                    .on_menu_event(move |_app, ev| h_menu.event("menu", json!({ "id": ev.id().0 })))
                     .on_tray_icon_event(move |_tray, ev| {
                         if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
                             h_tray.event("tray", json!({ "name": "click" }));
@@ -393,7 +391,19 @@ pub async fn handle(app: &AppHandle, h: &SharedHost, op: &str, args: Value) -> R
             app.remove_tray_by_id(TRAY_ID);
             Ok(Value::Null)
         }
-        "menu.popup" => Ok(Value::Null), // right-click menus inside windows: Stage 1, part 2
+        "menu.popup" => {
+            // A menu at the mouse (the cat's click menu). Answers when it closes;
+            // the click itself arrives as a "menu" event (main.rs: on_menu_event).
+            let w = window(app, &args)?;
+            let (app2, items) = (app.clone(), args["items"].clone());
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            app.run_on_main_thread(move || {
+                let res = build_menu(&app2, &items).and_then(|menu| w.popup_menu(&menu).map_err(err));
+                let _ = tx.send(res.map(|_| Value::Null));
+            })
+            .map_err(err)?;
+            rx.await.map_err(err)?
+        }
 
         // ---------- hotkeys ----------
         "shortcut.register" => {
