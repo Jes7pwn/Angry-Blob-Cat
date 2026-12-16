@@ -124,6 +124,7 @@ body { display: flex; flex-direction: column; justify-content: flex-end; }
 .player .info { flex: 1; min-width: 0; line-height: 1.2; }
 .player .title { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .player .artist { color: var(--muted, #9a9aa8); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player .warn { color: #f0b429; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: help; }
 .player button { cursor: pointer; color: var(--text, #ececf1); background: transparent; border: 0; padding: 2px 4px; font-size: 14px; line-height: 1.2; }
 .player.playing .art { box-shadow: 0 0 0 2px var(--accent); }
 

@@ -287,12 +287,13 @@ const TOOLS = {
   },
   music_now_playing: {
     service: 'music',
-    description: 'Find out which song is playing on YouTube Music right now.',
+    description: 'Find out which song is playing on YouTube Music right now, and whether the music window is signed in / showing ads.',
     parameters: { type: 'object', properties: {} },
     run: async () => {
       const st = await music.nowPlaying();
-      if (!st.title) return 'Nothing is playing.';
-      return `${st.playing ? 'Playing' : 'Paused'}: "${st.title}" by ${st.artist}${st.album ? ` (album: ${st.album})` : ''}.`;
+      const note = st.accountNote ? ` ${st.accountNote}` : '';
+      if (!st.title) return `Nothing is playing.${note}`;
+      return `${st.playing ? 'Playing' : 'Paused'}: "${st.title}" by ${st.artist}${st.album ? ` (album: ${st.album})` : ''}.${note}`;
     }
   },
 
