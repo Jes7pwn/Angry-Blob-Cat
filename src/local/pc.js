@@ -115,6 +115,9 @@ async function readFile({ path: p }) {
 // Open a file or folder in its normal app, or a web link in your browser.
 async function open({ target }) {
   const t = String(target || '');
+  // YouTube Music goes to the 🎵 music window, where the cat can control it.
+  const music = require('../music');
+  if (music.isMusicUrl(t)) return music.openUrl(t);
   if (/^https?:\/\//i.test(t)) {
     await shell.openExternal(t);
     return `Opened ${t} in your browser.`;
