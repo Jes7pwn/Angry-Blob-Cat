@@ -20,6 +20,8 @@ function startHost() {
     env: { ...process.env, HOME: home, USERPROFILE: home, APPDATA: path.join(home, 'AppData'), XDG_CONFIG_HOME: path.join(home, '.config') },
     stdio: ['pipe', 'pipe', 'pipe']
   });
+  child.stdin.on('error', () => {}); // the helper may already be gone when the test ends
+  const write = (msg) => { if (!child.killed && child.stdin.writable) child.stdin.write(`${JSON.stringify(msg)}\n`); };
   const calls = [];
   const replies = new Map();
   let ready;
@@ -31,7 +33,7 @@ function startHost() {
     if (msg.t === 'ready') ready();
     if (msg.t === 'call') {
       calls.push(msg);
-      child.stdin.write(`${JSON.stringify({ t: 'reply', id: msg.id, ok: true, value: msg.op === 'win.create' ? true : null })}\n`);
+      write({ t: 'reply', id: msg.id, ok: true, value: msg.op === 'win.create' ? true : null });
     }
     if (msg.t === 'reply') replies.get(msg.id)?.(msg);
   });
@@ -39,16 +41,21 @@ function startHost() {
   const invoke = (channel, args = [], label = 'w1') => new Promise((resolve) => {
     const id = nextId++;
     replies.set(id, resolve);
-    child.stdin.write(`${JSON.stringify({ t: 'invoke', id, label, channel, args })}\n`);
+    write({ t: 'invoke', id, label, channel, args });
   });
   const key = crypto.randomBytes(32).toString('base64');
-  child.stdin.write(`${JSON.stringify({ t: 'hello', pid: 1, osCryptKey: key, displays: [], argv: ['--hidden'] })}\n`);
+  write({ t: 'hello', pid: 1, osCryptKey: key, displays: [], argv: ['--hidden'] });
   return { child, calls, invoke, ready: readyP, home, log: () => log };
 }
 
 test('the Node helper loads main.js and answers window.assistant calls', { timeout: 60000 }, async (t) => {
   const h = startHost();
-  t.after(() => { h.child.kill(); fs.rmSync(h.home, { recursive: true, force: true }); });
+  t.after(async () => {
+    const gone = new Promise((r) => h.child.once('exit', r));
+    h.child.kill();
+    await gone;
+    fs.rmSync(h.home, { recursive: true, force: true });
+  });
   await h.ready;
 
   // getSettings → settings:get
