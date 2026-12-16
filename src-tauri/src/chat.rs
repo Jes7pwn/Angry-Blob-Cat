@@ -1,0 +1,507 @@
+//! 💬 Stage 3 (part 1) of the Rust plan: Rust asks llama.cpp for each answer.
+//!
+//! ```text
+//!   main.js runChat ─► providers.js ─► op "chat.llama" {id, url, body, toolNames}
+//!                                          │
+//!                         Rust ─POST─► llama-server /v1/chat/completions (stream)
+//!                                          │  reads the stream piece by piece
+//!   chat window ◄─ event "chat-token" ◄────┤  (hides written <tool_call> text)
+//!                                          ▼
+//!   providers.js ◄─ { content, thinking, toolCalls } (tool calls typed as text are rescued)
+//!
+//!   Stop button ─► op "chat.cancel" {id} ─► Rust drops the connection
+//! ```
+//!
+//! The tool rounds, memory and tools stay in Node for now (part 2 moves the rounds).
+
+use crate::host::SharedHost;
+use futures_util::StreamExt;
+use serde_json::{json, Map, Value};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use tokio::sync::oneshot;
+
+type R = Result<Value, String>;
+
+#[derive(Default)]
+pub struct Chats {
+    cancels: Arc<Mutex<HashMap<u64, oneshot::Sender<()>>>>,
+    /// Thinking levels a model's template turned down: "model|level" → level to use ("" = none).
+    effort_fix: Arc<Mutex<HashMap<String, String>>>,
+}
+
+/// Stop an answer that is streaming.
+pub fn cancel(chats: &Chats, a: &Value) -> R {
+    let id = a["id"].as_u64().unwrap_or(0);
+    if let Some(tx) = chats.cancels.lock().unwrap().remove(&id) {
+        let _ = tx.send(());
+    }
+    Ok(Value::Null)
+}
+
+/// One answer from llama.cpp. `a`: { id, url, body, toolNames }.
+pub async fn llama(chats: &Chats, h: &SharedHost, a: Value) -> R {
+    let id = a["id"].as_u64().unwrap_or(0);
+    let url = format!("{}/v1/chat/completions", a["url"].as_str().unwrap_or("http://127.0.0.1:9931").trim_end_matches('/'));
+    let mut body = a["body"].clone();
+    let tool_names: Vec<String> = a["toolNames"].as_array().map(|v| v.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+    let model = body["model"].as_str().unwrap_or("").to_string();
+    let fix_key = format!("{model}|{}", body["reasoning_effort"].as_str().unwrap_or(""));
+    if let Some(level) = chats.effort_fix.lock().unwrap().get(&fix_key).cloned() {
+        set_effort(&mut body, &level);
+    }
+
+    let (tx, mut rx) = oneshot::channel::<()>();
+    chats.cancels.lock().unwrap().insert(id, tx);
+    let cancels = chats.cancels.clone();
+    let _done = Finally(Box::new(move || {
+        cancels.lock().unwrap().remove(&id);
+    }));
+
+    // reqwest here has no TLS provider of its own: use ring (the updater does the same).
+    #[allow(deprecated)] // the updater plugin uses the same provider
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+    // The local server must never go through a proxy.
+    let client = reqwest::Client::builder().no_proxy().build().map_err(|e| e.to_string())?;
+    let post = |b: &Value| client.post(&url).json(b).send();
+
+    let mut res = tokio::select! { r = post(&body) => r.map_err(net_err)?, _ = &mut rx => return Err(ABORTED.into()) };
+    if !res.status().is_success() && body.get("reasoning_effort").is_some() {
+        // The model's template doesn't take this thinking level: ask once more with the closest one.
+        let status = res.status().as_u16();
+        let text = res.text().await.unwrap_or_default();
+        let low = text.to_lowercase();
+        if !(low.contains("reason") || low.contains("think") || low.contains("template")) {
+            return Err(format!("llama.cpp answered {status}: {text}"));
+        }
+        let level = closest_effort(body["reasoning_effort"].as_str().unwrap_or(""), &text);
+        chats.effort_fix.lock().unwrap().insert(fix_key, level.clone()); // no more failed first tries
+        set_effort(&mut body, &level);
+        res = tokio::select! { r = post(&body) => r.map_err(net_err)?, _ = &mut rx => return Err(ABORTED.into()) };
+    }
+    if !res.status().is_success() {
+        let status = res.status().as_u16();
+        return Err(format!("llama.cpp answered {status}: {}", res.text().await.unwrap_or_default()));
+    }
+
+    let mut reader = StreamReader::default();
+    let mut filter = (!tool_names.is_empty()).then(ToolTextFilter::default);
+    let mut send = |piece: &str| {
+        let shown = match filter.as_mut() {
+            Some(f) => f.push(piece),
+            None => piece.to_string(),
+        };
+        if !shown.is_empty() {
+            h.event("chat-token", json!({ "id": id, "piece": shown }));
+        }
+    };
+    let mut stream = res.bytes_stream();
+    loop {
+        let chunk = tokio::select! { c = stream.next() => c, _ = &mut rx => return Err(ABORTED.into()) };
+        match chunk {
+            Some(Ok(bytes)) => reader.feed(&bytes, &mut send)?,
+            Some(Err(e)) => return Err(net_err(e)),
+            None => break,
+        }
+    }
+    reader.finish(&mut send)?;
+    let mut reply = reader.reply();
+    if reply["toolCalls"].as_array().is_some_and(|c| c.is_empty()) && !tool_names.is_empty() {
+        if let Some((content, calls)) = rescue_tool_calls(reply["content"].as_str().unwrap_or(""), &tool_names) {
+            reply["content"] = json!(content);
+            reply["toolCalls"] = json!(calls);
+            reply["rescued"] = json!(true);
+        }
+    }
+    Ok(reply)
+}
+
+pub const ABORTED: &str = "AbortError";
+
+fn net_err(e: reqwest::Error) -> String {
+    format!("Could not reach llama.cpp: {e}")
+}
+
+struct Finally(Box<dyn FnMut() + Send>);
+impl Drop for Finally {
+    fn drop(&mut self) {
+        (self.0)()
+    }
+}
+
+fn set_effort(body: &mut Value, level: &str) {
+    if let Some(obj) = body.as_object_mut() {
+        if level.is_empty() {
+            obj.remove("reasoning_effort");
+            obj.remove("chat_template_kwargs");
+        } else {
+            obj.insert("reasoning_effort".into(), json!(level));
+        }
+    }
+}
+
+/// "…supported levels: low, high, xhigh" → the closest level it does take (one up first), or "".
+pub fn closest_effort(wanted: &str, error_text: &str) -> String {
+    let low = error_text.to_lowercase();
+    let Some(at) = low.find("supported level") else { return String::new() };
+    let rest = &low[at..];
+    let Some(colon) = rest.find(':') else { return String::new() };
+    let list: String = rest[colon + 1..].trim_start().chars().take_while(|c| c.is_ascii_lowercase() || *c == ',' || *c == ' ').collect();
+    let ok: Vec<&str> = list.split([',', ' ']).map(str::trim).filter(|x| !x.is_empty()).collect();
+    let order = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+    let Some(at) = order.iter().position(|o| *o == wanted.to_lowercase()) else { return String::new() };
+    if ok.is_empty() {
+        return String::new();
+    }
+    for d in 1..order.len() as isize {
+        for i in [at as isize + d, at as isize - d] {
+            if i >= 0 && (i as usize) < order.len() && ok.contains(&order[i as usize]) {
+                return order[i as usize].to_string();
+            }
+        }
+    }
+    String::new()
+}
+
+// ---------- the stream: "data: {json}" lines ----------
+
+#[derive(Default)]
+pub struct StreamReader {
+    buffer: Vec<u8>,
+    content: String,
+    thinking: String,
+    calls: Vec<(String, String, String)>, // by index: id, name, arguments text
+}
+
+impl StreamReader {
+    pub fn feed(&mut self, bytes: &[u8], on_token: &mut impl FnMut(&str)) -> Result<(), String> {
+        self.buffer.extend_from_slice(bytes);
+        while let Some(nl) = self.buffer.iter().position(|b| *b == b'\n') {
+            let line: Vec<u8> = self.buffer.drain(..=nl).collect();
+            self.line(&String::from_utf8_lossy(&line), on_token)?;
+        }
+        Ok(())
+    }
+    pub fn finish(&mut self, on_token: &mut impl FnMut(&str)) -> Result<(), String> {
+        let rest = std::mem::take(&mut self.buffer);
+        self.line(&String::from_utf8_lossy(&rest), on_token)
+    }
+    fn line(&mut self, line: &str, on_token: &mut impl FnMut(&str)) -> Result<(), String> {
+        let line = line.trim();
+        let Some(data) = line.strip_prefix("data:") else { return Ok(()) };
+        let data = data.trim();
+        if data.is_empty() || data == "[DONE]" {
+            return Ok(());
+        }
+        let part: Value = serde_json::from_str(data).map_err(|e| format!("llama.cpp sent something unreadable: {e}"))?;
+        if !part["error"].is_null() {
+            return Err(part["error"]["message"].as_str().map(String::from).unwrap_or_else(|| part["error"].to_string()));
+        }
+        let delta = &part["choices"][0]["delta"];
+        if let Some(t) = delta["reasoning_content"].as_str().or(delta["reasoning"].as_str()) {
+            self.thinking.push_str(t);
+        }
+        if let Some(c) = delta["content"].as_str().filter(|c| !c.is_empty()) {
+            self.content.push_str(c);
+            on_token(c);
+        }
+        for tc in delta["tool_calls"].as_array().cloned().unwrap_or_default() {
+            let i = tc["index"].as_u64().map(|i| i as usize).unwrap_or(self.calls.len());
+            if self.calls.len() <= i {
+                self.calls.resize(i + 1, Default::default());
+            }
+            let c = &mut self.calls[i];
+            if let Some(id) = tc["id"].as_str().filter(|x| !x.is_empty()) {
+                c.0 = id.to_string();
+            }
+            if let Some(n) = tc["function"]["name"].as_str() {
+                c.1.push_str(n);
+            }
+            if let Some(a) = tc["function"]["arguments"].as_str() {
+                c.2.push_str(a);
+            }
+        }
+        Ok(())
+    }
+    pub fn reply(&self) -> Value {
+        let calls: Vec<Value> = self
+            .calls
+            .iter()
+            .filter(|c| !c.1.is_empty() || !c.2.is_empty() || !c.0.is_empty())
+            .map(|(id, name, args)| {
+                let mut call = Map::new();
+                if !id.is_empty() {
+                    call.insert("id".into(), json!(id));
+                }
+                call.insert("function".into(), json!({ "name": name, "arguments": args_object(&json!(args)) }));
+                Value::Object(call)
+            })
+            .collect();
+        json!({ "content": self.content, "thinking": self.thinking, "toolCalls": calls })
+    }
+}
+
+/// Arguments as an object: an object stays, JSON text is read, anything else is {}.
+fn args_object(a: &Value) -> Value {
+    match a {
+        Value::Object(_) => a.clone(),
+        Value::String(s) => match serde_json::from_str::<Value>(if s.is_empty() { "{}" } else { s }) {
+            Ok(v @ Value::Object(_)) => v,
+            Ok(v) if !v.is_null() => v,
+            _ => json!({}),
+        },
+        _ => json!({}),
+    }
+}
+
+// ---------- 🛟 tool calls written as plain text ----------
+//
+//   Qwen "XML":   <tool_call><function=blender_run><parameter=code>import bpy…</parameter>…</function></tool_call>
+//   Hermes JSON:  <tool_call>{"name": "web_search", "arguments": {"query": "…"}}</tool_call>
+//
+// Closing tags may be missing. Only names of tools we offered count.
+
+fn tool_text_start(text: &str) -> Option<usize> {
+    [text.find("<tool_call>"), text.find("<function=")].into_iter().flatten().min()
+}
+
+fn name_at(s: &str) -> Option<(&str, &str)> {
+    let end = s.find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.' || c == '-')).unwrap_or(s.len());
+    if end == 0 || !s[end..].starts_with('>') {
+        return None;
+    }
+    Some((&s[..end], &s[end + 1..]))
+}
+
+fn parse_value(raw: &str) -> Value {
+    let v = raw.strip_prefix("\r\n").or(raw.strip_prefix('\n')).unwrap_or(raw);
+    let v = v.strip_suffix("\r\n").or(v.strip_suffix('\n')).unwrap_or(v);
+    let t = v.trim();
+    let simple = matches!(t, "true" | "false" | "null") || t.starts_with('[') || t.starts_with('{') || is_number(t);
+    if simple {
+        if let Ok(j) = serde_json::from_str::<Value>(t) {
+            return j;
+        }
+    }
+    json!(v)
+}
+
+fn is_number(t: &str) -> bool {
+    let t = t.strip_prefix('-').unwrap_or(t);
+    let (a, b) = t.split_once('.').unwrap_or((t, "0"));
+    !a.is_empty() && !b.is_empty() && a.chars().all(|c| c.is_ascii_digit()) && b.chars().all(|c| c.is_ascii_digit())
+}
+
+fn cut_at<'a>(s: &'a str, marks: &[&str]) -> &'a str {
+    let end = marks.iter().filter_map(|m| s.find(m)).min().unwrap_or(s.len());
+    &s[..end]
+}
+
+/// The calls written in `content`, and the text before them. None = nothing to rescue.
+pub fn rescue_tool_calls(content: &str, tool_names: &[String]) -> Option<(String, Vec<Value>)> {
+    let start = tool_text_start(content)?;
+    let known = |n: &str| tool_names.iter().any(|t| t == n);
+    let mut calls: Vec<(String, Value)> = Vec::new();
+
+    // Qwen XML: each <function=name> … up to the next <function= or the end.
+    let pieces: Vec<&str> = content.split("<function=").skip(1).collect();
+    for piece in pieces {
+        let Some((name, body)) = name_at(piece) else { continue };
+        if !known(name) {
+            continue;
+        }
+        let body = cut_at(body, &["</function>"]);
+        let body = cut_at(body, &["</tool_call>"]);
+        let mut args = Map::new();
+        let mut rest = body;
+        while let Some(p) = rest.find("<parameter=") {
+            rest = &rest[p + "<parameter=".len()..];
+            let Some((pname, after)) = name_at(rest) else { continue };
+            let value = cut_at(after, &["</parameter>", "<parameter="]);
+            args.insert(pname.to_string(), parse_value(value));
+            rest = &after[value.len()..];
+        }
+        calls.push((name.to_string(), Value::Object(args)));
+    }
+
+    // Hermes JSON inside <tool_call> … </tool_call> (closing tag optional).
+    if calls.is_empty() {
+        let mut from = 0;
+        while let Some(p) = content[from..].find("<tool_call>") {
+            let after = from + p + "<tool_call>".len();
+            from = after;
+            let ws = content[after..].len() - content[after..].trim_start().len();
+            let open = after + ws;
+            if !content[open..].starts_with('{') {
+                continue;
+            }
+            // The shortest {…} followed by </tool_call> or the end.
+            let mut found = None;
+            for (i, ch) in content[open..].char_indices() {
+                if ch != '}' {
+                    continue;
+                }
+                let end = open + i + 1;
+                let tail = content[end..].trim_start();
+                if tail.is_empty() || tail.starts_with("</tool_call>") {
+                    found = Some(end);
+                    break;
+                }
+            }
+            let Some(end) = found else { continue };
+            from = end;
+            if let Ok(j) = serde_json::from_str::<Value>(&content[open..end]) {
+                let name = j["name"].as_str().or(j["function"]["name"].as_str()).unwrap_or("").to_string();
+                if known(&name) {
+                    let raw = [&j["arguments"], &j["parameters"], &j["function"]["arguments"]].into_iter().find(|v| !v.is_null()).cloned().unwrap_or(json!({}));
+                    calls.push((name, args_object(&raw)));
+                }
+            }
+        }
+    }
+    if calls.is_empty() {
+        return None;
+    }
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let out = calls.into_iter().enumerate().map(|(i, (name, args))| json!({ "id": format!("rescued_{stamp:x}_{i}"), "function": { "name": name, "arguments": args } })).collect();
+    Some((content[..start].trim().to_string(), out))
+}
+
+/// While streaming, hold text back once a written tool call starts
+/// (a half-typed "<tool" waits a moment too).
+#[derive(Default)]
+pub struct ToolTextFilter {
+    all: String,
+    shown: usize,
+    stopped: bool,
+}
+
+impl ToolTextFilter {
+    /// Add a piece; returns the text that may be shown now.
+    pub fn push(&mut self, piece: &str) -> String {
+        self.all.push_str(piece);
+        if self.stopped {
+            return String::new();
+        }
+        let mut up_to = self.all.len();
+        if let Some(hit) = tool_text_start(&self.all) {
+            up_to = hit;
+            self.stopped = true;
+        } else if let Some(lt) = self.all.rfind('<') {
+            let tail = &self.all[lt..];
+            if "<tool_call>".starts_with(tail) || "<function=".starts_with(tail) {
+                up_to = lt;
+            }
+        }
+        if up_to > self.shown {
+            let out = self.all[self.shown..up_to].to_string();
+            self.shown = up_to;
+            return out;
+        }
+        String::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const NAMES: &[&str] = &["blender_run", "web_search"];
+    fn names() -> Vec<String> {
+        NAMES.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn qwen_xml_is_rescued() {
+        let text = "Sure, running it.\n<tool_call>\n<function=blender_run>\n<parameter=code>\nimport bpy\nprint(1)\n</parameter>\n<parameter=timeout>\n120\n</parameter>\n</function>\n</tool_call>";
+        let (content, calls) = rescue_tool_calls(text, &names()).unwrap();
+        assert_eq!(content, "Sure, running it.");
+        assert_eq!(calls[0]["function"]["name"], "blender_run");
+        assert_eq!(calls[0]["function"]["arguments"]["code"], "import bpy\nprint(1)");
+        assert_eq!(calls[0]["function"]["arguments"]["timeout"], 120);
+    }
+
+    #[test]
+    fn missing_closing_tags_still_work() {
+        let (_, calls) = rescue_tool_calls("<function=web_search><parameter=query>cats", &names()).unwrap();
+        assert_eq!(calls[0]["function"]["arguments"]["query"], "cats");
+    }
+
+    #[test]
+    fn hermes_json_is_rescued() {
+        let (_, calls) = rescue_tool_calls("<tool_call>\n{\"name\": \"web_search\", \"arguments\": {\"query\": \"meshy\"}}\n</tool_call>", &names()).unwrap();
+        assert_eq!(calls[0]["function"]["name"], "web_search");
+        assert_eq!(calls[0]["function"]["arguments"]["query"], "meshy");
+    }
+
+    #[test]
+    fn unknown_tools_and_plain_text_are_left_alone() {
+        assert!(rescue_tool_calls("Hello!", &names()).is_none());
+        assert!(rescue_tool_calls("<function=rm_rf><parameter=path>/</parameter>", &names()).is_none());
+    }
+
+    #[test]
+    fn filter_hides_tool_text() {
+        let mut f = ToolTextFilter::default();
+        let mut shown = String::new();
+        for p in ["Let me ", "check. <to", "ol_call><function=web_search>", " more"] {
+            shown += &f.push(p);
+        }
+        assert_eq!(shown, "Let me check. ");
+        let mut g = ToolTextFilter::default();
+        let mut shown2 = String::new();
+        for p in ["a < b and ", "b > c"] {
+            shown2 += &g.push(p);
+        }
+        assert_eq!(shown2, "a < b and b > c");
+        let mut k = ToolTextFilter::default();
+        let mut shown3 = String::new();
+        for p in ["Sure, ", "baking now. <", "tool", "_call>\n<function=blender_run>", "<parameter=code>x"] {
+            shown3 += &k.push(p);
+        }
+        assert_eq!(shown3, "Sure, baking now. ");
+    }
+
+    #[test]
+    fn stream_pieces_tool_calls_and_thinking() {
+        let mut r = StreamReader::default();
+        let mut toks = Vec::new();
+        let mut on = |t: &str| toks.push(t.to_string());
+        let sse = concat!(
+            "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"hmm\"}}]}\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"lo\"}}]}\n",
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"web_search\",\"arguments\":\"{\\\"q\"}}]}}]}\n",
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\":\\\"x\\\"}\"}}]}}]}\n",
+            "data: [DONE]\n"
+        );
+        // Split mid-line to check the buffering.
+        let (a, b) = sse.as_bytes().split_at(37);
+        r.feed(a, &mut on).unwrap();
+        r.feed(b, &mut on).unwrap();
+        r.finish(&mut on).unwrap();
+        let reply = r.reply();
+        assert_eq!(toks, vec!["Hel", "lo"]);
+        assert_eq!(reply["content"], "Hello");
+        assert_eq!(reply["thinking"], "hmm");
+        assert_eq!(reply["toolCalls"][0]["id"], "c1");
+        assert_eq!(reply["toolCalls"][0]["function"]["arguments"]["q"], "x");
+    }
+
+    #[test]
+    fn stream_error_is_reported() {
+        let mut r = StreamReader::default();
+        let e = r.feed(b"data: {\"error\":{\"message\":\"context full\"}}\n", &mut |_| {}).unwrap_err();
+        assert_eq!(e, "context full");
+    }
+
+    #[test]
+    fn closest_effort_matches_node() {
+        let t = "reasoning_effort \"medium\" is not supported by the chat template, supported levels: low, high, xhigh";
+        assert_eq!(closest_effort("medium", t), "high");
+        assert_eq!(closest_effort("max", t), "xhigh");
+        assert_eq!(closest_effort("minimal", t), "low");
+        assert_eq!(closest_effort("medium", "template error without a list"), "");
+    }
+}

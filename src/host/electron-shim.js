@@ -30,7 +30,8 @@ let host = null; // set by node-host.js: { call(op, args) → Promise, send(msg)
 const later = []; // things to do once the host is connected
 // 🦙 Stage 2: the llama-servers are started and stopped by Rust (src-tauri/src/procs.rs).
 const serverProcs = require('../local/procs');
-function attach(h) { host = h; serverProcs.useHost(h); later.splice(0).forEach((fn) => fn()); }
+const rust = require('./rust'); // 💬 Stage 3: Rust asks llama.cpp for answers
+function attach(h) { host = h; serverProcs.useHost(h); rust.use(h); later.splice(0).forEach((fn) => fn()); }
 // Fire and forget a call to Rust (logs instead of throwing).
 function tell(op, args) {
   if (!host) { later.push(() => tell(op, args)); return; }
@@ -650,6 +651,7 @@ function onHostEvent(name, data = {}) {
     case 'second-instance': app.emit('second-instance', {}, data.argv || [], data.cwd || ''); break;
     case 'quit': app.quit(); break;
     case 'proc-exit': serverProcs.onExit(data); break;
+    case 'chat-token': rust.onEvent(name, data); break;
     case 'update-progress': autoUpdater.emit('download-progress', { percent: data.percent || 0, transferred: data.transferred || 0, total: data.total || 0 }); break;
     default: break;
   }

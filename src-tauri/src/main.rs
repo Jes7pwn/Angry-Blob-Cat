@@ -14,6 +14,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod capture;
+mod chat;
 mod host;
 mod ops;
 mod oscrypt;
@@ -185,6 +186,7 @@ fn main() {
         .manage(ops::OwnLoads::default())
         .manage(ops::Locked::default())
         .manage(procs::Procs::default())
+        .manage(chat::Chats::default())
         .invoke_handler(tauri::generate_handler![abc_invoke])
         // Every menu click (tray menu and the cat's click menu) goes to main.js.
         .on_menu_event(|app, ev| {
