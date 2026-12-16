@@ -702,6 +702,13 @@ pub async fn handle(app: &AppHandle, h: &SharedHost, op: &str, args: Value) -> R
             Ok(json!(auto.is_enabled().unwrap_or(false)))
         }
 
+        // ---------- 💬 answers from llama.cpp (Stage 3, see chat.rs) ----------
+        "chat.llama" => {
+            let chats = app.state::<crate::chat::Chats>();
+            crate::chat::llama(&chats, h, args).await
+        }
+        "chat.cancel" => crate::chat::cancel(&app.state::<crate::chat::Chats>(), &args),
+
         // ---------- 🦙 llama-servers (Stage 2: Rust owns them, see procs.rs) ----------
         "proc.spawn" => crate::procs::spawn(&app.state::<crate::procs::Procs>(), h, &args),
         "proc.kill" => crate::procs::kill(&app.state::<crate::procs::Procs>(), &args),

@@ -27,6 +27,7 @@
 const fs = require('fs');
 const path = require('path');
 const llamacpp = require('./llamacpp');
+const rust = require('./host/rust'); // the Tauri preview: Rust streams llama.cpp answers
 
 let electron = null;
 try { electron = require('electron'); } catch { /* tests run without Electron */ }
@@ -242,6 +243,12 @@ async function chatLlamaCpp({ s, name, messages, tools, onToken, signal, think }
     if (level) body.reasoning_effort = level; else { delete body.reasoning_effort; delete body.chat_template_kwargs; }
   }
   if (tools?.length) body.tools = tools;
+  // 🦀 Tauri preview: Rust posts, reads the stream, hides/rescues written tool calls
+  // and remembers refused thinking levels itself (src-tauri/src/chat.rs).
+  if (rust.ready()) {
+    const toolNames = (tools || []).map((t) => t.function?.name).filter(Boolean);
+    return rust.chatStream({ url: llamaUrl(s), body, toolNames, onToken, signal });
+  }
   const post = () => fetch(`${llamaUrl(s)}/v1/chat/completions`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal
   });

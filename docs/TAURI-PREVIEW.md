@@ -17,7 +17,7 @@
                                 └─────────────────────────────────────┘
 ```
 
-## What's in it (Stage 1, parts 1, 2 and 3, and Stage 2)
+## What's in it (Stage 1, Stage 2, Stage 3 part 1)
 
 | Works | Not yet |
 | --- | --- |
@@ -37,6 +37,7 @@
 | 📎 Dropping files onto the chat keeps their real paths | |
 | 🚀 Start with Windows (Settings → General; opens hidden in the tray) | |
 | ⬆️ Auto-update from GitHub Releases (Settings → Updates → Check for updates) | |
+| 💬 Rust asks llama.cpp for each answer and streams it to the chat | |
 | 🦙 Rust starts and stops llama-server (chat :9931, memory search :9932); they end with the app even after a crash | |
 
 ### How part 2 works
@@ -63,6 +64,20 @@ App crashes ──► Windows closes the job ──► the servers end too (no V
 
 The normal Electron app still starts the servers with Node (`child_process` + `taskkill`).
 
+### How Stage 3 part 1 works (answers)
+
+```
+runChat (main.js) ─► providers.js ─► src/host/rust.js ─► op chat.llama ─► Rust chat.rs
+                                                                            │ POST /v1/chat/completions (stream)
+chat window ◄─ onToken ◄─ event chat-token {id, piece} ◄────────────────────┤ hides written <tool_call> text
+providers.js ◄─ { content, thinking, toolCalls } ◄──────────────────────────┘ rescues tool calls typed as text
+Stop ─► op chat.cancel ─► Rust drops the connection
+```
+
+Refused thinking levels ("medium" on Qwen) are remembered in Rust too. The tool rounds,
+memory and tools still run in Node; part 2 moves the rounds to Rust. ☁️ Claude and
+OpenAI-compatible servers still go through Node.
+
 ## Files
 
 | File | What it does |
@@ -70,12 +85,14 @@ The normal Electron app still starts the servers with Node (`child_process` + `t
 | `src-tauri/src/main.rs` | Starts Tauri, the `abc://` page server and the Node helper |
 | `src-tauri/src/host.rs` | Talks to the Node helper (one JSON message per line) |
 | `src-tauri/src/ops.rs` | Everything the helper can ask for: windows, tray, dialogs, links |
+| `src-tauri/src/chat.rs` | Asks llama.cpp for an answer: streaming, tool-call rescue, thinking-level fix |
 | `src-tauri/src/procs.rs` | Starts and stops the llama-servers, each in a Windows job object |
 | `src-tauri/src/capture.rs` | Screenshots of screens and windows (xcap, Windows only) |
 | `src-tauri/src/oscrypt.rs` | Unlocks the saved-keys key with Windows DPAPI (same as Electron) |
 | `src/host/node-host.js` | The helper: loads `main.js` with the pretend Electron |
 | `src/host/electron-shim.js` | The pretend Electron (`app`, `BrowserWindow`, `ipcMain`, …) |
 | `src/host/webview-bridge.js` | Runs `preload.js` unchanged inside each Tauri window, replays file drops |
+| `src/host/rust.js` | Lets app modules use Rust in the preview (answers from llama.cpp) |
 | `src/local/procs.js` | Starts/stops the llama-servers: Node in Electron, Rust in the preview |
 | `src/host/bitmap.js` | Screenshot pictures: shrink and save as PNG (Electron's NativeImage) |
 | `scripts/tauri-stage.js` | Copies the app + its npm packages for the installer |
