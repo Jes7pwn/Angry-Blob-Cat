@@ -1,73 +1,216 @@
-//! 💬 Stage 3 (part 1) of the Rust plan: Rust asks llama.cpp for each answer.
+//! 💬 Stage 3 of the Rust plan: Rust runs the chat loop.
 //!
 //! ```text
-//!   main.js runChat ─► providers.js ─► op "chat.llama" {id, url, body, toolNames}
-//!                                          │
-//!                         Rust ─POST─► llama-server /v1/chat/completions (stream)
-//!                                          │  reads the stream piece by piece
-//!   chat window ◄─ event "chat-token" ◄────┤  (hides written <tool_call> text)
-//!                                          ▼
-//!   providers.js ◄─ { content, thinking, toolCalls } (tool calls typed as text are rescued)
-//!
-//!   Stop button ─► op "chat.cancel" {id} ─► Rust drops the connection
+//!   main.js runChat ─► op "chat.run" {id, url, body, maxRounds}      (part 2)
+//!        │
+//!        │   ┌──────────────── one round ────────────────┐
+//!        └─► │ ask "chat-round" ─► Node: tools to offer  │
+//!            │ POST llama-server /v1/chat/completions    │──► event "chat-token" ─► chat window
+//!            │ no tool calls? ─► done, answer to Node    │
+//!            │ each call: ask "chat-tool" ─► Node runs it│
+//!            └──── add the results, next round ──────────┘
+//!   model failed? ask "chat-backup" ─► Node picks the backup model (or none)
+//!   Stop / time cap ─► op "chat.cancel" {id} ─► Rust drops the connection
 //! ```
 //!
-//! The tool rounds, memory and tools stay in Node for now (part 2 moves the rounds).
+//! Node keeps what needs the app: the system prompt, memory, pictures and the
+//! tools themselves (with their Yes/No pop-ups). "chat.llama" is one model call
+//! (part 1), still used by other parts of the app (describe a picture…).
 
 use crate::host::SharedHost;
 use futures_util::StreamExt;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use tokio::sync::oneshot;
+use tokio::sync::watch;
 
 type R = Result<Value, String>;
 
 #[derive(Default)]
 pub struct Chats {
-    cancels: Arc<Mutex<HashMap<u64, oneshot::Sender<()>>>>,
+    cancels: Arc<Mutex<HashMap<u64, watch::Sender<bool>>>>,
     /// Thinking levels a model's template turned down: "model|level" → level to use ("" = none).
     effort_fix: Arc<Mutex<HashMap<String, String>>>,
 }
 
-/// Stop an answer that is streaming.
+/// Stop an answer (all its rounds).
 pub fn cancel(chats: &Chats, a: &Value) -> R {
     let id = a["id"].as_u64().unwrap_or(0);
-    if let Some(tx) = chats.cancels.lock().unwrap().remove(&id) {
-        let _ = tx.send(());
+    if let Some(tx) = chats.cancels.lock().unwrap().get(&id) {
+        let _ = tx.send(true);
     }
     Ok(Value::Null)
 }
 
-/// One answer from llama.cpp. `a`: { id, url, body, toolNames }.
-pub async fn llama(chats: &Chats, h: &SharedHost, a: Value) -> R {
-    let id = a["id"].as_u64().unwrap_or(0);
-    let url = format!("{}/v1/chat/completions", a["url"].as_str().unwrap_or("http://127.0.0.1:9931").trim_end_matches('/'));
-    let mut body = a["body"].clone();
-    let tool_names: Vec<String> = a["toolNames"].as_array().map(|v| v.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
-    let model = body["model"].as_str().unwrap_or("").to_string();
-    let fix_key = format!("{model}|{}", body["reasoning_effort"].as_str().unwrap_or(""));
-    if let Some(level) = chats.effort_fix.lock().unwrap().get(&fix_key).cloned() {
-        set_effort(&mut body, &level);
+/// Resolves once Stop was pressed for this answer.
+async fn stopped(rx: &mut watch::Receiver<bool>) {
+    loop {
+        if *rx.borrow() {
+            return;
+        }
+        if rx.changed().await.is_err() {
+            std::future::pending::<()>().await;
+        }
     }
+}
 
-    let (tx, mut rx) = oneshot::channel::<()>();
+/// Registers the answer so chat.cancel can reach it; unregisters when dropped.
+fn register(chats: &Chats, id: u64) -> (watch::Receiver<bool>, Finally) {
+    let (tx, rx) = watch::channel(false);
     chats.cancels.lock().unwrap().insert(id, tx);
     let cancels = chats.cancels.clone();
-    let _done = Finally(Box::new(move || {
+    (rx, Finally(Box::new(move || {
         cancels.lock().unwrap().remove(&id);
-    }));
+    })))
+}
 
+fn client() -> Result<reqwest::Client, String> {
     // reqwest here has no TLS provider of its own: use ring (the updater does the same).
     #[allow(deprecated)] // the updater plugin uses the same provider
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
     // The local server must never go through a proxy.
-    let client = reqwest::Client::builder().no_proxy().build().map_err(|e| e.to_string())?;
-    let post = |b: &Value| client.post(&url).json(b).send();
+    reqwest::Client::builder().no_proxy().build().map_err(|e| e.to_string())
+}
 
-    let mut res = tokio::select! { r = post(&body) => r.map_err(net_err)?, _ = &mut rx => return Err(ABORTED.into()) };
+fn chat_url(a: &Value) -> String {
+    format!("{}/v1/chat/completions", a["url"].as_str().unwrap_or("http://127.0.0.1:9931").trim_end_matches('/'))
+}
+
+fn names_of(tools: &Value) -> Vec<String> {
+    tools.as_array().map(|v| v.iter().filter_map(|t| t["function"]["name"].as_str().map(String::from)).collect()).unwrap_or_default()
+}
+
+/// One answer from llama.cpp. `a`: { id, url, body, toolNames }.
+pub async fn llama(chats: &Chats, h: &SharedHost, a: Value) -> R {
+    let id = a["id"].as_u64().unwrap_or(0);
+    let tool_names: Vec<String> = a["toolNames"].as_array().map(|v| v.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+    let (mut rx, _done) = register(chats, id);
+    let c = client()?;
+    ask_model(&c, &chat_url(&a), a["body"].clone(), &tool_names, h, id, &chats.effort_fix, &mut rx).await
+}
+
+/// The whole answer: model, tools, model again… (up to maxRounds tool rounds).
+/// `a`: { id, url, body (no tools), maxRounds }. Returns { content, finished }.
+pub async fn run(chats: &Chats, h: &SharedHost, a: Value) -> R {
+    let id = a["id"].as_u64().unwrap_or(0);
+    let max_rounds = a["maxRounds"].as_u64().unwrap_or(6);
+    let (mut rx, _done) = register(chats, id);
+    let c = client()?;
+    let url = chat_url(&a);
+    let mut body = a["body"].clone();
+    let mut backup_used = false;
+    for round in 0..=max_rounds {
+        // Node says which tools to offer this round (none on the last one).
+        let offer = tokio::select! { r = h.ask("chat-round", json!({ "id": id, "round": round })) => r?, _ = stopped(&mut rx) => return Err(ABORTED.into()) };
+        match offer["tools"].as_array() {
+            Some(t) if !t.is_empty() => body["tools"] = offer["tools"].clone(),
+            _ => {
+                if let Some(o) = body.as_object_mut() {
+                    o.remove("tools");
+                }
+            }
+        }
+        let names = names_of(&body["tools"]);
+        let reply = match ask_model(&c, &url, body.clone(), &names, h, id, &chats.effort_fix, &mut rx).await {
+            Ok(r) => r,
+            Err(e) if e == ABORTED || backup_used => return Err(e),
+            Err(e) => {
+                // 🔁 The backup model (Node picks it, or says there is none), once per answer.
+                backup_used = true;
+                let pick = tokio::select! { r = h.ask("chat-backup", json!({ "id": id, "error": e })) => r?, _ = stopped(&mut rx) => return Err(ABORTED.into()) };
+                if pick.is_null() {
+                    return Err(e);
+                }
+                body["model"] = pick["model"].clone();
+                if pick["stripImages"].as_bool() == Some(true) {
+                    strip_images(&mut body);
+                }
+                if pick["tools"].as_bool() == Some(false) {
+                    if let Some(o) = body.as_object_mut() {
+                        o.remove("tools");
+                    }
+                }
+                let names = names_of(&body["tools"]);
+                ask_model(&c, &url, body.clone(), &names, h, id, &chats.effort_fix, &mut rx).await?
+            }
+        };
+        let calls = reply["toolCalls"].as_array().cloned().unwrap_or_default();
+        if calls.is_empty() {
+            return Ok(json!({ "content": reply["content"], "finished": true }));
+        }
+        // Remember what the model asked for, then run each tool (in Node).
+        let calls: Vec<Value> = calls
+            .iter()
+            .enumerate()
+            .map(|(j, c)| {
+                let cid = c["id"].as_str().filter(|x| !x.is_empty()).map(String::from).unwrap_or_else(|| format!("call_{round}_{j}"));
+                json!({ "id": cid, "type": "function", "function": { "name": c["function"]["name"], "arguments": args_text(&c["function"]["arguments"]) } })
+            })
+            .collect();
+        push(&mut body, json!({ "role": "assistant", "content": reply["content"].as_str().unwrap_or(""), "tool_calls": calls }));
+        for call in &calls {
+            let ask = h.ask("chat-tool", json!({ "id": id, "call": { "id": call["id"], "name": call["function"]["name"], "arguments": args_object(&json!(call["function"]["arguments"])) } }));
+            let result = tokio::select! { r = ask => r?, _ = stopped(&mut rx) => return Err(ABORTED.into()) };
+            let content = match result {
+                Value::String(s) => s,
+                Value::Null => String::new(),
+                v => v.to_string(),
+            };
+            push(&mut body, json!({ "role": "tool", "tool_call_id": call["id"], "content": content }));
+        }
+    }
+    Ok(json!({ "content": "", "finished": false }))
+}
+
+fn push(body: &mut Value, msg: Value) {
+    if let Some(list) = body["messages"].as_array_mut() {
+        list.push(msg);
+    }
+}
+
+/// The backup model can't see: pictures become a note.
+fn strip_images(body: &mut Value) {
+    let Some(list) = body["messages"].as_array_mut() else { return };
+    for m in list.iter_mut() {
+        let Some(parts) = m["content"].as_array() else { continue };
+        let mut text: String = parts.iter().filter(|p| p["type"] == "text").filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join("\n");
+        if parts.iter().any(|p| p["type"] == "image_url") {
+            text.push_str("\n(The picture can't be shown to the backup model.)");
+        }
+        m["content"] = json!(text);
+    }
+}
+
+/// Arguments as JSON text, the way the OpenAI format wants them.
+fn args_text(a: &Value) -> String {
+    match a {
+        Value::String(s) => s.clone(),
+        v => v.to_string(),
+    }
+}
+
+/// One model call: post, stream the pieces to the chat, return { content, thinking, toolCalls }.
+#[allow(clippy::too_many_arguments)]
+async fn ask_model(
+    client: &reqwest::Client,
+    url: &str,
+    mut body: Value,
+    tool_names: &[String],
+    h: &SharedHost,
+    id: u64,
+    effort_fix: &Mutex<HashMap<String, String>>,
+    rx: &mut watch::Receiver<bool>,
+) -> R {
+    let model = body["model"].as_str().unwrap_or("").to_string();
+    let fix_key = format!("{model}|{}", body["reasoning_effort"].as_str().unwrap_or(""));
+    if let Some(level) = effort_fix.lock().unwrap().get(&fix_key).cloned() {
+        set_effort(&mut body, &level);
+    }
+    let post = |b: &Value| client.post(url).json(b).send();
+
+    let mut res = tokio::select! { r = post(&body) => r.map_err(net_err)?, _ = stopped(rx) => return Err(ABORTED.into()) };
     if !res.status().is_success() && body.get("reasoning_effort").is_some() {
         // The model's template doesn't take this thinking level: ask once more with the closest one.
         let status = res.status().as_u16();
@@ -77,9 +220,9 @@ pub async fn llama(chats: &Chats, h: &SharedHost, a: Value) -> R {
             return Err(format!("llama.cpp answered {status}: {text}"));
         }
         let level = closest_effort(body["reasoning_effort"].as_str().unwrap_or(""), &text);
-        chats.effort_fix.lock().unwrap().insert(fix_key, level.clone()); // no more failed first tries
+        effort_fix.lock().unwrap().insert(fix_key, level.clone()); // no more failed first tries
         set_effort(&mut body, &level);
-        res = tokio::select! { r = post(&body) => r.map_err(net_err)?, _ = &mut rx => return Err(ABORTED.into()) };
+        res = tokio::select! { r = post(&body) => r.map_err(net_err)?, _ = stopped(rx) => return Err(ABORTED.into()) };
     }
     if !res.status().is_success() {
         let status = res.status().as_u16();
@@ -99,7 +242,7 @@ pub async fn llama(chats: &Chats, h: &SharedHost, a: Value) -> R {
     };
     let mut stream = res.bytes_stream();
     loop {
-        let chunk = tokio::select! { c = stream.next() => c, _ = &mut rx => return Err(ABORTED.into()) };
+        let chunk = tokio::select! { c = stream.next() => c, _ = stopped(rx) => return Err(ABORTED.into()) };
         match chunk {
             Some(Ok(bytes)) => reader.feed(&bytes, &mut send)?,
             Some(Err(e)) => return Err(net_err(e)),
@@ -109,7 +252,7 @@ pub async fn llama(chats: &Chats, h: &SharedHost, a: Value) -> R {
     reader.finish(&mut send)?;
     let mut reply = reader.reply();
     if reply["toolCalls"].as_array().is_some_and(|c| c.is_empty()) && !tool_names.is_empty() {
-        if let Some((content, calls)) = rescue_tool_calls(reply["content"].as_str().unwrap_or(""), &tool_names) {
+        if let Some((content, calls)) = rescue_tool_calls(reply["content"].as_str().unwrap_or(""), tool_names) {
             reply["content"] = json!(content);
             reply["toolCalls"] = json!(calls);
             reply["rescued"] = json!(true);
@@ -503,5 +646,18 @@ mod tests {
         assert_eq!(closest_effort("max", t), "xhigh");
         assert_eq!(closest_effort("minimal", t), "low");
         assert_eq!(closest_effort("medium", "template error without a list"), "");
+    }
+
+    #[test]
+    fn backup_without_eyes_gets_a_note_instead_of_pictures() {
+        let mut body = json!({ "messages": [
+            { "role": "user", "content": [{ "type": "text", "text": "what is this?" }, { "type": "image_url", "image_url": { "url": "data:image/png;base64,AA" } }] },
+            { "role": "assistant", "content": "plain" }
+        ] });
+        strip_images(&mut body);
+        assert_eq!(body["messages"][0]["content"], "what is this?\n(The picture can't be shown to the backup model.)");
+        assert_eq!(body["messages"][1]["content"], "plain");
+        assert_eq!(args_text(&json!({ "q": 1 })), "{\"q\":1}");
+        assert_eq!(args_text(&json!("{}")), "{}");
     }
 }

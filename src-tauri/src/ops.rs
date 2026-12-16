@@ -707,6 +707,10 @@ pub async fn handle(app: &AppHandle, h: &SharedHost, op: &str, args: Value) -> R
             let chats = app.state::<crate::chat::Chats>();
             crate::chat::llama(&chats, h, args).await
         }
+        "chat.run" => {
+            let chats = app.state::<crate::chat::Chats>();
+            crate::chat::run(&chats, h, args).await
+        }
         "chat.cancel" => crate::chat::cancel(&app.state::<crate::chat::Chats>(), &args),
 
         // ---------- 🦙 llama-servers (Stage 2: Rust owns them, see procs.rs) ----------
