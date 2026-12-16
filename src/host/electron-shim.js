@@ -28,7 +28,9 @@ const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 
 let host = null; // set by node-host.js: { call(op, args) → Promise, send(msg), hello }
 const later = []; // things to do once the host is connected
-function attach(h) { host = h; later.splice(0).forEach((fn) => fn()); }
+// 🦙 Stage 2: the llama-servers are started and stopped by Rust (src-tauri/src/procs.rs).
+const serverProcs = require('../local/procs');
+function attach(h) { host = h; serverProcs.useHost(h); later.splice(0).forEach((fn) => fn()); }
 // Fire and forget a call to Rust (logs instead of throwing).
 function tell(op, args) {
   if (!host) { later.push(() => tell(op, args)); return; }
@@ -647,6 +649,7 @@ function onHostEvent(name, data = {}) {
     case 'displays': if (host?.hello) host.hello.displays = data.displays; screen.emit('display-metrics-changed'); break;
     case 'second-instance': app.emit('second-instance', {}, data.argv || [], data.cwd || ''); break;
     case 'quit': app.quit(); break;
+    case 'proc-exit': serverProcs.onExit(data); break;
     case 'update-progress': autoUpdater.emit('download-progress', { percent: data.percent || 0, transferred: data.transferred || 0, total: data.total || 0 }); break;
     default: break;
   }

@@ -17,6 +17,7 @@ mod capture;
 mod host;
 mod ops;
 mod oscrypt;
+mod procs;
 
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -183,6 +184,7 @@ fn main() {
         .manage(ops::Updates::default())
         .manage(ops::OwnLoads::default())
         .manage(ops::Locked::default())
+        .manage(procs::Procs::default())
         .invoke_handler(tauri::generate_handler![abc_invoke])
         // Every menu click (tray menu and the cat's click menu) goes to main.js.
         .on_menu_event(|app, ev| {

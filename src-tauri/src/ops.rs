@@ -702,6 +702,10 @@ pub async fn handle(app: &AppHandle, h: &SharedHost, op: &str, args: Value) -> R
             Ok(json!(auto.is_enabled().unwrap_or(false)))
         }
 
+        // ---------- 🦙 llama-servers (Stage 2: Rust owns them, see procs.rs) ----------
+        "proc.spawn" => crate::procs::spawn(&app.state::<crate::procs::Procs>(), h, &args),
+        "proc.kill" => crate::procs::kill(&app.state::<crate::procs::Procs>(), &args),
+
         // ---------- updates (electron-updater's job in the normal app) ----------
         "update.check" => {
             use tauri_plugin_updater::UpdaterExt;
