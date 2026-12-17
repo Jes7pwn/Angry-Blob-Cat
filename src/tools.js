@@ -238,6 +238,25 @@ const TOOLS = {
     parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
     run: memory.searchTool
   },
+  memory_save_image: {
+    service: 'memory',
+    description: 'Keep a picture the user sent for good (chat pictures are deleted after 30 days) and remember what it shows. ' +
+      'Use it when the user asks you to remember, keep or save a picture/photo/image.',
+    parameters: { type: 'object', properties: {
+      image: { type: 'string', description: 'The picture\'s id from its [Attached picture: … id img_…] line, or "last" for the newest one.' },
+      about: { type: 'string', description: 'What it shows and what it is for, in one sentence, e.g. "black cat peeking from behind a door, for David\'s avatar collection".' }
+    }, required: ['about'] },
+    run: memory.saveImage
+  },
+  memory_show_image: {
+    service: 'memory',
+    description: 'Show a picture you kept with memory_save_image (or a recent chat picture by id) in the chat again. ' +
+      'Use it when the user asks to see a picture they sent before.',
+    parameters: { type: 'object', properties: {
+      image: { type: 'string', description: 'An id like "img_1a2b", words about the picture ("black cat behind a door"), or "last".' }
+    }, required: ['image'] },
+    run: memory.showImage
+  },
   memory_forget: {
     service: 'memory',
     description: 'Forget memories that contain this text (when the user says something is wrong or asks you to forget).',
@@ -696,6 +715,17 @@ const TOOLS = {
     parameters: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
     run: pc.readFile
   },
+  pc_look_image: {
+    service: 'pc',
+    description: 'LOOK at a picture file (png, jpg, webp, gif, bmp) inside the allowed folders, your drawings folder or kept memory ' +
+      'pictures, and get a description of what is in it. Use it to check or find a picture by what it shows. ' +
+      'pc_read_file can\'t read pictures and pc_open only shows them to the user, not to you. Needs a full path.',
+    parameters: { type: 'object', properties: {
+      path: { type: 'string', description: 'Full path of the picture file.' },
+      question: { type: 'string', description: 'Optional: what to look for, e.g. "is this a black cat behind a door?"' }
+    }, required: ['path'] },
+    run: pc.lookImage
+  },
   pc_open: {
     service: 'pc',
     description: 'Open a file or folder (inside allowed folders) in its normal Windows app, or open an https link in the browser.',
@@ -1131,6 +1161,8 @@ const LABELS = {
   memory_save: '🧠 Remembering that',
   memory_search: '🧠 Searching my memory',
   memory_forget: '🧠 Forgetting that',
+  memory_save_image: '🖼️ Keeping your picture',
+  memory_show_image: '🖼️ Finding your picture',
   soul_learn: '👻 Updating my Soul.md',
   draw_image: '🎨 Drawing your picture',
   music_play: '🎵 Finding your music',
@@ -1194,6 +1226,7 @@ const LABELS = {
   pc_list_folder: 'Looking in a folder',
   pc_search_files: 'Searching your files',
   pc_read_file: 'Reading a file',
+  pc_look_image: '👀 Looking at a picture',
   pc_open: 'Opening something',
   pc_system_info: 'Checking your PC',
   window_list: '🪟 Looking at your open windows',

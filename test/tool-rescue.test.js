@@ -36,8 +36,28 @@ test('unknown tools and normal text are left alone', () => {
   assert.strictEqual(rescueToolCalls('<function=rm_rf><parameter=path>/</parameter>', NAMES), null);
   const real = { content: '<function=blender_run>', thinking: '', toolCalls: [{ id: 'a', function: { name: 'web_search', arguments: {} } }] };
   assert.strictEqual(withRescue(real, [{ function: { name: 'blender_run' } }]), real, 'a real tool call wins');
-  const noTools = { content: '<function=blender_run><parameter=code>x</parameter>', thinking: '', toolCalls: [] };
-  assert.strictEqual(withRescue(noTools, []), noTools, 'no tools offered: nothing to rescue');
+  const plain = { content: 'Hello!', thinking: '', toolCalls: [] };
+  assert.strictEqual(withRescue(plain, []), plain, 'normal text is left alone');
+});
+
+test('a call for a switched-on tool we did not offer this round still runs (what David saw)', () => {
+  // Neko wrote this with only memory + file tools offered, then stopped on the raw tags.
+  const reply = { content: '<tool_call>\n<function=obsidian_status>\n\n</tool_call>', thinking: '', toolCalls: [] };
+  const r = withRescue(reply, [{ function: { name: 'memory_search' } }], ['memory_search', 'obsidian_status']);
+  assert.strictEqual(r.rescued, true);
+  assert.strictEqual(r.content, '');
+  assert.deepStrictEqual(r.toolCalls[0].function, { name: 'obsidian_status', arguments: {} });
+});
+
+test('a written call that cannot run is cut out of the answer, never shown raw', () => {
+  const noTools = { content: 'Let me check.\n<tool_call>\n<function=blender_run><parameter=code>x</parameter>', thinking: '', toolCalls: [] };
+  const r = withRescue(noTools, []);
+  assert.strictEqual(r.content, 'Let me check.');
+  assert.strictEqual(r.strayTool, 'blender_run');
+  assert.strictEqual(r.toolCalls.length, 0);
+  const off = withRescue({ content: '<function=rm_rf><parameter=path>/</parameter>', thinking: '', toolCalls: [] }, [{ function: { name: 'web_search' } }], ['web_search']);
+  assert.strictEqual(off.toolCalls.length, 0, 'a tool that is not switched on never runs');
+  assert.strictEqual(off.strayTool, 'rm_rf');
 });
 
 test('the chat never shows the raw tags while streaming', () => {

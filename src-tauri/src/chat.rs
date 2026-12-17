@@ -112,7 +112,19 @@ pub async fn run(chats: &Chats, h: &SharedHost, a: Value) -> R {
                 }
             }
         }
-        let names = names_of(&body["tools"]);
+        // A written call for any switched-on tool may run, not only the ones offered (Node checks it's on).
+        let mut names = names_of(&body["tools"]);
+        if let Some(known) = offer["known"].as_array() {
+            for n in known.iter().filter_map(|x| x.as_str()) {
+                if !names.iter().any(|m| m == n) {
+                    names.push(n.to_string());
+                }
+            }
+        }
+        // The last round: the "answer now in words" nudge goes on the newest tool result.
+        if let Some(note) = offer["note"].as_str().filter(|n| !n.is_empty()) {
+            add_to_last_tool_result(&mut body, note);
+        }
         let reply = match ask_model(&c, &url, body.clone(), &names, h, id, &chats.effort_fix, &mut rx).await {
             Ok(r) => r,
             Err(e) if e == ABORTED || backup_used => return Err(e),
@@ -138,7 +150,7 @@ pub async fn run(chats: &Chats, h: &SharedHost, a: Value) -> R {
         };
         let calls = reply["toolCalls"].as_array().cloned().unwrap_or_default();
         if calls.is_empty() {
-            return Ok(json!({ "content": reply["content"], "finished": true }));
+            return Ok(json!({ "content": reply["content"], "finished": true, "strayTool": reply["strayTool"] }));
         }
         // Remember what the model asked for, then run each tool (in Node).
         let calls: Vec<Value> = calls
@@ -162,6 +174,17 @@ pub async fn run(chats: &Chats, h: &SharedHost, a: Value) -> R {
         }
     }
     Ok(json!({ "content": "", "finished": false }))
+}
+
+/// Add text to the newest message when it is a tool result (no extra system message:
+/// Qwen's template only allows the system message at the start).
+fn add_to_last_tool_result(body: &mut Value, note: &str) {
+    let Some(last) = body["messages"].as_array_mut().and_then(|l| l.last_mut()) else { return };
+    if last["role"] != "tool" {
+        return;
+    }
+    let text = format!("{}{note}", last["content"].as_str().unwrap_or(""));
+    last["content"] = json!(text);
 }
 
 fn push(body: &mut Value, msg: Value) {
@@ -230,12 +253,10 @@ async fn ask_model(
     }
 
     let mut reader = StreamReader::default();
-    let mut filter = (!tool_names.is_empty()).then(ToolTextFilter::default);
+    // Raw <tool_call> text never shows in the chat (even on a round with no tools).
+    let mut filter = ToolTextFilter::default();
     let mut send = |piece: &str| {
-        let shown = match filter.as_mut() {
-            Some(f) => f.push(piece),
-            None => piece.to_string(),
-        };
+        let shown = filter.push(piece);
         if !shown.is_empty() {
             h.event("chat-token", json!({ "id": id, "piece": shown }));
         }
@@ -251,11 +272,16 @@ async fn ask_model(
     }
     reader.finish(&mut send)?;
     let mut reply = reader.reply();
-    if reply["toolCalls"].as_array().is_some_and(|c| c.is_empty()) && !tool_names.is_empty() {
-        if let Some((content, calls)) = rescue_tool_calls(reply["content"].as_str().unwrap_or(""), tool_names) {
-            reply["content"] = json!(content);
+    if reply["toolCalls"].as_array().is_some_and(|c| c.is_empty()) {
+        let content = reply["content"].as_str().unwrap_or("").to_string();
+        if let Some((before, calls)) = rescue_tool_calls(&content, tool_names) {
+            reply["content"] = json!(before);
             reply["toolCalls"] = json!(calls);
             reply["rescued"] = json!(true);
+        } else if let Some((before, stray)) = cut_stray_tool_text(&content) {
+            // A written call we can't run: cut it, so the answer doesn't end on raw tags.
+            reply["content"] = json!(before);
+            reply["strayTool"] = json!(stray);
         }
     }
     Ok(reply)
@@ -512,6 +538,23 @@ pub fn rescue_tool_calls(content: &str, tool_names: &[String]) -> Option<(String
     Some((content[..start].trim().to_string(), out))
 }
 
+/// Written tool-call text that can't run: (the text before it, the tool's name). None = there is none.
+pub fn cut_stray_tool_text(content: &str) -> Option<(String, String)> {
+    let start = tool_text_start(content)?;
+    let rest = &content[start..];
+    let name = rest
+        .find("<function=")
+        .and_then(|p| name_at(&rest[p + "<function=".len()..]))
+        .map(|(n, _)| n.to_string())
+        .or_else(|| {
+            let p = rest.find("\"name\"")?;
+            let after = rest[p + 6..].trim_start().strip_prefix(':')?.trim_start().strip_prefix('"')?;
+            Some(after[..after.find('"')?].to_string())
+        })
+        .unwrap_or_else(|| "a tool".to_string());
+    Some((content[..start].trim().to_string(), name))
+}
+
 /// While streaming, hold text back once a written tool call starts
 /// (a half-typed "<tool" waits a moment too).
 #[derive(Default)]
@@ -582,6 +625,35 @@ mod tests {
     fn unknown_tools_and_plain_text_are_left_alone() {
         assert!(rescue_tool_calls("Hello!", &names()).is_none());
         assert!(rescue_tool_calls("<function=rm_rf><parameter=path>/</parameter>", &names()).is_none());
+    }
+
+    #[test]
+    fn stray_tool_text_is_cut() {
+        // What David saw: a call for a tool that wasn't offered, and nothing else.
+        let (before, name) = cut_stray_tool_text("<tool_call>\n<function=obsidian_status>\n\n</tool_call>").unwrap();
+        assert_eq!((before.as_str(), name.as_str()), ("", "obsidian_status"));
+        let (before, name) = cut_stray_tool_text("Hmm.\n<tool_call>{\"name\": \"web_search\"}</tool_call>").unwrap();
+        assert_eq!((before.as_str(), name.as_str()), ("Hmm.", "web_search"));
+        assert!(cut_stray_tool_text("Hello!").is_none());
+    }
+
+    #[test]
+    fn known_tool_without_parameters_is_rescued() {
+        let known = vec!["obsidian_status".to_string()];
+        let (content, calls) = rescue_tool_calls("<tool_call>\n<function=obsidian_status>\n\n</tool_call>", &known).unwrap();
+        assert_eq!(content, "");
+        assert_eq!(calls[0]["function"]["name"], "obsidian_status");
+        assert_eq!(calls[0]["function"]["arguments"], json!({}));
+    }
+
+    #[test]
+    fn last_round_note_goes_on_the_tool_result() {
+        let mut body = json!({ "messages": [{ "role": "user", "content": "hi" }, { "role": "tool", "tool_call_id": "a", "content": "result" }] });
+        add_to_last_tool_result(&mut body, " NOTE");
+        assert_eq!(body["messages"][1]["content"], "result NOTE");
+        let mut body = json!({ "messages": [{ "role": "user", "content": "hi" }] });
+        add_to_last_tool_result(&mut body, " NOTE");
+        assert_eq!(body["messages"][0]["content"], "hi");
     }
 
     #[test]

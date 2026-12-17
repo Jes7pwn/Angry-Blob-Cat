@@ -68,7 +68,7 @@ The normal Electron app still starts the servers with Node (`child_process` + `t
 
 ```
 runChat (main.js) ─► builds the prompt, memory, pictures ─► op chat.run ─► Rust chat.rs
-   ┌──────────────────────────── each round (up to 6 tool rounds) ───────────────────────┐
+   ┌──────────────────────────── each round (up to 8 tool rounds) ───────────────────────┐
    │ Rust asks "chat-round"  ─► Node: which tools to offer                               │
    │ Rust POSTs /v1/chat/completions (stream) ─► event chat-token ─► chat window         │
    │ no tool calls ─► the answer goes back to runChat                                    │

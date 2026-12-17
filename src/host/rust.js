@@ -47,14 +47,21 @@ function chatStream({ url, body, toolNames = [], onToken = () => {}, signal }) {
 async function answer(kind, data) {
   const a = answers.get(data?.id);
   if (!a) throw new Error(`no answer ${data?.id}`);
-  if (kind === 'chat-round') return { tools: (await a.round(data.round)) || null };
+  if (kind === 'chat-round') {
+    // round(n) gives the tools to offer, or { tools, known, note }:
+    //   known = every switched-on tool's name (a written call for one of them still runs)
+    //   note  = added to the last tool result (the "last tool step, answer now" nudge)
+    const r = await a.round(data.round);
+    if (!r || Array.isArray(r)) return { tools: r || null };
+    return { tools: r.tools || null, known: r.known || [], note: r.note || '' };
+  }
   if (kind === 'chat-tool') return String(await a.tool(data.call));
   if (kind === 'chat-backup') return (await a.backup(data.error)) || null;
   throw new Error(`unknown ask ${kind}`);
 }
 
 // The whole answer, tool rounds included, run by Rust. Resolves { content, finished }.
-//   round(n)      → tool definitions to offer (or null)
+//   round(n)      → tool definitions to offer (or null), or { tools, known, note }
 //   tool(call)    → the tool's result text      call = { id, name, arguments }
 //   backup(error) → { model, tools, stripImages } or null
 function runAnswer({ url, body, maxRounds, onToken = () => {}, round, tool, backup = async () => null, signal }) {

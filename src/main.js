@@ -157,7 +157,7 @@ video.configure({
   }
 });
 
-const MAX_TOOL_ROUNDS = 6; // stop the model from looping forever
+const MAX_TOOL_ROUNDS = 8; // stop the model from looping forever
 
 let win = null;          // the chat window
 let buddyWin = null;     // the small floating buddy (shown when minimized)
@@ -869,6 +869,15 @@ async function runChat(history, io) {
     io.onToken?.(piece);
     buddyWin?.webContents.send('mini:token', piece); // the mini chat box shows it too
   };
+  // Every switched-on tool's name: a written tool call for one of these still runs (see providers.withRescue).
+  const knownTools = () => tools.definitions(enabled).map((d) => d.function.name);
+  // Out of tool rounds: the last tool result says so, so the model answers in words instead of
+  // writing one more tool call that can't run (what left raw <tool_call> text in the chat).
+  const lastRoundNote = '\n\n[That was your last tool step for this message. Answer the user NOW in plain words with what you found. ' +
+    'Do not call or write any more tools. If you could not finish, say what is left and that they can say "keep going".]';
+  const emptyAnswer = (stray) => (stray
+    ? `😾 I tried to use one more tool (${stray}) but ran out of steps for this message. Say "keep going" and I'll carry on.`
+    : '');
   const finished = (text) => {
     buddyWin?.webContents.send('mini:done', { text });
     if (io.from !== 'discord') alerts.replyFinished((PERSONAS[s.character] || PERSONAS.cat).name, text);
@@ -887,6 +896,10 @@ async function runChat(history, io) {
         ? `The ${want} tools are now available. Use them.`
         : `Error: "${want}" is not switched on. Switched-on services: ${Object.keys(enabled).filter((k) => enabled[k]).join(', ')}.`;
     }
+    // 🛟 It called a switched-on tool we didn't offer this round (e.g. obsidian_status while only
+    // memory + files were picked): run it, and offer that whole service from the next round on.
+    const svc = tools.serviceOf(name);
+    if (enabled[svc] && !active[svc]) active[svc] = true;
     const label = tools.label(name);
     io.onTool?.(label);
     talking = false;
@@ -921,7 +934,9 @@ async function runChat(history, io) {
         maxRounds: MAX_TOOL_ROUNDS,
         signal: currentChat.signal,
         onToken,
-        round: (n) => (anyTools && n < MAX_TOOL_ROUNDS ? offeredTools(enabled, active) : null),
+        round: (n) => (anyTools && n < MAX_TOOL_ROUNDS
+          ? { tools: offeredTools(enabled, active), known: knownTools() }
+          : { tools: null, note: anyTools ? lastRoundNote : '' }),
         tool: (call) => runToolCall({ id: call.id, function: { name: call.name, arguments: call.arguments } }),
         backup: async (error) => {
           const next = await switchToBackup(Object.assign(new Error(error), { name: 'Error' }));
@@ -931,16 +946,20 @@ async function runChat(history, io) {
           return { model: req.body.model, tools: anyTools, stripImages: messages.some((m) => m.images) && !(await providers.canSee(s, next)) };
         }
       });
-      if (out.finished) return finished(out.content || '');
+      if (out.finished) return finished(out.content || emptyAnswer(out.strayTool));
       buddyWin?.webContents.send('mini:done', { text: '' });
       return { ok: true, text: '' };
     }
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+      const lastRound = round === MAX_TOOL_ROUNDS;
+      const lastTool = messages[messages.length - 1];
+      if (lastRound && anyTools && lastTool?.role === 'tool') lastTool.content = `${lastTool.content}${lastRoundNote}`;
       const askModel = (sp) => providers.chat({
         s,
         spec: sp,
         messages,
-        tools: anyTools && round < MAX_TOOL_ROUNDS ? offeredTools(enabled, active) : undefined,
+        tools: anyTools && !lastRound ? offeredTools(enabled, active) : undefined,
+        knownTools: anyTools && !lastRound ? knownTools() : [],
         signal: currentChat.signal,
         keepAlive: s.speed.keepAlive,
         think: s.speed.thinking,
@@ -962,7 +981,7 @@ async function runChat(history, io) {
         reply = await askModel(spec);
       }
 
-      if (reply.toolCalls.length === 0) return finished(reply.content);
+      if (reply.toolCalls.length === 0) return finished(reply.content || emptyAnswer(reply.strayTool));
 
       // Remember what the model asked for, then run each tool.
       messages.push({ role: 'assistant', content: reply.content, thinking: reply.thinking, tool_calls: reply.toolCalls, ...(reply.raw ? { _raw: reply.raw } : {}) });
@@ -1197,7 +1216,7 @@ ipcMain.handle('images:clearWorkflow', () => {
 });
 // The buttons under a picture. They only work on pictures in the save folder.
 ipcMain.handle('images:action', (_event, action, file) => {
-  if (!images.isOurPicture(file) || !fs.existsSync(file)) return false;
+  if (!(images.isOurPicture(file) || memory.isKeptPicture(file)) || !fs.existsSync(file)) return false;
   if (action === 'open') shell.openPath(file);
   else if (action === 'folder') shell.showItemInFolder(file);
   else if (action === 'copy') clipboard.writeImage(nativeImage.createFromPath(file));
@@ -1639,7 +1658,22 @@ ipcMain.handle('dashboard:newLink', () => { dashboard.newSecret(); return dashbo
 app.whenReady().then(() => {
   // 🧠 Memory: where to keep files, then build the meaning-search index in the
   // background (20 s after start, then every 15 minutes, only changed notes).
-  memory.configure({ settings, userData: app.getPath('userData') });
+  memory.configure({
+    settings,
+    userData: app.getPath('userData'),
+    // 🖼️ Pictures kept in memory (memory_save_image / memory_show_image).
+    getImage: (ref) => (ref === 'last' ? attachments.lastImage() : attachments.get(ref)),
+    showPicture: (file, caption) => {
+      const ext = path.extname(file).slice(1).toLowerCase();
+      const mime = ext === 'jpg' ? 'jpeg' : ext;
+      const dataUrl = `data:image/${mime};base64,${fs.readFileSync(file).toString('base64')}`;
+      if (win && !win.isDestroyed()) win.webContents.send('chat:image', { prompt: caption, pics: [{ file, dataUrl }] });
+      if (buddyWin && !buddyWin.isDestroyed()) buddyWin.webContents.send('mini:image', { pic: { file, dataUrl } });
+      currentIo?.onImages?.([file]); // Discord sends it back
+      // It becomes "the last picture", so "now make it pink" works next.
+      try { return /\.(png|jpe?g)$/i.test(file) ? attachments.addExistingImage(file).id : ''; } catch { return ''; }
+    }
+  });
   memory.scheduleIndex(20000);
   setInterval(() => memory.scheduleIndex(0), 15 * 60 * 1000);
 
