@@ -127,8 +127,10 @@ const DEFAULTS = {
   // The character's voice.
   //   style 'babble' = cute animal gibberish made from tiny letter sounds (built in, no download)
   //   style 'words'  = real words, read by a Windows voice
+  //   style 'piper'  = your own voice: piperModel = path to name.onnx (name.onnx.json next to it),
+  //                    piperExe = your own piper.exe (empty = the one "Get Piper engine" downloads)
   // pitch 0 = the character's own pitch. shorten = babble only the first and last letter of each word.
-  voice: { speak: false, style: 'babble', name: '', rate: 1, pitch: 0, shorten: false },
+  voice: { speak: false, style: 'babble', name: '', rate: 1, pitch: 0, shorten: false, piperModel: '', piperExe: '' },
   // Voice input (speech-to-text, runs on your PC)
   // engine 'windows' = Windows dictation (Win+H), 'whisper' = Whisper model on this PC
   voiceInput: { enabled: true, autoSend: true, engine: 'windows', model: 'onnx-community/whisper-base' },

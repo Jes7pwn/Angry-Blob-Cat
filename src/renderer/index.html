@@ -608,9 +608,21 @@
             <select id="voiceStyle">
               <option value="babble">🐾 Animal babble (cute gibberish)</option>
               <option value="words">🗣️ Real words (Windows voice)</option>
+              <option value="piper">🎙️ My own voice (Piper .onnx)</option>
             </select>
           </label>
           <label id="voiceNameRow">Voice <select id="voiceName"></select></label>
+          <div id="piperBox" hidden>
+            <div class="row left">
+              <span id="piperEngine">Engine: checking…</span>
+              <button type="button" id="piperInstall">⬇️ Get Piper engine</button>
+            </div>
+            <div class="row left">
+              <span id="piperModelName">Voice: none picked</span>
+              <button type="button" id="piperChoose">📂 Choose .onnx…</button>
+            </div>
+            <p class="note">Pick <b>name.onnx</b>. Its <b>name.onnx.json</b> must sit in the same folder. Runs on your PC's CPU, no VRAM. If it can't speak, the Windows voice takes over.</p>
+          </div>
           <label class="check" id="shortenRow"><input type="checkbox" id="shorten" /> Shorter babble (first and last letter of each word)</label>
           <label>Speed <input type="range" id="voiceRate" min="0.6" max="1.8" step="0.05" /></label>
           <label class="check"><input type="checkbox" id="charPitch" /> Use the character's own pitch</label>

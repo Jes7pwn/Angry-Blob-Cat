@@ -160,7 +160,7 @@ flowchart TB
 | 🐱 | Floating buddy that roams when idle; click it for a small or big chat | **–** button |
 | 😺 | Moods: sleeps, yawns, purrs, gets dizzy, wears props while using tools | Pet it with the mouse |
 | 🎞️ | Your own drawn or animated character | Settings → Theme |
-| 🗣️ | Animal-babble voice or real Windows voices, 🎤 dictation | 🔇 / 🎤 buttons |
+| 🗣️ | Animal-babble voice, real Windows voices, or your own Piper voice, 🎤 dictation | 🔇 / 🎤 buttons |
 | ✨ | Themes, fonts, bubble styles, glass, background picture | Settings → Theme |
 
 ---
@@ -1329,11 +1329,33 @@ All of this is in **⚙ Settings → Sounds & Voice**:
 3. **Voice style:**
    - 🐾 **Animal babble** (default): cute gibberish, one tiny sound per letter. It's made by math in `src/renderer/babble.js` (no recordings). "Shorter babble" only says the first and last letter of each word.
    - 🗣️ **Real words**: the voices built into Windows. Get more in Windows Settings → Time & language → Speech.
-   - Both styles have speed and pitch. "Character's own pitch" makes the cat squeaky and the skunk deep.
+   - 🎙️ **My own voice (Piper .onnx)**: a custom voice you made, running 100% on your PC's CPU (no VRAM). See [Your own voice (Piper)](#your-own-voice-piper) below.
+   - Babble and Windows voices have speed and pitch. "Character's own pitch" makes the cat squeaky and the skunk deep. A Piper voice has speed only (its pitch is baked into the voice).
 4. **🎤 Voice input**, under **Listen with**:
    - **Windows dictation** (default): 🎤 presses Win+H for you, Windows types your words, and 2.5 seconds after you stop talking it sends (if "Send automatically" is on).
    - **Whisper on this PC**: offline after a one-time model download (40 to 250 MB).
    - Backup plan: press **Win+H** in any text box.
+
+### Your own voice (Piper)
+
+**Quick tip:** you need **two files with the same name**, `neko.onnx` and `neko.onnx.json`, in the same folder. Then pick the `.onnx` in Settings.
+
+```
+answer ─► cut into sentences ─► piper.exe (on your PC) ─► .wav ─► 🔊 + the cat's mouth moves
+                                   ▲ makes sentence 2 while sentence 1 plays
+```
+
+1. Make the voice with your voice tool, exported as a **Piper** voice ("medium" quality = 22,050 Hz is a good choice).
+2. Open **⚙ Settings → Sounds & Voice** and set **Style** to **🎙️ My own voice (Piper .onnx)**.
+3. Click **⬇️ Get Piper engine** (one time, about 22 MB, saved in `%APPDATA%\desktop-assistant\piper`).
+4. Click **📂 Choose .onnx…** and pick your voice. It shows ✅ and the sample rate when both files are found.
+5. Press **▶ Test voice**, then **Save**.
+
+![Piper voice settings](docs/images/piper-voice.png)
+
+- If the voice can't speak (missing `.onnx.json`, file moved), the Windows voice reads the answer instead, and **Test voice** tells you why.
+- Already have Piper installed? Put its path in `settings.json` as `voice.piperExe`.
+- Training your own Piper voice needs 16-bit mono WAV clips at 22,050 Hz (1 to 15 seconds each) plus a `metadata.csv` with `clipname|exact words` lines. A few hundred clips are enough when you start from an existing Piper voice.
 
 ---
 
@@ -1528,6 +1550,7 @@ flowchart TB
 | `src/renderer/buddy-moods.js` | Picks the mood: sleep, idle moods, reactions, tool moods, focus mode |
 | `src/renderer/theme.js` · `look.js` | Colors, and fonts/bubbles/glass/background |
 | `src/renderer/voice.js` · `babble.js` · `stt.mjs` | Sounds, talking, babble voice, Whisper |
+| `src/local/piper.js` | 🎙️ Your own voice: downloads and runs piper.exe |
 | `src/renderer/player.js` | The music player bar |
 | `src/renderer/mini.*` | The floating buddy and its mini chat |
 | `.github/workflows/build-windows.yml` | Builds the installer on GitHub |
@@ -1566,7 +1589,7 @@ flowchart TB
 |-------|-------|
 | 📄 Make documents | Create Word/Excel/PowerPoint/PDF files, read scanned PDFs (OCR via the vision model) |
 | ⏱️ Automations | Scheduled routines ("every Friday, summarize my week"), send email with approval |
-| 🗣️ Voice upgrade | Natural local voice (Piper/Kokoro), "Hey cat" wake word |
+| 🗣️ Voice upgrade | "Hey cat" wake word (your own Piper voice is done) |
 
 ---
 
