@@ -314,6 +314,107 @@ async function searchTool({ query }) {
   return hits.map((h) => `From "${path.basename(h.file)}":\n${h.text}`).join('\n\n---\n\n');
 }
 
+// ---------- 🖼️ Pictures kept in memory ----------
+//
+//   you send a picture ──► chat copy in <app data>/attachments  (deleted after 30 days,
+//        │                                                       and no tool can browse it)
+//        │ "remember this picture"
+//        ▼
+//   memory_save_image ──► copy in <memory folder>/Pictures/2026-12-17 black cat peeking img_d9598512.png
+//                         + a line in Memories.md:  - 2026-12-17 · 🖼️ Picture img_d9598512: black cat… (Pictures/….png)
+//        │                  (so memory_search and auto-recall find it by meaning)
+//        ▼
+//   "show me that picture" ──► memory_show_image ──► the picture card in the chat (Open / Folder / Copy)
+//
+// ctx.getImage(ref) → an attachment { id, name, path, kind } ("last" = the newest one)
+// ctx.showPicture(file, caption) → shows it in the chat; returns an id draw_image can start from
+
+const IMAGE_FILE = /\.(png|jpe?g|webp|gif|bmp)$/i;
+function picturesDir() {
+  const dir = path.join(memoryDir(), 'Pictures');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+function keptPictures() {
+  try {
+    return fs.readdirSync(picturesDir()).filter((f) => IMAGE_FILE.test(f))
+      .map((f) => ({ file: path.join(picturesDir(), f), name: f, time: fs.statSync(path.join(picturesDir(), f)).mtimeMs }))
+      .sort((a, b) => b.time - a.time);
+  } catch { return []; }
+}
+// Is this file one of the kept pictures? (The chat's Open / Folder / Copy buttons may use it.)
+function isKeptPicture(file) {
+  try {
+    const rel = path.relative(path.resolve(picturesDir()), path.resolve(String(file)));
+    return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel) && IMAGE_FILE.test(String(file));
+  } catch { return false; }
+}
+
+function saveImage({ image = 'last', about }) {
+  about = String(about || '').replace(/\s+/g, ' ').trim();
+  if (!about) throw new Error('Say what the picture shows (about), so I can find it again later.');
+  if (about.length > 300) about = about.slice(0, 300);
+  const a = ctx.getImage?.(String(image || 'last').trim());
+  if (!a || a.kind !== 'image' || !fs.existsSync(a.path)) {
+    throw new Error(`I can't find the picture "${image}". Use the id from the [Attached picture: … id img_…] line, or "last".`);
+  }
+  const already = keptPictures().find((p) => p.name.includes(a.id));
+  const slug = about.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').slice(0, 8).join(' ') || 'picture';
+  const name = already ? already.name : `${today()} ${slug} ${a.id}${path.extname(a.path).toLowerCase() || '.png'}`;
+  if (!already) fs.copyFileSync(a.path, path.join(picturesDir(), name));
+  const line = `🖼️ Picture ${a.id}: ${about} (file: Pictures/${name})`;
+  const lines = memoryLines();
+  if (!lines.some((l) => l.includes(`Picture ${a.id}:`))) {
+    const file = memoriesFile();
+    if (!fs.existsSync(file)) fs.writeFileSync(file, '# Memories\n\nThings the cat remembers about you. Edit or delete any line.\n\n');
+    fs.appendFileSync(file, `- ${today()} · ${line}\n`);
+    scheduleIndex();
+  }
+  return `Kept the picture for good as ${path.join(picturesDir(), name)} and remembered: ${about}. ` +
+    `To show it later, call memory_show_image with "${a.id}" or words about it.`;
+}
+
+// Find a kept picture by id, file name or words; or a recent chat picture by id.
+function findPicture(query) {
+  const q = String(query || '').trim();
+  const kept = keptPictures();
+  if (!q || /^(last|latest|newest|recent)$/i.test(q)) return kept[0] ? { ...kept[0] } : null;
+  const id = /\b(?:img|file)_[0-9a-f]{4,}\b/i.exec(q)?.[0];
+  if (id) {
+    const hit = kept.find((p) => p.name.includes(id));
+    if (hit) return hit;
+    const a = ctx.getImage?.(id);
+    if (a?.kind === 'image' && fs.existsSync(a.path)) return { file: a.path, name: a.name, chatCopy: true };
+  }
+  // Words: score file names and the 🖼️ lines in Memories.md.
+  const words = q.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !['the', 'and', 'picture', 'image', 'photo', 'that', 'this', 'with'].includes(w));
+  const about = {};
+  for (const l of memoryLines()) {
+    const m = /Picture (\S+): (.*) \(file: Pictures\/(.+)\)\s*$/.exec(l);
+    if (m) about[m[3]] = m[2];
+  }
+  const scored = kept.map((p) => {
+    const text = `${p.name} ${about[p.name] || ''}`.toLowerCase();
+    return { ...p, score: words.filter((w) => text.includes(w)).length };
+  }).filter((p) => p.score > 0).sort((a, b) => b.score - a.score || b.time - a.time);
+  return scored[0] || null;
+}
+
+function showImage({ image }) {
+  const hit = findPicture(image);
+  if (!hit) {
+    const kept = keptPictures().slice(0, 15).map((p) => `- ${p.name}`);
+    return `No kept picture matches "${image}". ` + (kept.length
+      ? `Kept pictures (newest first):\n${kept.join('\n')}\nCall memory_show_image again with one of these names.`
+      : 'No pictures are kept yet: the user can send one and ask you to remember it (memory_save_image).');
+  }
+  const id = ctx.showPicture?.(hit.file, hit.name);
+  return `Showing ${hit.name} in the chat (with Open / Folder / Copy buttons).` +
+    (hit.chatCopy ? ' It is only a chat copy (deleted after 30 days): offer to keep it with memory_save_image.' : '') +
+    (id ? ` To change it with draw_image, use from_image="${id}".` : '') +
+    ' Reply with ONE short line; do not paste the file path.';
+}
+
 // ---------- What goes into each prompt ----------
 
 // Stable part (same every message, so llama.cpp can reuse its work = faster).
@@ -326,7 +427,9 @@ function stablePrompt() {
   text += '\n\nWhen you learn a lasting fact about the USER (likes, people, projects, routines), save it with memory_save. ' +
     'Don\'t save small talk or things already listed. Use memory_search to look up older memories or notes. ' +
     'Facts about YOU (your name, nicknames, style, running jokes) are not memories: if the user shapes who you are ' +
-    '("call me boss", "be more sarcastic"), add it to your Soul.md with soul_learn (the user is asked first).';
+    '("call me boss", "be more sarcastic"), add it to your Soul.md with soul_learn (the user is asked first). ' +
+    'Pictures: when the user asks you to remember, keep or save a picture they sent, call memory_save_image (a chat picture is ' +
+    'otherwise deleted after 30 days). To show a remembered picture again, call memory_show_image (an id like img_1a2b, or words about it).';
   return text;
 }
 
@@ -358,5 +461,6 @@ function getStatus() {
 
 module.exports = {
   configure, save, forget, soulLearn, soulText, soulName, soulFile, soulTemplate, search, searchTool, buildIndex, scheduleIndex,
-  stablePrompt, recall, getStatus, memoryDir, chunk, cosine, noteLabel
+  stablePrompt, recall, getStatus, memoryDir, chunk, cosine, noteLabel,
+  saveImage, showImage, findPicture, isKeptPicture, picturesDir
 };

@@ -106,10 +106,41 @@ async function readFile({ path: p }) {
   }
   if (st.size > MAX_READ_BYTES) throw new Error(`That file is ${sizeText(st.size)}, too big to read.`);
   const buf = fs.readFileSync(file);
-  if (buf.includes(0)) return `"${path.basename(file)}" isn't a text file, so I can't read it. I can open it for you with pc_open.`;
+  if (buf.includes(0)) {
+    return PICTURE_EXT.test(file)
+      ? `"${path.basename(file)}" is a picture: use pc_look_image to see what's in it (or pc_open to show it to the user).`
+      : `"${path.basename(file)}" isn't a text file, so I can't read it. I can open it for you with pc_open.`;
+  }
   let text = buf.toString('utf8');
   if (text.length > MAX_TEXT) text = text.slice(0, MAX_TEXT) + '\n…(cut off)';
   return { path: file, text };
+}
+
+// 👀 Look at a picture file on the PC: a model that can see (the chat model when it has an
+// mmproj, else the 👀 Vision model) describes it, so the cat can tell what's IN the picture.
+//   path ─► inside an allowed folder, the drawings folder, or kept memory pictures?
+//        ─► copied in as a chat picture (gets an img_ id) ─► the vision model describes it
+const PICTURE_EXT = /\.(png|jpe?g|webp|gif|bmp)$/i;
+async function lookImage({ path: p, question = '' }) {
+  const raw = String(p || '').trim();
+  const images = require('../images');
+  const memory = require('../memory');
+  const attachments = require('../attachments');
+  const safe = (fn, f) => { try { return fn(f); } catch { return false; } };
+  const ours = (f) => safe(images.isOurPicture, f) || safe(memory.isKeptPicture, f);
+  let file;
+  if (raw && ours(raw)) {
+    file = path.resolve(raw);
+    if (fs.existsSync(file) && !ours(fs.realpathSync(file))) throw new Error('That path leads outside the pictures folders.');
+  } else file = checkPath(raw);
+  if (!PICTURE_EXT.test(file)) throw new Error('That isn\'t a picture (png, jpg, webp, gif or bmp). Use pc_read_file for text files.');
+  const st = fs.statSync(file);
+  if (st.isDirectory()) throw new Error('That\'s a folder. Use pc_list_folder to find the picture first.');
+  if (st.size > 25 * 1024 * 1024) throw new Error(`That picture is ${sizeText(st.size)}, too big to look at.`);
+  const a = attachments.get(attachments.addExistingImage(file).id);
+  const seen = await attachments.describeImage(a, question || 'What is in this picture?');
+  return `Looked at ${path.basename(file)} (now picture id ${a.id}: use it with draw_image from_image, or memory_save_image to keep it).\n` +
+    `What the picture shows: ${seen}`;
 }
 
 // Open a file or folder in its normal app, or a web link in your browser.
@@ -148,4 +179,4 @@ async function systemInfo() {
   return info;
 }
 
-module.exports = { configure, checkPath, allowedFolders, listFolder, searchFiles, readFile, open, systemInfo };
+module.exports = { configure, checkPath, allowedFolders, listFolder, searchFiles, readFile, lookImage, open, systemInfo };

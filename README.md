@@ -90,7 +90,7 @@ flowchart TB
 2. The cat adds its personality, your newest memories and notes that match by meaning.
 3. llama.cpp answers in words, **or** asks to use a tool (like `calendar_list_events`).
 4. If the tool changes something, a **Yes/No** pop-up asks you first.
-5. The tool's result goes back to the model, and it answers (up to 6 tool rounds per message).
+5. The tool's result goes back to the model, and it answers (up to 8 tool rounds per message).
 
 **Model policy:** the cat always starts on a model on your PC. Cloud models (☁️ Claude) and cloud services (☁️ Meshy) are opt-in, are never picked for you, and say so before they send anything.
 
@@ -511,7 +511,14 @@ every message the model gets ONE text:
      Memories.md  ─► what Neko KNOWS (facts about you; grows; the cat writes it)
      ```
      The first time, Soul.md is made from a default soul, your Settings personality (if you changed it) and the lines from the old `Personality - Angry Blob Cat.md` (that file isn't read anymore; delete it when you like). If Soul.md is missing or empty, the Settings personality box is the backup. `memory_save` refuses facts like "User's name is Neko", because that's the cat's name.
-2. **Tools:** `memory_save`, `memory_search`, `memory_forget`, `soul_learn`.
+2. **Tools:** `memory_save`, `memory_search`, `memory_forget`, `soul_learn`, `memory_save_image`, `memory_show_image`.
+   - 🖼️ **Pictures (v0.54):** pictures you send in the chat are only kept 30 days. Say "remember this picture" and the cat keeps a copy in `<your vault>/Angry Blob Cat/Pictures/` plus a `🖼️ Picture img_…` line in Memories.md. "Show me the cat picture I sent" finds it again (by id or by words) and shows it in the chat.
+     ```
+     you send a picture ─► "remember it" ─► memory_save_image ─► Pictures/2026-12-17 black cat … img_d9598512.png
+                                                              └► Memories.md: 🖼️ Picture img_d9598512: black cat …
+     "show me that picture" ─► memory_show_image ─► picture card in the chat (Open / Folder / Copy)
+     ```
+   - 👀 `pc_look_image` lets the cat **see** a picture file in your allowed PC folders (the vision model describes it), not just open it for you.
 3. **RAG (search by meaning):**
    ```
    your notes ──► chunks ──► EmbeddingGemma (llama-server :9932) turns each into numbers (its meaning)
@@ -1468,7 +1475,7 @@ flowchart TB
 3. The model answers with a tool request: `calendar_list_events { days: 2 }`. If it *writes* the call as text instead, `providers.js` rescues it.
 4. `tools.js` runs it (asking Yes/No first if it changes something).
 5. The result goes back to the model.
-6. The model answers in words (up to 6 tool rounds per message).
+6. The model answers in words (up to 8 tool rounds per message).
 
 ### File map
 

@@ -203,14 +203,14 @@ function toOpenAI(messages) {
 //     data: {"choices":[{"delta":{"content":"Hel"}}]}
 //     data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"q"}}]}}]}
 //     data: [DONE]
-async function chatOpenAI({ s, name, messages, tools, onToken, signal }) {
+async function chatOpenAI({ s, name, messages, tools, knownTools, onToken, signal }) {
   const body = { model: name, messages: toOpenAI(messages), stream: true };
   if (tools?.length) body.tools = tools;
   const res = await fetch(`${trimUrl(s.providers.openai.baseUrl)}/chat/completions`, {
     method: 'POST', headers: openaiHeaders(), body: JSON.stringify(body), signal
   });
   if (!res.ok) throw new Error(`The model server answered ${res.status}: ${await res.text()}`);
-  return withRescue(await readOpenAIStream(res.body, tools?.length ? toolTextFilter(onToken) : onToken), tools);
+  return withRescue(await readOpenAIStream(res.body, toolTextFilter(onToken)), tools, knownTools);
 }
 
 // ---------- Provider: 🦙 llama.cpp (this PC, the default and only local AI) ----------
@@ -235,7 +235,7 @@ function closestEffort(wanted, errorText) {
   return '';
 }
 
-async function chatLlamaCpp({ s, name, messages, tools, onToken, signal, think }) {
+async function chatLlamaCpp({ s, name, messages, tools, knownTools, onToken, signal, think }) {
   const body = { model: name, messages: toOpenAI(messages), stream: true, ...llamacpp.thinkFields(think) };
   const fixKey = `${name}|${body.reasoning_effort || ''}`;
   if (effortFix.has(fixKey)) {
@@ -246,7 +246,7 @@ async function chatLlamaCpp({ s, name, messages, tools, onToken, signal, think }
   // 🦀 Tauri preview: Rust posts, reads the stream, hides/rescues written tool calls
   // and remembers refused thinking levels itself (src-tauri/src/chat.rs).
   if (rust.ready()) {
-    const toolNames = (tools || []).map((t) => t.function?.name).filter(Boolean);
+    const toolNames = [...new Set([...(tools || []).map((t) => t.function?.name).filter(Boolean), ...(knownTools || [])])];
     return rust.chatStream({ url: llamaUrl(s), body, toolNames, onToken, signal });
   }
   const post = () => fetch(`${llamaUrl(s)}/v1/chat/completions`, {
@@ -262,7 +262,7 @@ async function chatLlamaCpp({ s, name, messages, tools, onToken, signal, think }
     res = await post();
   }
   if (!res.ok) throw new Error(`llama.cpp answered ${res.status}: ${await res.text()}`);
-  return withRescue(await readOpenAIStream(res.body, tools?.length ? toolTextFilter(onToken) : onToken), tools);
+  return withRescue(await readOpenAIStream(res.body, toolTextFilter(onToken)), tools, knownTools);
 }
 
 // 🦀 For the Tauri preview's Rust chat loop (src-tauri/src/chat.rs): the request it sends
@@ -347,11 +347,21 @@ function toolTextFilter(onToken) {
 }
 
 // Use the rescue when the server found no real tool call.
-function withRescue(reply, tools) {
-  if (reply.toolCalls.length || !tools?.length) return reply;
-  const names = tools.map((t) => t.function?.name).filter(Boolean);
-  const rescued = rescueToolCalls(reply.content, names);
-  return rescued ? { ...reply, ...rescued, rescued: true } : reply;
+//   tools = what we offered this round
+//   known = every switched-on tool's name (the model may call one we left out this round,
+//           like obsidian_status when the message didn't say "notes"; runTool still checks it's on)
+// A written call we can't run (tool switched off, or no tools this round) is cut out of the
+// answer, so the chat never ends on raw <tool_call> tags. `strayTool` says what was cut.
+function withRescue(reply, tools, known = []) {
+  if (reply.toolCalls.length) return reply;
+  const names = [...new Set([...(tools || []).map((t) => t.function?.name).filter(Boolean), ...(known || [])])];
+  const rescued = names.length ? rescueToolCalls(reply.content, names) : null;
+  if (rescued) return { ...reply, ...rescued, rescued: true };
+  const text = String(reply.content || '');
+  const start = text.search(TOOL_TEXT);
+  if (start < 0) return reply;
+  const stray = /<function=([\w.-]+)>/.exec(text)?.[1] || /"name"\s*:\s*"([\w.-]+)"/.exec(text.slice(start))?.[1] || 'a tool';
+  return { ...reply, content: text.slice(0, start).trim(), strayTool: stray };
 }
 
 async function readOpenAIStream(stream, onToken = () => {}) {

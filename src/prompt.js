@@ -100,7 +100,8 @@ function buildSystemPrompt(s, enabled, allowed = enabled) {
     (off.length ? ` Switched off now (no tools; turn on in Settings -> Services): ${off.join(', ')}.` : '');
   if (enabled.pc) {
     text += '\n\nYou can look at files on the user\'s PC with the pc_ tools, only inside folders they allowed. ' +
-      'Call pc_allowed_folders first to learn the full paths. You cannot delete files or run programs (except Python, with the code_run_ tools, which ask first).';
+      'Call pc_allowed_folders first to learn the full paths. You cannot delete files or run programs (except Python, with the code_run_ tools, which ask first). ' +
+      'To see what is IN a picture file, use pc_look_image (pc_open only shows it to the user).';
   }
   if (enabled.code) {
     text += '\n\nYou CAN create and edit files in the allowed folders with code_write_file and code_edit_file. ' +
