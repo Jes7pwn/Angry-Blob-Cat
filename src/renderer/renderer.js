@@ -1480,6 +1480,10 @@ function fillVoiceList(selected) {
   $('voiceName').value = list.some((v) => v.name === selected) ? selected : '';
 }
 
+// 🎙️ Piper: the picked .onnx is kept here until you press Save.
+let piperModel = '';
+let piperExe = ''; // your own piper.exe, set in settings.json only
+
 async function fillSoundTab(s) {
   $('notifyReplies').checked = s.alerts.notifyReplies;
   $('notifyActions').checked = s.alerts.notifyActions;
@@ -1488,7 +1492,10 @@ async function fillSoundTab(s) {
   await showSoundRows(s);
 
   $('speakOn').checked = s.voice.speak;
-  $('voiceStyle').value = s.voice.style === 'words' ? 'words' : 'babble';
+  $('voiceStyle').value = ['words', 'piper'].includes(s.voice.style) ? s.voice.style : 'babble';
+  piperModel = s.voice.piperModel || '';
+  piperExe = s.voice.piperExe || '';
+  showPiper();
   $('shorten').checked = !!s.voice.shorten;
   showVoiceStyle();
   fillVoiceList(s.voice.name);
@@ -1507,11 +1514,48 @@ async function fillSoundTab(s) {
 }
 // Babble has no Windows voice to pick; "words" has no shorten option.
 function showVoiceStyle() {
-  const babble = $('voiceStyle').value === 'babble';
-  $('voiceNameRow').hidden = babble;
+  const style = $('voiceStyle').value;
+  const babble = style === 'babble';
+  $('voiceNameRow').hidden = style !== 'words';
   $('shortenRow').hidden = !babble;
-  $('voiceMore').hidden = babble;
+  $('voiceMore').hidden = style !== 'words';
+  $('piperBox').hidden = style !== 'piper';
+  // A Piper voice has its own pitch (set it when you make the voice).
+  $('charPitch').closest('label').hidden = style === 'piper';
+  $('voicePitch').closest('label').hidden = style === 'piper';
+  if (style === 'piper') showPiper();
 }
+
+async function showPiper() {
+  const st = await window.assistant.piperStatus({ piperModel, piperExe });
+  $('piperEngine').textContent = st.engine ? '✅ Engine: ready' : '⚠️ Engine: not installed';
+  $('piperInstall').hidden = st.engine;
+  $('piperModelName').textContent = !st.model ? 'Voice: none picked'
+    : st.modelOk ? `✅ Voice: ${st.modelName}${st.sampleRate ? ` (${st.sampleRate} Hz)` : ''}`
+    : `⚠️ ${st.modelError}`;
+  $('piperModelName').title = st.model || '';
+}
+$('piperInstall').addEventListener('click', async () => {
+  const btn = $('piperInstall');
+  btn.disabled = true;
+  btn.textContent = '⬇️ Downloading… 0%';
+  const r = await window.assistant.piperInstall();
+  btn.disabled = false;
+  btn.textContent = '⬇️ Get Piper engine';
+  if (!r.ok) $('settingsNote').textContent = `Piper download failed: ${r.error}`;
+  showPiper();
+});
+window.assistant.onPiperProgress((pct) => {
+  if ($('piperInstall').disabled) $('piperInstall').textContent = `⬇️ Downloading… ${pct}%`;
+});
+$('piperChoose').addEventListener('click', async () => {
+  const r = await window.assistant.piperChoose();
+  if (r.canceled) return;
+  if (!r.ok) { $('settingsNote').textContent = r.error; return; }
+  piperModel = r.model;
+  $('settingsNote').textContent = 'Voice picked. Press ▶ Test voice to hear it, then Save.';
+  showPiper();
+});
 $('voiceStyle').addEventListener('change', showVoiceStyle);
 $('sttEngine').addEventListener('change', () => { $('sttModelRow').hidden = $('sttEngine').value !== 'whisper'; });
 $('charPitch').addEventListener('change', () => { $('voicePitch').disabled = $('charPitch').checked; });
@@ -1532,6 +1576,8 @@ function readSoundTab() {
       style: $('voiceStyle').value,
       shorten: $('shorten').checked,
       name: $('voiceName').value,
+      piperModel,
+      piperExe,
       rate: Number($('voiceRate').value),
       pitch: $('charPitch').checked ? 0 : Number($('voicePitch').value)
     },
@@ -1547,7 +1593,8 @@ function readSoundTab() {
 // ▶ Test voice: uses what's on screen right now, before you save.
 $('testVoice').addEventListener('click', () => {
   const name = (window.CHARACTERS[editedCharacter] || window.CHARACTERS.cat).name;
-  window.voice.speak(`Hi! I'm ${name}. This is how I sound.`, { force: true, override: readSoundTab().voice, character: editedCharacter });
+  window.voice.speak(`Hi! I'm ${name}. This is how I sound.`, { force: true, override: readSoundTab().voice, character: editedCharacter })
+    .then((r) => { if (r && !r.ok && r.error) $('settingsNote').textContent = `Custom voice didn't work (${r.error}), so you heard the Windows voice.`; });
 });
 
 

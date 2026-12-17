@@ -2,7 +2,7 @@
 
 <!-- Made by `node scripts/ipc-contract.js`. Do not edit by hand: `npm test` checks it. -->
 
-Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 134 bridge functions over 132 channels.
+Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 140 bridge functions over 138 channels.
 Stage 1 of the Rust plan (Tauri) must answer each of these the same way, so nothing on screen notices the change.
 
 ```
@@ -11,7 +11,7 @@ invoke('models:list') ── asks, waits ──► ipcMain.handle('models:list')
 on('chat:token')      ◄── pushed ─────── webContents.send('chat:token')
 ```
 
-## Asks and waits for an answer (106)
+## Asks and waits for an answer (111)
 
 The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[tauri::command]`.
 
@@ -103,6 +103,11 @@ The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[taur
 | `sound:info` | `soundInfo` | src/main.js |
 | `sound:choose` | `chooseSound` | src/main.js |
 | `sound:reset` | `resetSound` | src/main.js |
+| `voice:piperStatus` | `piperStatus` | src/main.js |
+| `voice:piperInstall` | `piperInstall` | src/main.js |
+| `voice:piperChoose` | `piperChoose` | src/main.js |
+| `voice:piperSay` | `piperSay` | src/main.js |
+| `voice:piperStop` | `piperStop` | src/main.js |
 | `look:background` | `getBackground` | src/main.js |
 | `look:chooseBackground` | `chooseBackground` | src/main.js |
 | `look:clearBackground` | `clearBackground` | src/main.js |
@@ -124,7 +129,7 @@ The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[taur
 | `update:check` | `checkForUpdates` | src/main.js |
 | `update:install` | `installUpdate` | src/main.js |
 
-## Pushed by the engine (28)
+## Pushed by the engine (29)
 
 The engine calls `webContents.send`; the screen listens with `ipcRenderer.on`. In Tauri: `emit` + `listen`.
 
@@ -150,6 +155,7 @@ The engine calls `webContents.send`; the screen listens with `ipcRenderer.on`. I
 | `mini:clear` | `onMiniClear` | src/main.js |
 | `buddy:scoot` | `onScoot` | src/main.js |
 | `sound:play` | `onPlaySound` | src/alerts.js |
+| `voice:piperProgress` | `onPiperProgress` | src/main.js |
 | `look:changed` | `onLookChanged` | src/main.js |
 | `music:state` | `onMusicState` | src/main.js |
 | `chat:image` | `onImage` | src/main.js |

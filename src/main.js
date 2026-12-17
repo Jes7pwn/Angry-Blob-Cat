@@ -63,6 +63,7 @@ const video = require('./video');
 const preview3d = require('./preview3d');
 const blender = require('./local/blender');
 const meshy = require('./meshy');
+const piper = require('./local/piper'); // 🎙️ custom voice (Piper .onnx)
 // 🧠 The system prompt and which services are on now
 const { PERSONAS, SERVICE_LABELS, buildSystemPrompt, enabledServices } = require('./prompt');
 preview3d.registerScheme(); // 🧊 must happen before the app is ready
@@ -1107,6 +1108,33 @@ ipcMain.handle('sound:choose', async (_event, name) => {
 });
 ipcMain.handle('sound:reset', (_event, name) => { alerts.resetSound(name); return alerts.soundInfo(); });
 
+// ---------- IPC: 🎙️ custom voice (Piper, src/local/piper.js) ----------
+//   Settings: "Get Piper engine" -> voice:piperInstall, "Choose .onnx…" -> voice:piperChoose
+//   Talking:  voice.js -> voice:piperSay(sentence, overrides) -> data: URL of a .wav
+ipcMain.handle('voice:piperStatus', (_event, override) => piper.status({ ...settings.load().voice, ...(override || {}) }));
+ipcMain.handle('voice:piperInstall', async (event) => {
+  try {
+    await piper.install((pct) => { if (event.sender && !event.sender.isDestroyed()) event.sender.send('voice:piperProgress', pct); });
+    return { ok: true, ...piper.status(settings.load().voice) };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+ipcMain.handle('voice:piperChoose', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: 'Choose your Piper voice (.onnx)',
+    filters: [{ name: 'Piper voice', extensions: ['onnx'] }],
+    properties: ['openFile']
+  });
+  if (canceled || !filePaths[0]) return { ok: false, canceled: true };
+  const check = piper.checkModel(filePaths[0]);
+  if (!check.ok) return check;
+  piper.stop(); // the next sentence starts piper with the new voice
+  return { ok: true, model: filePaths[0], ...check };
+});
+ipcMain.handle('voice:piperSay', (_event, text, override) => piper.say(text, { ...settings.load().voice, ...(override || {}) }));
+ipcMain.handle('voice:piperStop', () => { piper.stop(); });
+
 // ---------- IPC: voice input model files ----------
 // The speech model is downloaded once and kept in %APPDATA%\desktop-assistant\models.
 const modelsDir = () => path.join(app.getPath('userData'), 'models');
@@ -1712,6 +1740,7 @@ app.whenReady().then(() => {
   meshy.configure({ getKey: () => providers.readKey('meshy'), folder: models3dFolder, checkPath: pc.checkPath, show: preview3d.showFile,
     onPicture: show3dPicture, getSignal: () => currentChat?.signal });
 
+  piper.configure(app.getPath('userData'));
   alerts.configure({
     settings,
     getWin: () => win,
@@ -1794,7 +1823,7 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => { quitting = true; music.setQuitting(); music.flushCookies(); });
-app.on('will-quit', () => { globalShortcut.unregisterAll(); mcp.stop().catch(() => {}); llamaServer.stop().catch(() => {}); });
+app.on('will-quit', () => { globalShortcut.unregisterAll(); piper.stop(); mcp.stop().catch(() => {}); llamaServer.stop().catch(() => {}); });
 
 // Keep running in the tray even when the window is hidden.
 app.on('window-all-closed', () => {});

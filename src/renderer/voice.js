@@ -6,10 +6,12 @@
 //   2. Talking         window.voice.speak(text)   (Windows' own voices)
 //   3. Microphone      window.voice.startListening() / stopListening()
 //
-// Talking has two styles:
+// Talking has three styles:
 //   babble -> cute animal gibberish (babble.js), the default
 //   words  -> real words with the "Web Speech" voices that come with Windows
-// (Settings -> Time & language -> Speech has more to download).
+//             (Settings -> Time & language -> Speech has more to download)
+//   piper  -> your own voice: a Piper .onnx model, run by piper.exe on your PC
+//             (src/local/piper.js). If it can't speak, the Windows voice takes over.
 // Each character has its own pitch: the cat is higher, the skunk lower.
 // ------------------------------------------------------------
 
@@ -72,7 +74,7 @@ async function speak(text, { force = false, override = null, character = null } 
   if (!words) return;
 
   // Animal babble (babble.js): made right here, follows the letters.
-  if (v0.style !== 'words' && window.babble) {
+  if (v0.style !== 'words' && v0.style !== 'piper' && window.babble) {
     window.babble.speak(words, {
       pitch,
       speed: v0.rate || 1,
@@ -84,7 +86,21 @@ async function speak(text, { force = false, override = null, character = null } 
     return;
   }
 
-  // Real words: a Windows voice.
+  // Your own voice: Piper.
+  if (v0.style === 'piper') {
+    const r = await speakPiper(words, v0);
+    if (r.ok || r.stopped) return r;
+    console.warn('Piper voice failed, using the Windows voice:', r.error);
+    speakWindows(words, v0, pitch);
+    return r; // { ok: false, error } so "Test voice" can show why
+  }
+
+  speakWindows(words, v0, pitch);
+  return { ok: true };
+}
+
+// Real words: a Windows voice.
+function speakWindows(words, v0, pitch) {
   if (!window.speechSynthesis) return;
   const u = new SpeechSynthesisUtterance(words);
   const v = voices().find((x) => x.name === v0.name);
@@ -97,11 +113,72 @@ async function speak(text, { force = false, override = null, character = null } 
   speechSynthesis.speak(u);
 }
 
+// ---------- Piper: your own voice ----------
+//
+//   "Hi! I'm Neko. How are you?"
+//      -> sentences: ["Hi! I'm Neko.", "How are you?"]
+//      -> piper makes sentence 1 -> plays it, while piper makes sentence 2
+//   So the voice starts after the first sentence, not after the whole answer.
+
+let piperRun = 0;        // bumps on stop, so an old answer stops talking
+let piperAudio = null;   // the <audio> playing right now
+
+function sentences(text) {
+  const parts = text.match(/[^.!?…]+[.!?…]+["')\]]*\s*|[^.!?…]+$/g) || [text];
+  const out = [];
+  for (const p of parts.map((x) => x.trim()).filter(Boolean)) {
+    // Glue very short bits together, and cut very long ones at commas.
+    if (out.length && (out[out.length - 1].length < 40 || p.length < 12) && out[out.length - 1].length + p.length < 240) out[out.length - 1] += ` ${p}`;
+    else if (p.length > 400) out.push(...(p.match(/.{1,300}(?:[,;:]\s|\s|$)/g) || [p]).map((x) => x.trim()).filter(Boolean));
+    else out.push(p);
+  }
+  return out;
+}
+
+function playClip(url, run) {
+  return new Promise((resolve) => {
+    if (run !== piperRun) return resolve(false);
+    const audio = new Audio(url);
+    piperAudio = audio;
+    audio.volume = Math.min(1, Math.max(0, (settingsCache?.alerts?.volume ?? 0.6) + 0.2));
+    const end = (ok) => { if (piperAudio === audio) piperAudio = null; resolve(ok); };
+    audio.onended = () => end(true);
+    audio.onerror = () => end(false);
+    audio.onpause = () => { if (!audio.ended) end(false); };
+    audio.play().catch(() => end(false));
+  });
+}
+
+async function speakPiper(words, v0) {
+  const run = ++piperRun;
+  const parts = sentences(words);
+  const override = { piperModel: v0.piperModel, piperExe: v0.piperExe, rate: v0.rate };
+  const make = (i) => window.assistant.piperSay(parts[i], override);
+  let next = make(0);
+  let talking = false;
+  try {
+    for (let i = 0; i < parts.length; i++) {
+      const r = await next;
+      if (run !== piperRun) return { ok: true, stopped: true };
+      if (!r?.ok) return talking ? { ok: true } : { ok: false, error: r?.error || 'Piper did not answer.' };
+      if (i + 1 < parts.length) next = make(i + 1); // make the next sentence while this one plays
+      if (!talking) { talking = true; onTalk(true); }
+      const played = await playClip(r.audio, run);
+      if (!played) return { ok: true, stopped: run !== piperRun };
+    }
+    return { ok: true };
+  } finally {
+    if (talking && run === piperRun) onTalk(false);
+  }
+}
+
 function isSpeaking() {
-  return !!(window.speechSynthesis?.speaking || window.babble?.isSpeaking());
+  return !!(window.speechSynthesis?.speaking || window.babble?.isSpeaking() || piperAudio);
 }
 
 function stopSpeaking() {
+  piperRun++;
+  if (piperAudio) { piperAudio.pause(); piperAudio = null; }
   window.babble?.stop();
   if (window.speechSynthesis) speechSynthesis.cancel();
   onTalk(false);
@@ -200,6 +277,7 @@ window.voice = {
   stopSpeaking,
   isSpeaking,
   voices,
+  sentences,
   setTalkHandler: (fn) => { onTalk = fn; },
   startListening,
   stopListening,

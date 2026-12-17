@@ -138,6 +138,14 @@ contextBridge.exposeInMainWorld('assistant', {
   resetSound: (name) => ipcRenderer.invoke('sound:reset', name),
   onPlaySound: (callback) => ipcRenderer.on('sound:play', (_event, name) => callback(name)),
 
+  // 🎙️ Custom voice (Piper)
+  piperStatus: (override) => ipcRenderer.invoke('voice:piperStatus', override),
+  piperInstall: () => ipcRenderer.invoke('voice:piperInstall'),
+  piperChoose: () => ipcRenderer.invoke('voice:piperChoose'),
+  piperSay: (text, override) => ipcRenderer.invoke('voice:piperSay', text, override),
+  piperStop: () => ipcRenderer.invoke('voice:piperStop'),
+  onPiperProgress: (callback) => ipcRenderer.on('voice:piperProgress', (_event, pct) => callback(pct)),
+
   // Look (fonts, bubbles, glass, background picture)
   getBackground: () => ipcRenderer.invoke('look:background'),
   chooseBackground: () => ipcRenderer.invoke('look:chooseBackground'),
