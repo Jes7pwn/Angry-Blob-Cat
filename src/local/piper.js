@@ -111,6 +111,30 @@ async function doInstall(onProgress) {
   return bundledExe();
 }
 
+// ---------- Voices made with the newer Piper trainer ----------
+//
+// Voices trained with Piper's newer Python trainer (piper1-gpl) list a few
+// extra two-letter sounds (aɪ, aʊ, ɔɪ, eɪ, oʊ) in name.onnx.json. The engine
+// we run (the last Windows build) stops with "Phonemes must be one codepoint".
+// Those extra sounds are never produced by this engine anyway, so we give it a
+// cleaned copy of the .json (in %APPDATA%\desktop-assistant\piper\configs)
+// and leave your own file alone.
+function engineConfig(model) {
+  const config = `${model}.json`;
+  let c;
+  try { c = JSON.parse(fs.readFileSync(config, 'utf8')); } catch { return config; }
+  const map = c.phoneme_id_map || {};
+  const multi = Object.keys(map).filter((k) => [...k].length !== 1);
+  if (!multi.length) return config;
+  for (const k of multi) delete map[k];
+  const dir = path.join(baseDir, 'configs');
+  fs.mkdirSync(dir, { recursive: true });
+  const hash = require('crypto').createHash('sha1').update(model).digest('hex').slice(0, 8);
+  const out = path.join(dir, `${path.basename(model, '.onnx')}-${hash}.onnx.json`);
+  fs.writeFileSync(out, JSON.stringify(c));
+  return out;
+}
+
 // ---------- Speaking ----------
 
 let proc = null;   // { child, key, waiting: [{ resolve, reject, file }], stdoutBuf, timer }
@@ -139,7 +163,7 @@ function start(exe, model, rate) {
   if (proc && proc.key === key && proc.child.exitCode === null) return proc;
   stop();
   fs.mkdirSync(outDir(), { recursive: true });
-  const child = spawn(exe, ['--model', model, '--json-input', '--length_scale', lengthScale(rate), '--sentence_silence', '0.15'], {
+  const child = spawn(exe, ['--model', model, '--config', engineConfig(model), '--json-input', '--length_scale', lengthScale(rate), '--sentence_silence', '0.15'], {
     cwd: path.dirname(exe),
     windowsHide: true,
     stdio: ['pipe', 'pipe', 'pipe']
@@ -208,4 +232,4 @@ function withTimeout(promise, ms) {
   ]).finally(() => clearTimeout(t));
 }
 
-module.exports = { configure, status, checkModel, install, say, stop, lengthScale, exePath };
+module.exports = { configure, status, checkModel, install, say, stop, lengthScale, exePath, engineConfig };

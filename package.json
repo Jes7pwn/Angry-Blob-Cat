@@ -1,6 +1,6 @@
 {
   "name": "angry-blob-cat",
-  "version": "0.55.0",
+  "version": "0.55.1",
   "description": "Angry Blob Cat: a grumpy-but-helpful chibi desktop assistant that runs on a local llama.cpp model.",
   "main": "src/main.js",
   "scripts": {

@@ -24,6 +24,19 @@ test('a voice needs both name.onnx and name.onnx.json', () => {
   assert.deepStrictEqual(piper.checkModel(onnx), { ok: true, sampleRate: 22050, speakers: 1 });
 });
 
+test('voices from the newer trainer get a cleaned .json the old engine can read', () => {
+  const onnx = path.join(tmp, 'newvoice.onnx');
+  fs.writeFileSync(onnx, 'fake');
+  const cfg = { audio: { sample_rate: 22050 }, phoneme_id_map: { _: [0], a: [14], 'aɪ': [161], 'oʊ': [165] } };
+  fs.writeFileSync(`${onnx}.json`, JSON.stringify(cfg));
+  const out = piper.engineConfig(onnx);
+  assert.notStrictEqual(out, `${onnx}.json`);
+  assert.deepStrictEqual(Object.keys(JSON.parse(fs.readFileSync(out, 'utf8')).phoneme_id_map), ['_', 'a']);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(`${onnx}.json`, 'utf8')), cfg); // yours is untouched
+  // An old-style voice is used as it is.
+  assert.strictEqual(piper.engineConfig(path.join(tmp, 'neko.onnx')), path.join(tmp, 'neko.onnx.json'));
+});
+
 test('the Speed slider turns into Piper length_scale (faster = smaller)', () => {
   assert.strictEqual(piper.lengthScale(1), '1');
   assert.strictEqual(piper.lengthScale(2), '0.5');
