@@ -1353,6 +1353,7 @@ answer ─► cut into sentences ─► piper.exe (on your PC) ─► .wav ─�
 
 ![Piper voice settings](docs/images/piper-voice.png)
 
+- What gets read aloud is cleaned first: code blocks become "I put some code on screen", code-ish bits, emojis and symbols (`; \ / { } <>`) are skipped, and links, file paths and emails become "a link", "a file path", "an email address". This works for every voice style.
 - If the voice can't speak (missing `.onnx.json`, file moved), the Windows voice reads the answer instead, and **Test voice** tells you why.
 - Already have Piper installed? Put its path in `settings.json` as `voice.piperExe`.
 - Training your own Piper voice needs 16-bit mono WAV clips at 22,050 Hz (1 to 15 seconds each) plus a `metadata.csv` with `clipname|exact words` lines. A few hundred clips are enough when you start from an existing Piper voice.

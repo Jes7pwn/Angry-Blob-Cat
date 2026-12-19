@@ -3,7 +3,7 @@
 # JavaScript engine in a hidden Node.js helper (src/host/node-host.js).
 [package]
 name = "angry-blob-cat"
-version = "0.55.1"
+version = "0.55.2"
 description = "Angry Blob Cat (Tauri shell)"
 authors = ["Jes7pwn"]
 license = "MIT"
