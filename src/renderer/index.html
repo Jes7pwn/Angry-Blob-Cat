@@ -636,11 +636,12 @@
           <label class="check"><input type="checkbox" id="voiceLinesOn" /> Play my own clips ("Mrrp") on moods and in spoken answers</label>
           <div class="row left">
             <button type="button" id="voiceLinesOpen">📂 Open voice-lines folder</button>
+            <button type="button" id="voiceLinesSoul" title="Say when each clip is used, in the Voice lines section of Soul.md">✏️ Describe clips in Soul.md</button>
             <button type="button" id="voiceLinesRefresh" title="Look for new clips">🔄</button>
           </div>
           <div id="voiceLineRows"><!-- one row per cue folder, filled in by renderer.js --></div>
           <label>Seconds before the same clip can play again <input type="number" id="voiceLinesCooldown" min="0" max="600" step="1" /></label>
-          <p class="note">One folder per moment: <b>greet</b>, <b>purr</b>, <b>love</b>, <b>happy</b>, <b>grabbed</b>, <b>angry</b>, <b>startled</b>, <b>dizzy</b>, <b>sleep</b>, <b>wake</b>, <b>done</b>, <b>error</b>. Put short .wav / .mp3 / .ogg clips in it (2+ = picked at random). Any other folder name, like <b>mrrp</b>, can be used in answers: with "Read answers aloud" on, the cat writes *mrrp* and your clip plays there.</p>
+          <p class="note">One folder per moment: <b>greet</b>, <b>purr</b>, <b>love</b>, <b>happy</b>, <b>grabbed</b>, <b>angry</b>, <b>startled</b>, <b>dizzy</b>, <b>sleep</b>, <b>wake</b>, <b>done</b>, <b>error</b>. Put short .wav / .mp3 / .ogg clips in it (2+ = picked at random). Any other folder name, like <b>mrrp</b>, can be used in answers: with "Read answers aloud" on, the cat writes *mrrp* and your clip plays there. Tell it <i>when</i> to use each clip in Soul.md, one line each: <code>- mrrp: when I agree grudgingly</code>.</p>
         </fieldset>
 
         <fieldset>

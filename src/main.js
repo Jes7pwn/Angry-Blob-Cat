@@ -1114,6 +1114,11 @@ ipcMain.handle('sound:reset', (_event, name) => { alerts.resetSound(name); retur
 //   The buddy window's moods are played by the chat window, so both windows share one cool-down.
 ipcMain.handle('voicelines:list', () => voicelines.list());
 ipcMain.handle('voicelines:clip', (_event, cue) => voicelines.clip(cue));
+ipcMain.handle('voicelines:notes', () => memory.soulVoiceLines());
+ipcMain.handle('voicelines:editSoul', () => {
+  const s = settings.load();
+  return shell.openPath(memory.ensureSoulVoiceLines({ basePrompt: s.systemPrompt, defaultPrompt: settings.DEFAULTS.systemPrompt }));
+});
 ipcMain.handle('voicelines:open', async () => { const dir = voicelines.ensureFolders(); await shell.openPath(dir); return dir; });
 ipcMain.handle('voicelines:play', (_event, cue) => {
   if (win && !win.isDestroyed()) win.webContents.send('voicelines:play', String(cue));

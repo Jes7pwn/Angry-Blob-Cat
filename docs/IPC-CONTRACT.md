@@ -2,7 +2,7 @@
 
 <!-- Made by `node scripts/ipc-contract.js`. Do not edit by hand: `npm test` checks it. -->
 
-Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 145 bridge functions over 142 channels.
+Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 147 bridge functions over 144 channels.
 Stage 1 of the Rust plan (Tauri) must answer each of these the same way, so nothing on screen notices the change.
 
 ```
@@ -11,7 +11,7 @@ invoke('models:list') ── asks, waits ──► ipcMain.handle('models:list')
 on('chat:token')      ◄── pushed ─────── webContents.send('chat:token')
 ```
 
-## Asks and waits for an answer (115)
+## Asks and waits for an answer (117)
 
 The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[tauri::command]`.
 
@@ -106,6 +106,8 @@ The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[taur
 | `voicelines:list` | `voiceLines` | src/main.js |
 | `voicelines:clip` | `voiceLineClip` | src/main.js |
 | `voicelines:open` | `openVoiceLines` | src/main.js |
+| `voicelines:notes` | `voiceLineNotes` | src/main.js |
+| `voicelines:editSoul` | `editVoiceLinesInSoul` | src/main.js |
 | `voicelines:play` | `playVoiceLine` | src/main.js |
 | `voice:piperStatus` | `piperStatus` | src/main.js |
 | `voice:piperInstall` | `piperInstall` | src/main.js |

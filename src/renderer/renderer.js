@@ -1582,6 +1582,7 @@ const VOICE_LINE_LABELS = {
 async function showVoiceLines() {
   window.voice.refresh();
   const found = await window.voice.cues();
+  const notes = (await window.assistant.voiceLineNotes().catch(() => ({}))) || {};
   const names = Object.keys(found).sort((a, b) => (a in VOICE_LINE_LABELS ? 0 : 1) - (b in VOICE_LINE_LABELS ? 0 : 1) || a.localeCompare(b));
   if (!names.length) {
     const p = document.createElement('p');
@@ -1595,7 +1596,9 @@ async function showVoiceLines() {
     row.className = 'sound-row';
     row.innerHTML = '<b></b> <span></span> <span class="file"></span> <button type="button" title="Play one">▶</button>';
     row.querySelector('b').textContent = cue;
-    row.querySelector('span').textContent = VOICE_LINE_LABELS[cue] ? `(${VOICE_LINE_LABELS[cue]})` : `(say *${cue}* in answers)`;
+    const label = [VOICE_LINE_LABELS[cue], notes[cue]].filter(Boolean).join(' · ') || `say *${cue}* in answers`;
+    row.querySelector('span').textContent = `(${label})`;
+    if (!VOICE_LINE_LABELS[cue] && !notes[cue]) row.title = 'Tip: describe when to use it in Soul.md (✏️ button)';
     row.querySelector('.file').textContent = `${found[cue].length} clip${found[cue].length === 1 ? '' : 's'}`;
     row.querySelector('button').onclick = () => window.voice.playCue(cue, { force: true });
     return row;
@@ -1603,6 +1606,7 @@ async function showVoiceLines() {
 }
 $('voiceLinesOpen').addEventListener('click', async () => { await window.assistant.openVoiceLines(); showVoiceLines(); });
 $('voiceLinesRefresh').addEventListener('click', showVoiceLines);
+$('voiceLinesSoul').addEventListener('click', () => window.assistant.editVoiceLinesInSoul());
 
 function readSoundTab() {
   const events = {};
