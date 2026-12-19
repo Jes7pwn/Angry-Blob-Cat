@@ -43,7 +43,7 @@ dependencies = [
 
 [[package]]
 name = "angry-blob-cat"
-version = "0.55.1"
+version = "0.55.2"
 dependencies = [
  "base64 0.22.1",
  "dunce",

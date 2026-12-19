@@ -41,17 +41,70 @@ async function playSound(name, { force = false, volume } = {}) {
 // ---------- 2. Talking (text-to-speech) ----------
 
 // Turn Markdown into something nice to listen to.
+//
+//   ```code blocks```        -> "(I put some code on screen.)"
+//   `npm` / `Settings`       -> read (short plain words)
+//   `C:\x\y.js` / `a=b;`     -> "that" (code-ish bits are skipped)
+//   https://… / C:\… / ~/…  -> "a link" / "a file path"
+//   😺 → ✅ ; \ { } < > …     -> dropped, so voices don't say "semicolon, backslash"
+//   & -> "and",  1/2 stays a number,  "-" between words stays
+const CODEY = /[\\/{}()[\]<>;=|$^~*#@`"]|::|=>|->|\w\.\w+\(|^[-.]\w|_\w/;
+
+// Number punctuation survives the clean-up (marked, then put back).
+const NUM_MARK = { '/': '\uE000', ':': '\uE001', '.': '\uE002', ',': '\uE003' };
+const NUM_BACK = { '\uE000': '/', '\uE001': ':', '\uE002': '.', '\uE003': ',' };
+
+function inlineCode(text) {
+  const t = text.trim();
+  if (!t) return ' ';
+  // Short, plain words (a command, a button name) are fine to read.
+  if (t.length <= 24 && !CODEY.test(t)) return t;
+  return 'that';
+}
+
 function speakable(md) {
   return String(md || '')
-    .replace(/```[\s\S]*?```/g, ' (I put some code on screen.) ')
-    .replace(/`([^`]+)`/g, '$1')
+    .replace(/<think>[\s\S]*?<\/think>/gi, ' ')
+    .replace(/```[\s\S]*?(```|$)/g, ' (I put some code on screen.) ')
+    .replace(/~~~[\s\S]*?(~~~|$)/g, ' (I put some code on screen.) ')
+    .replace(/\$\$[\s\S]*?\$\$/g, ' (I put a formula on screen.) ')
+    .replace(/`([^`]+)`/g, (_, c, at, all) => {
+      const said = inlineCode(c);
+      // "the `--flag` option" -> "the option", not "the that option"
+      if (said === 'that' && /\b(the|a|an|this|that|your|my|its|our)\s*$/i.test(all.slice(0, at))) return ' ';
+      return ` ${said} `;
+    })
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1') // links: read the words, not the address
+    .replace(/<\/?[a-z][^>]*>/gi, ' ') // html tags
+    .replace(/\b(?:https?:\/\/|www\.)\S+/gi, ' a link ')
+    .replace(/(?:^|\s)[A-Za-z]:\\(?:[^\s\\]+(?: [^\s\\]+)*\\)+[^\s\\]*/g, ' a file path ')
+    .replace(/(?:^|\s)(?:[A-Za-z]:\\|\\\\|~\/|\.{1,2}\/|\/(?:home|usr|mnt|etc|tmp|var|opt)\/)\S*/g, ' a file path ')
+    .replace(/\b[\w.-]+@[\w-]+\.[\w.]+\b/g, ' an email address ')
     .replace(/^\s*[-*+]\s+\[[ xX]\]\s*/gm, '')
+    .replace(/^\s*[-*+]\s+/gm, '')
     .replace(/^\s*#+\s*/gm, '')
     .replace(/^\s*>\s?/gm, '')
+    .replace(/^\s*[-=*_]{3,}\s*$/gm, ' ')
     .replace(/\|/g, ', ')
-    .replace(/[*_~#]/g, '')
+    .replace(/\s&\s/g, ' and ')
+    .replace(/(\d)\s*%/g, '$1 percent')
+    // Line ends become pauses, so list items don't run together.
+    .replace(/([^\s.!?,:;])\s*\n+/g, '$1. ')
+    // Pauses: ; : — – ( ) [ ] become commas, … a full stop.
+    .replace(/[;:](?=\s|$)/g, ',')
+    .replace(/\s*[—–]\s*/g, ', ')
+    .replace(/\s*[()[\]]\s*/g, ', ')
+    .replace(/…/g, '.')
+    // Keep letters (any language), numbers and normal punctuation; drop the rest
+    // (emojis, arrows, slashes, brackets, semicolons, backslashes…).
+    .replace(/(\d)([/:.,])(?=\d)/g, (_, d, c) => d + NUM_MARK[c]) // 1/2, 10:30, 3.5, 1,000
+    .replace(/[^\p{L}\p{N}\p{M}\s.,!?'’\-\uE000-\uE003]/gu, ' ')
+    .replace(/[\uE000-\uE003]/g, (m) => NUM_BACK[m])
+    .replace(/\s+-+\s+/g, ', ')
+    .replace(/\s+([.,!?])/g, '$1')
+    .replace(/([.,!?])[.,!?]+/g, '$1')
+    .replace(/^[.,\s]+/, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -278,6 +331,7 @@ window.voice = {
   isSpeaking,
   voices,
   sentences,
+  speakable,
   setTalkHandler: (fn) => { onTalk = fn; },
   startListening,
   stopListening,
