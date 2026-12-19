@@ -9,7 +9,7 @@ const say = (t) => window.voice.speakable(t);
 
 test('code blocks, code-ish inline code and symbols are not read', () => {
   assert.strictEqual(say('Done:\n```js\nconst a = 1;\n```\nBye.'), 'Done, I put some code on screen. Bye.');
-  assert.strictEqual(say('Use `const x = a.b();` here; it works -> great!'), 'Use that here, it works, great!');
+  assert.strictEqual(say('Use `const x = a.b();` here; it works -> great!'), 'Use that here, it works, then great!');
   assert.strictEqual(say('I fixed it: the `--data.batch_size` flag was wrong.'), 'I fixed it, the flag was wrong.');
   assert.strictEqual(say('Neko says: \\ ; : / | { } < > wow 😺 ✅'), 'Neko says, wow');
 });
@@ -34,4 +34,5 @@ test('numbers, percent, & and other languages survive', () => {
 
 test('lists and headings read as separate sentences', () => {
   assert.strictEqual(say('## Steps\n- First item\n- Second item'), 'Steps. First item. Second item');
+  assert.strictEqual(say('## Steps\n1. Click **Save**\n2. Restart -> done'), 'Steps. Click Save. Restart, then done');
 });

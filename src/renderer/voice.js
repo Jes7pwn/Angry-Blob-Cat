@@ -83,6 +83,8 @@ function speakable(md) {
     .replace(/\b[\w.-]+@[\w-]+\.[\w.]+\b/g, ' an email address ')
     .replace(/^\s*[-*+]\s+\[[ xX]\]\s*/gm, '')
     .replace(/^\s*[-*+]\s+/gm, '')
+    .replace(/^\s*\d{1,3}[.)]\s+/gm, '') // "1. Click Save" -> "Click Save"
+    .replace(/\s*(?:->|=>|→|⇒)\s*/g, ', then ')
     .replace(/^\s*#+\s*/gm, '')
     .replace(/^\s*>\s?/gm, '')
     .replace(/^\s*[-=*_]{3,}\s*$/gm, ' ')
