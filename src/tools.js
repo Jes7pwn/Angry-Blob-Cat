@@ -30,6 +30,7 @@ const pc = require('./local/pc');
 const code = require('./local/code');
 const music = require('./music');
 const memory = require('./memory');
+const actions = require('./actions');
 const images = require('./images');
 const system = require('./local/system');
 const discord = require('./discord');
@@ -270,6 +271,41 @@ const TOOLS = {
     parameters: { type: 'object', properties: { trait: { type: 'string', description: 'e.g. "I call the user \'boss\'."' } }, required: ['trait'] },
     confirm: (a) => `👻 Add this line to the cat's Soul.md (who it is)?\n\n- ${String(a.trait || '').slice(0, 300)}`,
     run: memory.soulLearn
+  },
+
+  // ---------- ⚡ Actions (src/actions.js): "when this happens, do that" files ----------
+  action_list: {
+    service: 'actions',
+    description: 'List the user\'s actions (automatic "when this happens, do that" rules) and the file format. Call this before writing one.',
+    parameters: { type: 'object', properties: {} },
+    run: () => `${actions.summary()}\n\n${actions.FORMAT}`
+  },
+  action_save: {
+    service: 'actions',
+    description: 'Create or replace one action file (a "when ..., do ..." rule the user asked for, e.g. "every morning at 8 greet me", ' +
+      '"when I say good night, purr"). Write the WHOLE .md file in the format from action_list. The user sees it and says Yes/No.',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'File name without .md, like "good-night".' },
+        text: { type: 'string', description: 'The whole file, starting with --- .' }
+      },
+      required: ['id', 'text']
+    },
+    precheck: (a) => { actions.checkText(a.id, a.text); },
+    confirm: (a) => {
+      const c = actions.checkText(a.id, a.text);
+      return `⚡ ${c.exists ? 'Replace' : 'Save'} the action "${c.action.name}" (${c.id}.md)?\n\n${c.text.slice(0, 1500)}`;
+    },
+    run: actions.save
+  },
+  action_delete: {
+    service: 'actions',
+    description: 'Delete one of the user\'s action files (they are asked Yes/No).',
+    parameters: { type: 'object', properties: { id: { type: 'string', description: 'File name without .md.' } }, required: ['id'] },
+    precheck: (a) => { if (!actions.get(actions.cleanId(a.id))) throw new Error(`There is no action called "${a.id}". Use action_list.`); },
+    confirm: (a) => `⚡ Delete the action "${actions.cleanId(a.id)}.md"? It can't be undone (unless your vault has backups).`,
+    run: actions.remove
   },
 
   // ---------- YouTube Music ----------
@@ -1164,6 +1200,9 @@ const LABELS = {
   memory_save_image: '🖼️ Keeping your picture',
   memory_show_image: '🖼️ Finding your picture',
   soul_learn: '👻 Updating my Soul.md',
+  action_list: '⚡ Reading your actions',
+  action_save: '⚡ Saving an action',
+  action_delete: '⚡ Deleting an action',
   draw_image: '🎨 Drawing your picture',
   music_play: '🎵 Finding your music',
   music_control: '🎵 Using the music player',

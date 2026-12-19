@@ -135,3 +135,52 @@ test('Stage 3: due() runs time actions once a day (catching up within an hour) a
   // Clock triggers never fire from events.
   assert.deepStrictEqual(actions.fire('time', '08:00'), []);
 });
+
+test('Stage 4: Neko can list, save and delete actions; mistakes are refused before the Yes/No', async () => {
+  require('./stub-electron');
+  const tools = require('../src/tools');
+  actions._reset();
+  const on = { actions: true };
+  const yes = async () => true;
+  const no = async () => false;
+  assert.match(await tools.runTool('action_list', {}, yes, on), /Action file format/);
+
+  const text = '---\nname: Water\nwhen: every 1h\ndo:\n  - notify "Drink some water"\n---\n';
+  let asked = '';
+  const r = await tools.runTool('action_save', { id: 'Drink Water', text }, async (q) => { asked = q; return true; }, on);
+  assert.match(r, /Saved drink-water\.md/);
+  assert.match(asked, /Save the action "Water" \(drink-water\.md\)/);
+  assert.match(asked, /notify "Drink some water"/, 'the Yes/No shows the whole file');
+  assert.strictEqual(fs.readFileSync(path.join(dir, 'drink-water.md'), 'utf8'), text);
+  assert.match(await tools.runTool('action_list', {}, yes, on), /drink-water: "Water" ON; when every 1h; do notify Drink some water/);
+
+  // Replacing says so; No saves nothing.
+  await tools.runTool('action_save', { id: 'drink-water', text: text.replace('1h', '2h') }, async (q) => { asked = q; return false; }, on);
+  assert.match(asked, /^⚡ Replace/);
+  assert.match(fs.readFileSync(path.join(dir, 'drink-water.md'), 'utf8'), /every 1h/);
+
+  // Mistakes come back as an error the model can fix, without asking you.
+  let bothered = false;
+  const bad = await tools.runTool('action_save', { id: 'oops', text: '---\nwhen: weather rain\ndo:\n  - dance\n---' }, async () => { bothered = true; return true; }, on);
+  assert.match(bad, /^Error: The action has mistakes/);
+  assert.strictEqual(bothered, false);
+  assert.match(await tools.runTool('action_save', { id: '../evil', text }, yes, on), /^Error: .*not a good file name/);
+
+  assert.match(await tools.runTool('action_delete', { id: 'drink-water' }, no, on), /said no/);
+  assert.ok(fs.existsSync(path.join(dir, 'drink-water.md')));
+  assert.match(await tools.runTool('action_delete', { id: 'drink-water' }, yes, on), /Deleted drink-water\.md/);
+  assert.match(await tools.runTool('action_delete', { id: 'nope' }, yes, on), /^Error: There is no action/);
+  // Off in Settings -> Services: no actions tools.
+  assert.match(await tools.runTool('action_list', {}, yes, {}), /turned off/);
+});
+
+test('Stage 4: actions tools are only offered in this PC\'s chats', () => {
+  const settings = require('../src/settings');
+  const prompt = require('../src/prompt');
+  const s = JSON.parse(JSON.stringify(settings.DEFAULTS));
+  assert.strictEqual(prompt.enabledServices(s, { from: 'app' }).actions, true);
+  assert.strictEqual(prompt.enabledServices(s, { from: 'discord' }).actions, false);
+  assert.strictEqual(prompt.enabledServices(s, { from: 'browser' }).actions, false);
+  s.services.actions = false;
+  assert.strictEqual(prompt.enabledServices(s, { from: 'app' }).actions, false);
+});

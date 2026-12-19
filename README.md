@@ -405,6 +405,8 @@ Notes for people go here.
 6. Time triggers run while the app is open, hidden, or shown as the floating cat. A daily one never runs twice on the same day, even after a restart.
 7. The apps and music steps (open, control, play, download) are planned; files that use them already load, and those steps show "(later)".
 
+**Ask Neko to write one.** Say "every weekday at 9, remind me to drink water" in the chat. Neko writes the file and shows it to you in a Yes/No box; nothing is saved until you click Yes. Neko can also list your actions and delete one (with a Yes/No too). It only works in chats on this PC. Turn it off in Settings → Services → ⚡ Actions.
+
 ### Draw your own buddy
 
 Want your own design that still blinks, talks, sleeps and makes the >.< face? Use **⚙ Settings → Theme → 🎨 Your own design**:
