@@ -34,7 +34,11 @@ async function start() {
   window.setCharacterPack(await window.assistant.getPack()); // 🎞️ your animated character, if you loaded one
   buddy = window.createBuddy(buddyEl, await window.assistant.getAvatar(), s.character);
   // 😺 Moods (sleeping, plotting, staring at your mouse...). See buddy-moods.js.
-  if (!moods) moods = window.createMoods(buddyEl, { onSleepChange: (on) => window.assistant.setBuddyAsleep(on) });
+  if (!moods) moods = window.createMoods(buddyEl, {
+    onSleepChange: (on) => window.assistant.setBuddyAsleep(on),
+    // 🐱 Your "Mrrp" clips are played by the chat window (one shared cool-down, see voice.js).
+    onReaction: (name) => window.assistant.playVoiceLine(name)
+  });
   moods.configure(s.buddy);
   applySize(s.buddy);
 }

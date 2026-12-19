@@ -161,6 +161,7 @@ flowchart TB
 | 😺 | Moods: sleeps, yawns, purrs, gets dizzy, wears props while using tools | Pet it with the mouse |
 | 🎞️ | Your own drawn or animated character | Settings → Theme |
 | 🗣️ | Animal-babble voice, real Windows voices, or your own Piper voice, 🎤 dictation | 🔇 / 🎤 buttons |
+| 🔊 | Voice lines: your own clips ("Mrrp", a purr) for moods and inside spoken answers | Settings → Sounds & Voice |
 | ✨ | Themes, fonts, bubble styles, glass, background picture | Settings → Theme |
 
 ---
@@ -314,6 +315,35 @@ Only one mood shows at a time. The strongest one wins:
 | Something fails | Startled ! |
 
 Turn idle moods, reactions, sleep time and focus mode on or off in **Settings → General → 😺 Moods**.
+
+### 🔊 Voice lines (your own "Mrrp")
+
+**Quick tip:** Settings → Sounds & Voice → 🐱 Voice lines → **📂 Open voice-lines folder**, drop a clip into the **purr** folder, press 🔄, then pet the cat.
+
+Each folder is one moment. The folder name says when it plays:
+
+```
+%APPDATA%\desktop-assistant\voice-lines\
+  greet\     hi.wav               app opens, or you say "hi"
+  purr\      purr1.wav purr2.ogg  petting (2+ clips = one picked at random)
+  grabbed\   mrrp.wav             you pick up the floating cat
+  angry\  startled\  dizzy\  love\  happy\  sleep\  wake\
+  done\      yay.wav              a task finished (plays instead of the beep)
+  error\     hiss.wav             something went wrong (instead of the beep)
+  mrrp\      mrrp.mp3             any other name: used inside answers
+```
+
+1. Make short clips: **0.3 to 3 seconds**, `.wav`, `.mp3` or `.ogg`, no silence at the start.
+2. Drop them into the folders (empty folders are made for you the first time you press 📂).
+3. Press **🔄**. Each folder with clips shows up with a **▶** to try it.
+
+**Inside answers:** with **Read answers aloud** on, the cat is told which clips you have. It can write `*mrrp*`, and while it talks, that word becomes your clip:
+
+```
+"Fine. *mrrp* I'll check it."  ─►  says "Fine."  ─►  plays mrrp\  ─►  says "I'll check it."
+```
+
+No spam: the same mood clip plays at most once every 20 seconds (change it in Settings), mood clips stay quiet while the cat is talking, and the volume follows the sound-effects volume.
 
 ### Draw your own buddy
 

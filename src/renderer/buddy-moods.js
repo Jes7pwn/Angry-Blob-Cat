@@ -75,6 +75,8 @@
 
   // container: the element that holds the buddy (has class "buddy")
   // options.onSleepChange(asleep): lets main.js stop roaming while asleep
+  // options.onReaction(name): a reaction just started (purr, grabbed, angry, sleep, wake...)
+  //                           -> voice.js plays your voice-lines\<name>\ clip, if you have one
   window.createMoods = function createMoods(container, options = {}) {
     let state = 'idle';          // idle | thinking | talking (from main.js)
     let toolMood = '';
@@ -147,6 +149,7 @@
       asleep = on;
       if (on) idleMood = '';
       options.onSleepChange?.(on);
+      if (on) options.onReaction?.('sleep');
       render();
     }
 
@@ -171,6 +174,7 @@
         if (focus || !cfg.reactions) return;
         if (name === 'sleep') { wantSleep = true; if (state === 'idle') { wantSleep = false; lastActive = 0; nextIdle(); } return; }
         if (name === 'wake') { api.poke(); return; }
+        if (reaction !== name) options.onReaction?.(name === 'waking' ? 'wake' : name);
         clearTimeout(reactionTimer);
         reaction = name;
         render();

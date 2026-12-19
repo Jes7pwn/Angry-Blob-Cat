@@ -386,6 +386,7 @@ async function send(item) {
   // 😺 Did you say something the cat reacts to? (thanks, bad cat, treat, good night...)
   const heard = moods?.hear(text);
   if (heard) window.assistant.buddyReact(heard);
+  if (/\b(hello|hi|hey|good (morning|afternoon|evening))\b/i.test(text)) window.voice.moodCue('greet'); // 🐱 voice-lines\greet
 
   if (!modelEl.value) {
     // Maybe the Local AI only just started: check once more before complaining.
@@ -1223,7 +1224,7 @@ async function loadBuddy() {
   buddy = window.createBuddy($('buddy'), avatarImage, s.character);
   $('buddyStatus').textContent = greeting();
   // The moods live on the container, so they survive re-drawing the buddy.
-  if (!moods) moods = window.createMoods($('buddy'));
+  if (!moods) moods = window.createMoods($('buddy'), { onReaction: (name) => window.voice.moodCue(name) });
   moods.configure(s.buddy);
 }
 let moods = null;
@@ -1343,6 +1344,7 @@ window.assistant.updateStatus().then(showUpdate);
 window.assistant.getSettings().then((s) => window.applyTheme(s.theme));
 loadModels();
 loadBuddy().then(() => { if (!history.length) showEmpty(); });
+setTimeout(() => window.voice.moodCue('greet'), 1200); // 🐱 voice-lines\greet says hi when the app opens
 inputEl.focus();
 
 
@@ -1353,7 +1355,14 @@ inputEl.focus();
 //   🎤 click -> recording (red)  -> click again -> Whisper turns it into text
 //
 
-window.assistant.onPlaySound((name) => window.voice.playSound(name));
+// 🐱 A "done" / "error" voice line (if you made one) plays instead of the beep.
+const SOUND_CUES = { action: 'done', error: 'error' };
+window.assistant.onPlaySound(async (name) => {
+  if (SOUND_CUES[name] && await window.voice.moodCue(SOUND_CUES[name])) return;
+  window.voice.playSound(name);
+});
+// Moods on the floating cat (petting, grabbing...) are played here, so both windows share one cool-down.
+window.assistant.onVoiceLine((cue) => window.voice.moodCue(cue));
 
 // Mouth moves while talking (in this window and on the floating cat).
 window.voice.setTalkHandler((on) => window.assistant.setTalking(on));
@@ -1506,6 +1515,10 @@ async function fillSoundTab(s) {
   $('voicePitch').value = s.voice.pitch || window.voice.CHARACTER_PITCH[s.character] || 1;
   $('voicePitch').disabled = $('charPitch').checked;
 
+  $('voiceLinesOn').checked = s.voiceLines?.enabled !== false;
+  $('voiceLinesCooldown').value = s.voiceLines?.cooldown ?? 20;
+  showVoiceLines();
+
   $('micOn').checked = s.voiceInput.enabled;
   $('autoSend').checked = s.voiceInput.autoSend;
   $('sttModel').value = s.voiceInput.model;
@@ -1560,6 +1573,37 @@ $('voiceStyle').addEventListener('change', showVoiceStyle);
 $('sttEngine').addEventListener('change', () => { $('sttModelRow').hidden = $('sttEngine').value !== 'whisper'; });
 $('charPitch').addEventListener('change', () => { $('voicePitch').disabled = $('charPitch').checked; });
 
+// 🐱 Voice lines: one row per voice-lines\<cue>\ folder that has clips in it.
+const VOICE_LINE_LABELS = {
+  greet: 'app opens / you say hi', purr: 'petting', love: 'thanks / good cat', happy: 'treats', grabbed: 'picked up',
+  angry: 'bad cat / held too long', startled: 'boo!', dizzy: 'shaken around', sleep: 'falls asleep', wake: 'wakes up',
+  done: 'a task finished', error: 'something went wrong'
+};
+async function showVoiceLines() {
+  window.voice.refresh();
+  const found = await window.voice.cues();
+  const names = Object.keys(found).sort((a, b) => (a in VOICE_LINE_LABELS ? 0 : 1) - (b in VOICE_LINE_LABELS ? 0 : 1) || a.localeCompare(b));
+  if (!names.length) {
+    const p = document.createElement('p');
+    p.className = 'note';
+    p.textContent = 'No clips yet. Press 📂, drop a clip into a folder (for example purr), then 🔄.';
+    $('voiceLineRows').replaceChildren(p);
+    return;
+  }
+  $('voiceLineRows').replaceChildren(...names.map((cue) => {
+    const row = document.createElement('div');
+    row.className = 'sound-row';
+    row.innerHTML = '<b></b> <span></span> <span class="file"></span> <button type="button" title="Play one">▶</button>';
+    row.querySelector('b').textContent = cue;
+    row.querySelector('span').textContent = VOICE_LINE_LABELS[cue] ? `(${VOICE_LINE_LABELS[cue]})` : `(say *${cue}* in answers)`;
+    row.querySelector('.file').textContent = `${found[cue].length} clip${found[cue].length === 1 ? '' : 's'}`;
+    row.querySelector('button').onclick = () => window.voice.playCue(cue, { force: true });
+    return row;
+  }));
+}
+$('voiceLinesOpen').addEventListener('click', async () => { await window.assistant.openVoiceLines(); showVoiceLines(); });
+$('voiceLinesRefresh').addEventListener('click', showVoiceLines);
+
 function readSoundTab() {
   const events = {};
   document.querySelectorAll('#soundRows input[data-event]').forEach((c) => { events[c.dataset.event] = c.checked; });
@@ -1580,6 +1624,10 @@ function readSoundTab() {
       piperExe,
       rate: Number($('voiceRate').value),
       pitch: $('charPitch').checked ? 0 : Number($('voicePitch').value)
+    },
+    voiceLines: {
+      enabled: $('voiceLinesOn').checked,
+      cooldown: Math.max(0, Number($('voiceLinesCooldown').value) || 0)
     },
     voiceInput: {
       enabled: $('micOn').checked,
