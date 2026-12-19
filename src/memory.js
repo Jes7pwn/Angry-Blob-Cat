@@ -71,6 +71,13 @@ const today = () => new Date().toLocaleDateString('en-CA');
 
 const SOUL_NOTE = 'Notes like this one (inside the arrows) are for you only: the cat never sees them.';
 
+// 🐱 Voice lines: what each of your clips (voice-lines\<name>\) means, so the cat
+// knows WHEN to use *mrrp*. One "- name: when to use it" line per clip.
+const VOICE_LINES_SECTION = `## Voice lines
+<!-- One line per sound clip in the voice-lines folder: "- name: when I use it".
+     Example: - mrrp: when I agree grudgingly. Clips with no line here can still be used. -->
+`;
+
 function soulTemplate({ basePrompt = '', defaultPrompt = '' } = {}) {
   let learned = [];
   try {
@@ -101,6 +108,7 @@ go in Memories.md instead. ${SOUL_NOTE} -->
 - Never claim I did something unless a tool result says it worked.
 - I am the cat, not the user. My name is never the user's name.
 ${custom}
+${VOICE_LINES_SECTION}
 ## Learned
 <!-- The cat adds lines here with soul_learn, only after you click Yes. -->
 ${learned.length ? `<!-- Moved here from "Personality - Angry Blob Cat.md" (that old file is no longer read). -->\n${learned.join('\n')}\n` : ''}`;
@@ -119,6 +127,32 @@ function soulText(opts = {}) {
     const raw = fs.readFileSync(ensureSoul(opts), 'utf8').replace(/\r/g, '');
     return raw.replace(/<!--[\s\S]*?-->/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 6000);
   } catch { return ''; }
+}
+
+// "## Voice lines" in Soul.md ─► { mrrp: 'when I agree grudgingly', ... }
+function soulVoiceLines(text = soulText()) {
+  const m = String(text || '').replace(/\r/g, '').match(/^##\s*voice lines\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/im);
+  if (!m) return {};
+  const out = {};
+  for (const line of m[1].replace(/<!--[\s\S]*?-->/g, '').split('\n')) {
+    const l = line.match(/^\s*[-*]\s*\*{0,2}`?\*?([a-z0-9][a-z0-9_-]{0,31})\*?`?\*{0,2}\s*[:=–—-]\s*(.+)$/i);
+    if (l) out[l[1].toLowerCase()] = l[2].trim().slice(0, 200);
+  }
+  return out;
+}
+
+// Adds an empty "## Voice lines" section to Soul.md if it has none (you pressed
+// "✏️ Describe clips in Soul.md"). Goes before "## Learned" so soul_learn still appends at the end.
+function ensureSoulVoiceLines(opts) {
+  const file = ensureSoul(opts);
+  const raw = fs.readFileSync(file, 'utf8');
+  if (/^##\s*voice lines\s*$/im.test(raw)) return file;
+  const nl = raw.includes('\r\n') ? '\r\n' : '\n';
+  const section = VOICE_LINES_SECTION.replace(/\n/g, nl);
+  const at = raw.search(/^##\s*Learned\s*$/im);
+  const next = at >= 0 ? raw.slice(0, at) + section + nl + raw.slice(at) : raw.replace(/\s*$/, '') + nl + nl + section;
+  fs.writeFileSync(file, next);
+  return file;
 }
 
 // "My name is Neko." ─► 'Neko'
@@ -460,7 +494,7 @@ function getStatus() {
 }
 
 module.exports = {
-  configure, save, forget, soulLearn, soulText, soulName, soulFile, soulTemplate, search, searchTool, buildIndex, scheduleIndex,
+  configure, save, forget, soulLearn, soulText, soulName, soulFile, soulTemplate, soulVoiceLines, ensureSoulVoiceLines, search, searchTool, buildIndex, scheduleIndex,
   stablePrompt, recall, getStatus, memoryDir, chunk, cosine, noteLabel,
   saveImage, showImage, findPicture, isKeptPicture, picturesDir
 };

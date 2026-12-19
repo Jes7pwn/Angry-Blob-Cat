@@ -82,9 +82,12 @@ function buildSystemPrompt(s, enabled, allowed = enabled) {
   // 🐱 Voice lines: the user's own clips. Only when answers are read aloud, so the list is useful.
   const clips = s.voice?.speak && s.voiceLines?.enabled !== false ? Object.keys(voicelines.list()) : [];
   if (clips.length) {
-    text += `\n\nYour answers are read aloud, and you have real sound clips of your own voice: ${clips.map((c) => `*${c}*`).join(', ')}. ` +
+    // What each clip means comes from the "## Voice lines" section of Soul.md (you edit it in Obsidian).
+    const means = memory.soulVoiceLines(soul);
+    text += `\n\nYour answers are read aloud, and you have real sound clips of your own voice: ` +
+      `${clips.map((c) => (means[c] ? `*${c}* (${means[c]})` : `*${c}*`)).join(', ')}. ` +
       `Writing one of these exactly (with the stars) plays that clip at that spot, for example "*${clips[0]}* Fine, I'll check." ` +
-      'Use one now and then when it fits your mood, at most one or two per answer. Never invent other ones.';
+      'Use one now and then when it fits (see "Voice lines" in your soul), at most one or two per answer. Never invent other ones.';
   }
   // Only the DATE here (the exact time is added to the newest message instead). Keeping this text
   // the same message after message lets llama.cpp reuse its work on it, which makes answers start faster.
