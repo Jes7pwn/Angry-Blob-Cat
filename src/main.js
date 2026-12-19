@@ -1129,6 +1129,12 @@ ipcMain.handle('sound:reset', (_event, name) => { alerts.resetSound(name); retur
 //   -> actions:fire -> the matching actions' steps go back to it as 'actions:run'
 //   (it plays clips and speaks). Only this PC's windows can start actions.
 actions.configure({ dir: () => path.join(memory.memoryDir(), 'Actions') });
+// ⏰ "time 08:00" and "every 2h" actions: checked every 30 seconds while the app runs
+// (also hidden or as the floating cat). Started in app.whenReady below.
+function startActionClock() {
+  actions.configure({ stateFile: path.join(app.getPath('userData'), 'actions-clock.json') });
+  setInterval(() => { try { sendActions(actions.due()); } catch { /* a broken file never stops the clock */ } }, 30 * 1000);
+}
 function sendActions(list) {
   if (!list.length || !win || win.isDestroyed()) return false;
   for (const a of list) win.webContents.send('actions:run', a);
@@ -1783,6 +1789,7 @@ app.whenReady().then(() => {
   });
   memory.scheduleIndex(20000);
   setInterval(() => memory.scheduleIndex(0), 15 * 60 * 1000);
+  startActionClock();
 
   // ⚡ Load the chat model now, so the first question doesn't wait for it.
   // (The warm-up happens in watchAi, as soon as llama.cpp answers.)

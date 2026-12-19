@@ -25,7 +25,9 @@
 //   tool gmail_send             ask "..."             send it to Neko as if you typed it
 //     (after Neko used it)      tool <name> {json}    run one tool (its own Yes/No still asks)
 //                               remember "..."        save to Memories.md (asks Yes/No)
-//   time / every, open, control, play, download come in later stages:
+//   time 08:00 [weekdays]       (time = once a day; every 30m / 2h / 1h30m = repeating;
+//   every 2h                     both only while the app runs, see due())
+//   open, control, play, download come in a later stage:
 //   they are read, shown as "later", and skipped.
 //
 // The files live in your vault next to Soul.md, so you can edit them in
@@ -36,8 +38,9 @@
 const fs = require('fs');
 const path = require('path');
 
-const TRIGGERS = ['mood', 'word', 'event', 'slash', 'tool'];      // work now
-const LATER_TRIGGERS = ['time', 'every'];                        // read, not run yet
+const TRIGGERS = ['mood', 'word', 'event', 'slash', 'tool'];      // something happened: fire()
+const CLOCK_TRIGGERS = ['time', 'every'];                        // the clock: due()
+const LATER_TRIGGERS = [];                                       // read, not run yet
 const STEPS = ['clip', 'say', 'react', 'notify', 'prompt', 'ask', 'tool', 'remember']; // work now
 const LATER_STEPS = ['open', 'control', 'play', 'download'];
 const EVENTS = ['start', 'reply', 'done', 'error'];
@@ -46,7 +49,10 @@ const MAX_TEXT = 500;
 
 let getDir = () => null;
 // main.js: configure({ dir: () => <vault>\Angry Blob Cat\Actions })
-function configure(opts = {}) { if (opts.dir) getDir = opts.dir; }
+function configure(opts = {}) {
+  if (opts.dir) getDir = opts.dir;
+  if (opts.stateFile) { stateFile = opts.stateFile; clockState = null; }
+}
 const dir = () => getDir();
 
 const unquote = (s) => String(s || '').trim().replace(/^"(.*)"$/s, '$1').replace(/^'(.*)'$/s, '$1').trim();
@@ -83,7 +89,9 @@ function parseTrigger(text) {
   if (!m) return { error: `"${text}" is not a trigger (try: mood purr, word "hi", event done, slash /name)` };
   const kind = m[1].toLowerCase();
   let value = unquote(m[2]);
-  if (!TRIGGERS.includes(kind) && !LATER_TRIGGERS.includes(kind)) return { error: `"${kind}" is not a trigger kind (${TRIGGERS.join(', ')})` };
+  if (!TRIGGERS.includes(kind) && !CLOCK_TRIGGERS.includes(kind) && !LATER_TRIGGERS.includes(kind)) return { error: `"${kind}" is not a trigger kind (${[...TRIGGERS, ...CLOCK_TRIGGERS].join(', ')})` };
+  if (kind === 'time') return parseTime(value);
+  if (kind === 'every') return parseEvery(value);
   if (kind === 'slash') value = value.replace(/^\//, '');
   if (kind !== 'word') value = value.toLowerCase();
   if (!value) return { error: `"${text}" needs a value after "${kind}"` };
@@ -91,6 +99,46 @@ function parseTrigger(text) {
   if (kind === 'slash' && !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(value)) return { error: `"/${value}" is not a valid command name` };
   if (kind === 'tool' && !/^[a-z0-9_]{1,64}$/.test(value)) return { error: `"${value}" is not a tool name (like gmail_send)` };
   return { kind, value: kind === 'word' ? value.toLowerCase() : value, later: LATER_TRIGGERS.includes(kind) };
+}
+
+// ⏰ "time 8:30pm weekdays" ─► { kind: 'time', value: '20:30 weekdays', minutes: 1230, days: [1,2,3,4,5] }
+const DAY_NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+function parseTime(text) {
+  const m = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s+(.+))?$/i.exec(String(text).trim());
+  if (!m) return { error: `"time ${text}" should look like: time 08:00, time 7:30pm, time 08:00 weekdays` };
+  let h = Number(m[1]);
+  const min = Number(m[2] || 0);
+  const ampm = (m[3] || '').toLowerCase();
+  if (ampm && (h < 1 || h > 12)) return { error: `"${m[1]}${ampm}" is not a time` };
+  if (ampm === 'pm' && h < 12) h += 12;
+  if (ampm === 'am' && h === 12) h = 0;
+  if (h > 23 || min > 59 || (!ampm && !m[2])) return { error: `"time ${text}" should look like: time 08:00 or time 8am` };
+  let days = null;
+  const when = (m[4] || '').toLowerCase().trim();
+  if (when === 'weekdays') days = [1, 2, 3, 4, 5];
+  else if (when === 'weekends') days = [0, 6];
+  else if (when && when !== 'daily' && when !== 'every day') {
+    days = [];
+    for (const d of when.split(/[\s,]+/).filter(Boolean)) {
+      const i = DAY_NAMES.indexOf(d.slice(0, 3));
+      if (i < 0) return { error: `"${d}" is not a day (mon, tue, ..., weekdays, weekends)` };
+      if (!days.includes(i)) days.push(i);
+    }
+    days.sort();
+  }
+  const hhmm = `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+  return { kind: 'time', value: when ? `${hhmm} ${when}` : hhmm, minutes: h * 60 + min, days };
+}
+
+// ⏰ "every 1h30m" ─► { kind: 'every', value: '1h30m', ms: 5400000 }  (at least 1 minute)
+function parseEvery(text) {
+  const t = String(text).trim().toLowerCase().replace(/\s+/g, '');
+  const m = /^(?:(\d+)h)?(?:(\d+)m(?:in)?)?$/.exec(t.replace(/hours?|hrs?/, 'h').replace(/minutes?|mins?/, 'm'));
+  const ms = m ? (Number(m[1] || 0) * 60 + Number(m[2] || 0)) * 60000 : 0;
+  if (!m || !ms) return { error: `"every ${text}" should look like: every 30m, every 2h, every 1h30m` };
+  if (ms > 7 * 24 * 3600000) return { error: `"every ${text}" is longer than a week` };
+  const mins = ms / 60000;
+  return { kind: 'every', value: `${mins >= 60 ? `${Math.floor(mins / 60)}h` : ''}${mins % 60 ? `${mins % 60}m` : ''}`, ms };
 }
 
 // "say \"Hi\"" ─► { type: 'say', arg: 'Hi' }
@@ -180,6 +228,62 @@ function fire(kind, value, now = Date.now()) {
   return out;
 }
 
+// ⏰ The clock: main.js asks every 30 seconds which time / every actions are due.
+//   time 08:00   runs once that day, at 08:00 or, if the PC was asleep or the app
+//                closed, when it is back within the hour (8:40 yes, 9:30 no).
+//   every 2h     runs 2 hours after the app started, then every 2 hours.
+// "Already ran today" is kept in a small file (configure({ stateFile })), so
+// restarting the app at 8:05 doesn't run your 8:00 action twice.
+const CATCH_UP_MS = 60 * 60 * 1000;
+let stateFile = null;
+let clockState = null; // { 'id|time|08:00': 'YYYY-MM-DD' }
+const everyLast = new Map(); // 'id|every|2h' -> last run (ms); not saved: counts from app start
+const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function loadClock() {
+  if (clockState) return clockState;
+  try { clockState = stateFile ? JSON.parse(fs.readFileSync(stateFile, 'utf8')) : {}; } catch { clockState = {}; }
+  return clockState;
+}
+function saveClock() {
+  if (!stateFile) return;
+  try { fs.writeFileSync(stateFile, JSON.stringify(clockState)); } catch { /* not saved: worst case it runs again after a restart */ }
+}
+
+function due(now = Date.now()) {
+  const date = new Date(now);
+  const today = dayKey(date);
+  const sinceMidnight = now - new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const state = loadClock();
+  const out = [];
+  let changed = false;
+  for (const a of list()) {
+    if (!a.enabled) continue;
+    let run = false;
+    for (const t of a.triggers) {
+      const key = `${a.id}|${t.kind}|${t.value}`;
+      if (t.kind === 'time') {
+        if (state[key] === today || (t.days && !t.days.includes(date.getDay()))) continue;
+        const late = sinceMidnight - t.minutes * 60000;
+        if (late < 0) continue;
+        state[key] = today; // ran, or too late to bother: either way, done for today
+        changed = true;
+        if (late <= CATCH_UP_MS) run = true;
+      } else if (t.kind === 'every') {
+        if (!everyLast.has(key)) { everyLast.set(key, now); continue; }
+        if (now - everyLast.get(key) < t.ms) continue;
+        everyLast.set(key, now);
+        run = true;
+      }
+    }
+    if (!run) continue;
+    lastRun.set(a.id, now);
+    const steps = a.steps.filter((x) => !x.later);
+    if (steps.length) out.push({ id: a.id, name: a.name, steps });
+  }
+  if (changed) saveClock();
+  return out;
+}
+
 // Run one action by hand (Settings ▶), ignoring its trigger, on/off and cool-down.
 function get(id) { return list().find((a) => a.id === id) || null; }
 
@@ -259,6 +363,7 @@ function ensureFolder() {
 }
 
 module.exports = {
-  configure, dir, frontMatter, parseTrigger, parseStep, parseFile, list, matches, fire, get, slashCommands, setEnabled, ensureFolder,
-  TRIGGERS, LATER_TRIGGERS, STEPS, LATER_STEPS, EVENTS, EXAMPLES, _reset: () => lastRun.clear()
+  configure, dir, frontMatter, parseTrigger, parseStep, parseFile, list, matches, fire, due, get, slashCommands, setEnabled, ensureFolder,
+  TRIGGERS, CLOCK_TRIGGERS, LATER_TRIGGERS, STEPS, LATER_STEPS, EVENTS, EXAMPLES,
+  _reset: () => { lastRun.clear(); everyLast.clear(); clockState = null; }
 };
