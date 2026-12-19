@@ -343,6 +343,16 @@ Each folder is one moment. The folder name says when it plays:
 "Fine. *mrrp* I'll check it."  ─►  says "Fine."  ─►  plays mrrp\  ─►  says "I'll check it."
 ```
 
+**Tell it when to use each clip (Soul.md):** press **✏️ Describe clips in Soul.md**. It opens Soul.md in your vault with a **Voice lines** section. Write one line per clip:
+
+```
+## Voice lines
+- mrrp: when I agree grudgingly, or you ask for "one more thing"
+- hiss: something broke, or you mention Mondays
+```
+
+The cat reads this before every chat, so changing a line changes how it uses that clip. You don't need to update the app. The Settings list shows each line next to its clip.
+
 No spam: the same mood clip plays at most once every 20 seconds (change it in Settings), mood clips stay quiet while the cat is talking, and the volume follows the sound-effects volume.
 
 ### Draw your own buddy

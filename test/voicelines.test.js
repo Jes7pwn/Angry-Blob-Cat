@@ -73,3 +73,32 @@ test('a spoken answer is cut around known *cue* tags only', () => {
   assert.deepStrictEqual(split('**mrrp** hi', known), [{ cue: 'mrrp' }, { text: ' hi' }]);
   assert.deepStrictEqual(split('no clips *mrrp*', {}), [{ text: 'no clips *mrrp*' }]);
 });
+
+test('Soul.md "Voice lines" says when each clip is used, and reaches the prompt', () => {
+  const settings = require('../src/settings');
+  const memory = require('../src/memory');
+  memory.configure({ settings, userData: fs.mkdtempSync(path.join(os.tmpdir(), 'abc-vls-')) });
+  // A new Soul.md already has an (empty) Voice lines section, before "## Learned".
+  memory.soulText();
+  const fresh = fs.readFileSync(memory.soulFile(), 'utf8');
+  assert.ok(fresh.indexOf('## Voice lines') < fresh.indexOf('## Learned'));
+  assert.deepStrictEqual(memory.soulVoiceLines(), {});
+
+  // An older Soul.md without the section gets one (once) when you press ✏️.
+  fs.writeFileSync(memory.soulFile(), '# Soul\r\n\r\n## Who I am\r\n- My name is Neko.\r\n\r\n## Learned\r\n- I like tuna.\r\n');
+  memory.ensureSoulVoiceLines();
+  memory.ensureSoulVoiceLines();
+  let raw = fs.readFileSync(memory.soulFile(), 'utf8');
+  assert.strictEqual(raw.match(/## Voice lines/g).length, 1);
+  assert.ok(raw.indexOf('## Voice lines') < raw.indexOf('## Learned'));
+  assert.ok(raw.trimEnd().endsWith('- I like tuna.'), 'soul_learn lines stay last');
+
+  raw = raw.replace('## Voice lines\r\n', '## Voice lines\r\n- mrrp: when I agree grudgingly\r\n- **Hiss** — something broke\r\n');
+  fs.writeFileSync(memory.soulFile(), raw);
+  assert.deepStrictEqual(memory.soulVoiceLines(), { mrrp: 'when I agree grudgingly', hiss: 'something broke' });
+
+  const prompt = require('../src/prompt');
+  const s = JSON.parse(JSON.stringify(settings.DEFAULTS));
+  s.voice.speak = true;
+  assert.match(prompt.buildSystemPrompt(s, {}), /\*mrrp\* \(when I agree grudgingly\)/);
+});

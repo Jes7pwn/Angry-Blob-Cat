@@ -142,6 +142,8 @@ contextBridge.exposeInMainWorld('assistant', {
   voiceLines: () => ipcRenderer.invoke('voicelines:list'),
   voiceLineClip: (cue) => ipcRenderer.invoke('voicelines:clip', cue),
   openVoiceLines: () => ipcRenderer.invoke('voicelines:open'),
+  voiceLineNotes: () => ipcRenderer.invoke('voicelines:notes'), // { mrrp: 'when I agree grudgingly' } from Soul.md
+  editVoiceLinesInSoul: () => ipcRenderer.invoke('voicelines:editSoul'),
   playVoiceLine: (cue) => ipcRenderer.invoke('voicelines:play', cue),
   onVoiceLine: (callback) => ipcRenderer.on('voicelines:play', (_event, cue) => callback(cue)),
 
