@@ -383,6 +383,8 @@ Notes for people go here.
 | `event start` / `reply` / `done` / `error` | the app opens, an answer finishes, a task finishes, something fails |
 | `slash /night` | you type /night (it shows in the **/** menu and is not sent to Neko) |
 | `tool gmail_send` | Neko just used that tool in a chat on this PC |
+| `time 08:00` · `time 7:30pm weekdays` · `time 9am sat, sun` | once a day at that time. If the PC was asleep or the app closed, it still runs when it's back within the hour, and is skipped after that |
+| `every 30m` · `every 2h` · `every 1h30m` | over and over, counting from when the app started |
 
 | Step | Does |
 |------|------|
@@ -400,7 +402,8 @@ Notes for people go here.
 3. Actions run on this PC only. Discord and the browser dashboard can't start them.
 4. A step that fails (a tool error, a No) stops the steps after it.
 5. An `ask` step can't follow a `tool` trigger, because it would loop forever.
-6. Time triggers and the apps and music steps (open, control, play, download) are planned; files that use them already load, and those parts show "(later)".
+6. Time triggers run while the app is open, hidden, or shown as the floating cat. A daily one never runs twice on the same day, even after a restart.
+7. The apps and music steps (open, control, play, download) are planned; files that use them already load, and those steps show "(later)".
 
 ### Draw your own buddy
 

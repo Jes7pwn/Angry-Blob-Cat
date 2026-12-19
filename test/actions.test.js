@@ -95,3 +95,43 @@ test('an "ask" step after a "tool" trigger is refused (it would loop)', () => {
   assert.match(a.errors[0], /would loop/);
   assert.deepStrictEqual(a.steps.map((x) => x.type), ['say']);
 });
+
+test('Stage 3: time and every triggers parse', () => {
+  assert.deepStrictEqual(actions.parseTrigger('time 7:30pm weekdays'), { kind: 'time', value: '19:30 weekdays', minutes: 1170, days: [1, 2, 3, 4, 5] });
+  assert.deepStrictEqual(actions.parseTrigger('time 12am'), { kind: 'time', value: '00:00', minutes: 0, days: null });
+  assert.deepStrictEqual(actions.parseTrigger('time 08:00 sat, sun').days, [0, 6]);
+  for (const bad of ['time 25:00', 'time 8', 'time 13pm', 'time 08:00 funday', 'every 0m', 'every soon', 'every 200h']) assert.ok(actions.parseTrigger(bad).error, bad);
+  assert.deepStrictEqual(actions.parseTrigger('every 90 minutes'), { kind: 'every', value: '1h30m', ms: 5400000 });
+});
+
+test('Stage 3: due() runs time actions once a day (catching up within an hour) and every actions on repeat', () => {
+  actions._reset();
+  for (const f of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, f));
+  const stateFile = path.join(root, 'clock.json');
+  actions.configure({ stateFile });
+  write('morning.md', '---\nname: Morning\nwhen: time 08:00 weekdays\ndo:\n  - say "Morning."\n---\n');
+  write('water.md', '---\nname: Water\nwhen: every 30m\ndo:\n  - notify "Drink water"\n---\n');
+  const at = (d, h, m) => new Date(2026, 11, d, h, m).getTime(); // Dec 2026: the 21st is a Monday
+  const names = (list) => list.map((a) => a.name);
+
+  assert.deepStrictEqual(names(actions.due(at(21, 7, 59))), [], 'too early; every starts counting');
+  assert.deepStrictEqual(names(actions.due(at(21, 8, 0))), ['Morning']);
+  assert.deepStrictEqual(names(actions.due(at(21, 8, 10))), [], 'once a day');
+  assert.deepStrictEqual(names(actions.due(at(21, 8, 30))), ['Water'], '30 minutes after the first look');
+  assert.deepStrictEqual(names(actions.due(at(21, 8, 45))), []);
+
+  fs.unlinkSync(path.join(dir, 'water.md'));
+  // Restart: the file remembers today's run.
+  actions._reset();
+  actions.configure({ stateFile });
+  assert.deepStrictEqual(names(actions.due(at(21, 9, 0))), []);
+  // Next day, PC woke at 8:40: still caught up. The day after, 9:30: too late, skipped.
+  assert.deepStrictEqual(names(actions.due(at(22, 8, 40))), ['Morning']);
+  assert.deepStrictEqual(names(actions.due(at(23, 9, 30))), []);
+  assert.deepStrictEqual(names(actions.due(at(23, 9, 31))), [], 'skipped, not run late');
+  // Saturday: weekdays only.
+  assert.deepStrictEqual(names(actions.due(at(26, 8, 0))), []);
+  assert.ok(JSON.parse(fs.readFileSync(stateFile, 'utf8'))['morning|time|08:00 weekdays']);
+  // Clock triggers never fire from events.
+  assert.deepStrictEqual(actions.fire('time', '08:00'), []);
+});
