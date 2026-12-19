@@ -619,6 +619,7 @@ async function openSettings() {
   $('svcMcp').checked = !!s.services.mcp;
   $('svcControl').checked = !!s.services.control;
   $('svcPreview3d').checked = s.services.preview3d !== false;
+  $('svcActions').checked = s.services.actions !== false;
   $('svcBlender').checked = !!s.services.blender;
   $('svcMeshy').checked = !!s.services.meshy;
   $('blenderExe').value = s.blender?.exePath || '';
@@ -1070,6 +1071,7 @@ async function saveSettings(event) {
       mcp: $('svcMcp').checked,
       control: $('svcControl').checked,
       preview3d: $('svcPreview3d').checked,
+      actions: $('svcActions').checked,
       blender: $('svcBlender').checked,
       meshy: $('svcMeshy').checked
     },

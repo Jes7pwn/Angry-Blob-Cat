@@ -315,6 +315,61 @@ function setEnabled(id, on) {
   return get(id);
 }
 
+// 🤖 Neko writes actions (tools action_list / action_save / action_delete in tools.js).
+// Each save or delete asks you Yes/No first, showing the whole file.
+const ID = /^[a-z0-9][a-z0-9_-]{0,47}$/;
+function cleanId(id) {
+  const v = String(id || '').trim().toLowerCase().replace(/\.md$/, '').replace(/[\s_]+/g, '-');
+  if (!ID.test(v)) throw new Error(`"${id}" is not a good file name: use letters, numbers and dashes, like "good-night".`);
+  return v;
+}
+// Checks a file Neko wants to save. Throws with every mistake, so it can fix them.
+function checkText(id, text) {
+  const v = cleanId(id);
+  const t = String(text || '').replace(/\r\n/g, '\n').trim();
+  if (t.length > 4000) throw new Error('Keep an action under 4000 characters.');
+  const a = parseFile(`${t}\n`, `${v}.md`);
+  if (a.errors.length) throw new Error(`The action has mistakes: ${a.errors.join(' ')}`);
+  return { id: v, text: `${t}\n`, action: a, exists: !!(dir() && fs.existsSync(path.join(dir(), `${v}.md`))) };
+}
+function save({ id, text }) {
+  const c = checkText(id, text);
+  const d = ensureFolder();
+  fs.writeFileSync(path.join(d, `${c.id}.md`), c.text);
+  const later = c.action.steps.filter((x) => x.later).map((x) => x.type);
+  return `Saved ${c.id}.md ("${c.action.name}", ${c.action.enabled ? 'on' : 'off'}).` +
+    (later.length ? ` Note: ${later.join(', ')} steps don't run yet (a later update).` : '');
+}
+function remove({ id }) {
+  const v = cleanId(id);
+  const file = dir() && path.join(dir(), `${v}.md`);
+  if (!file || !fs.existsSync(file)) throw new Error(`There is no action called "${v}". Use action_list to see them.`);
+  fs.unlinkSync(file);
+  return `Deleted ${v}.md.`;
+}
+// A short list for Neko: what exists and what each does.
+function summary() {
+  const all = list();
+  if (!all.length) return 'No actions yet.';
+  return all.map((a) => `- ${a.id}: "${a.name}" ${a.enabled ? 'ON' : 'off'}; when ${a.triggers.map((t) => `${t.kind} ${t.value}`).join(' / ') || '?'}; do ${a.steps.map((x) => x.type + (x.arg ? ` ${x.arg}` : '')).join(', ') || '?'}` +
+    (a.errors.length ? ` (problems: ${a.errors.join(' ')})` : '')).join('\n');
+}
+// The file format, for Neko (part of action_list's answer).
+const FORMAT = `Action file format (one .md file per action, in the vault's Angry Blob Cat/Actions folder):
+---
+name: Good night
+when: word "good night"
+also: slash /night
+do:
+  - react sleep
+  - clip purr
+  - say "Night. Don't stay up too late."
+enabled: true
+---
+Triggers: mood <purr|grabbed|angry|dizzy|startled|happy|love|sleep|wake>, word "<words>", event <start|reply|done|error>, slash /<name>, tool <tool_name>, time <08:00|7:30pm> [weekdays|weekends|mon,wed], every <30m|2h|1h30m>.
+Steps: clip <voice line>, say "<text>", react <mood>, notify "<text>", prompt "<extra instructions for the next answer>", ask "<message to you>", tool <tool_name> {json args}, remember "<fact>".
+Optional: cooldown: <seconds> (default 3). An ask step can't follow a tool trigger.`;
+
 // Three examples, written the first time the folder is made. They start switched OFF.
 const EXAMPLES = {
   'pet-purr.md': `---
@@ -363,7 +418,7 @@ function ensureFolder() {
 }
 
 module.exports = {
-  configure, dir, frontMatter, parseTrigger, parseStep, parseFile, list, matches, fire, due, get, slashCommands, setEnabled, ensureFolder,
+  configure, dir, frontMatter, cleanId, checkText, save, remove, summary, FORMAT, parseTrigger, parseStep, parseFile, list, matches, fire, due, get, slashCommands, setEnabled, ensureFolder,
   TRIGGERS, CLOCK_TRIGGERS, LATER_TRIGGERS, STEPS, LATER_STEPS, EVENTS, EXAMPLES,
   _reset: () => { lastRun.clear(); everyLast.clear(); clockState = null; }
 };
