@@ -64,6 +64,7 @@ const preview3d = require('./preview3d');
 const blender = require('./local/blender');
 const meshy = require('./meshy');
 const piper = require('./local/piper'); // 🎙️ custom voice (Piper .onnx)
+const actions = require('./actions'); // ⚡ your own "when this happens, do that" .md files
 const voicelines = require('./local/voicelines'); // 🐱 your own clips ("Mrrp") for moods and *mrrp* in answers
 // 🧠 The system prompt and which services are on now
 const { PERSONAS, SERVICE_LABELS, buildSystemPrompt, enabledServices } = require('./prompt');
@@ -1043,7 +1044,11 @@ ipcMain.handle('plugins:list', () => {
     };
   }).filter(Boolean);
   const toolNames = tools.definitions(enabled).map((d) => d.function.name);
-  return { commands: plugins.list(s), services, tools: toolNames, folder: plugins.dir() };
+  // ⚡ Actions started by "/name" show in the menu too (a plugin with the same name wins).
+  const commands = plugins.list(s);
+  let mine = [];
+  try { mine = actions.slashCommands().filter((a) => !commands.some((c) => c.name === a.name)); } catch { /* no vault folder */ }
+  return { commands: [...commands, ...mine], services, tools: toolNames, folder: plugins.dir() };
 });
 ipcMain.handle('plugins:toggle', (_event, name) => {
   pluginsReady();
@@ -1108,6 +1113,33 @@ ipcMain.handle('sound:choose', async (_event, name) => {
   return alerts.soundInfo();
 });
 ipcMain.handle('sound:reset', (_event, name) => { alerts.resetSound(name); return alerts.soundInfo(); });
+
+// ---------- IPC: ⚡ actions (src/actions.js) ----------
+//   The chat window reports what happened (a mood, your words, an event, /name)
+//   -> actions:fire -> the matching actions' steps go back to it as 'actions:run'
+//   (it plays clips and speaks). Only this PC's windows can start actions.
+actions.configure({ dir: () => path.join(memory.memoryDir(), 'Actions') });
+function sendActions(list) {
+  if (!list.length || !win || win.isDestroyed()) return false;
+  for (const a of list) win.webContents.send('actions:run', a);
+  return true;
+}
+ipcMain.handle('actions:fire', (_event, kind, value) => {
+  try { return sendActions(actions.fire(String(kind), String(value ?? ''))); } catch { return false; }
+});
+ipcMain.handle('actions:list', () => {
+  try { return { dir: actions.dir(), actions: actions.list() }; } catch (err) { return { dir: '', actions: [], error: err.message }; }
+});
+ipcMain.handle('actions:open', async () => { const dir = actions.ensureFolder(); await shell.openPath(dir); return dir; });
+ipcMain.handle('actions:setEnabled', (_event, id, on) => {
+  try { return { ok: true, action: actions.setEnabled(String(id), !!on) }; } catch (err) { return { ok: false, error: err.message }; }
+});
+ipcMain.handle('actions:test', (_event, id) => {
+  const a = actions.get(String(id));
+  if (!a) return false;
+  return sendActions([{ id: a.id, name: a.name, steps: a.steps.filter((x) => !x.later) }]);
+});
+ipcMain.handle('actions:notify', (_event, title, body) => alerts.notify(String(title || 'Angry Blob Cat').slice(0, 80), String(body || '')));
 
 // ---------- IPC: 🐱 voice lines (src/local/voicelines.js) ----------
 //   voice.js asks for a clip by name -> one random file from voice-lines\<cue>\ as a data: URL

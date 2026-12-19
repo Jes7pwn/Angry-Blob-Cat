@@ -138,6 +138,15 @@ contextBridge.exposeInMainWorld('assistant', {
   resetSound: (name) => ipcRenderer.invoke('sound:reset', name),
   onPlaySound: (callback) => ipcRenderer.on('sound:play', (_event, name) => callback(name)),
 
+  // ⚡ Actions (your own .md rules in <vault>\Angry Blob Cat\Actions)
+  fireAction: (kind, value) => ipcRenderer.invoke('actions:fire', kind, value),
+  listActions: () => ipcRenderer.invoke('actions:list'),
+  openActions: () => ipcRenderer.invoke('actions:open'),
+  setActionEnabled: (id, on) => ipcRenderer.invoke('actions:setEnabled', id, on),
+  testAction: (id) => ipcRenderer.invoke('actions:test', id),
+  actionNotify: (title, body) => ipcRenderer.invoke('actions:notify', title, body),
+  onActionRun: (callback) => ipcRenderer.on('actions:run', (_event, action) => callback(action)),
+
   // 🐱 Voice lines (your own "Mrrp" clips, voice-lines\<cue>\)
   voiceLines: () => ipcRenderer.invoke('voicelines:list'),
   voiceLineClip: (cue) => ipcRenderer.invoke('voicelines:clip', cue),
