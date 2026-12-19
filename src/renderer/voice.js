@@ -4,6 +4,7 @@
 //
 //   1. Sound effects   window.voice.playSound('reply')
 //   2. Talking         window.voice.speak(text)   (Windows' own voices)
+//   2b. Voice lines    window.voice.playCue('purr')  (your own clips, voice-lines\purr\)
 //   3. Microphone      window.voice.startListening() / stopListening()
 //
 // Talking has three styles:
@@ -23,7 +24,7 @@ async function cfg() {
   return settingsCache;
 }
 // Call after Settings are saved, so we read the new values.
-function refresh() { settingsCache = null; soundCache.clear(); }
+function refresh() { settingsCache = null; soundCache.clear(); cueList = null; }
 
 // ---------- 1. Sound effects ----------
 
@@ -117,6 +118,82 @@ function voices() {
 
 let onTalk = () => {}; // lets the buddy move its mouth while speaking
 
+// ---------- Voice lines: your own clips ("Mrrp") ----------
+//
+//   voice-lines\purr\*.wav  ─► playCue('purr')   when you pet the cat
+//   voice-lines\mrrp\*.wav  ─► "Fine. *mrrp* I'll do it."
+//                              = say "Fine." ─► play mrrp clip ─► say "I'll do it."
+//   The same cue plays at most once per 20 s (Settings), so petting isn't a noise machine.
+//   Clips in an answer skip that wait: the cat put them there on purpose.
+
+let cueList = null;      // { purr: ['purr1.wav'], ... } from main.js, re-read every minute
+let cueListAt = 0;
+const cueLast = new Map(); // cue -> when it last played
+let cueAudio = null;     // the clip playing right now (Stop stops it)
+
+async function cues() {
+  if (!cueList || Date.now() - cueListAt > 60000) {
+    cueList = (await window.assistant.voiceLines?.()) || {};
+    cueListAt = Date.now();
+  }
+  return cueList;
+}
+
+// Plays one random clip of a cue. Resolves true when it played (wait: when it has finished).
+async function playCue(name, { force = false, cooldown = true, wait = false, run = null } = {}) {
+  const s = await cfg();
+  const vl = s.voiceLines || {};
+  if (!force && vl.enabled === false) return false;
+  const cue = String(name || '').toLowerCase();
+  if (!(await cues())[cue]) return false;
+  const now = Date.now();
+  if (cooldown && !force && now - (cueLast.get(cue) || 0) < (vl.cooldown ?? 20) * 1000) return false;
+  cueLast.set(cue, now);
+  const c = await window.assistant.voiceLineClip(cue);
+  if (!c?.url || (run !== null && run !== talkRun)) return false;
+  const audio = new Audio(c.url);
+  audio.volume = Math.min(1, Math.max(0, (s.alerts?.volume ?? 0.6) + 0.2));
+  if (run !== null) cueAudio = audio;
+  const finished = new Promise((resolve) => {
+    const end = (ok) => { if (cueAudio === audio) cueAudio = null; resolve(ok); };
+    audio.onended = () => end(true);
+    audio.onerror = () => end(false);
+    audio.onpause = () => { if (!audio.ended) end(false); };
+  });
+  try { await audio.play(); } catch { if (cueAudio === audio) cueAudio = null; return false; }
+  return wait ? finished : true;
+}
+
+// A mood's clip (purr, grabbed, greet...). Stays quiet while the cat is talking,
+// and right after another clip, so two moods at once don't talk over each other.
+let lastMoodCue = 0;
+async function moodCue(name) {
+  if (isSpeaking() || Date.now() - lastMoodCue < 1500) return false;
+  const known = await cues().catch(() => ({}));
+  if (!known[String(name || '').toLowerCase()]) return false;
+  lastMoodCue = Date.now();
+  return playCue(name);
+}
+
+// "Hmph. *mrrp* Done." -> [{ text: 'Hmph.' }, { cue: 'mrrp' }, { text: 'Done.' }]
+// Only names that have a voice-lines folder count; *anything else* stays text.
+// Tags: *mrrp*  or  [mrrp]
+function splitCues(text, known) {
+  const out = [];
+  const src = String(text || '');
+  const re = /\*{1,2}([a-z0-9][a-z0-9_-]{0,31})\*{1,2}|\[([a-z0-9][a-z0-9_-]{0,31})\](?!\()/gi;
+  let at = 0;
+  for (const m of src.matchAll(re)) {
+    const cue = (m[1] || m[2]).toLowerCase();
+    if (!known || !known[cue]) continue;
+    if (m.index > at) out.push({ text: src.slice(at, m.index) });
+    out.push({ cue });
+    at = m.index + m[0].length;
+  }
+  if (at < src.length) out.push({ text: src.slice(at) });
+  return out;
+}
+
 // override / character: used by Settings' "Test voice" to try values before saving.
 async function speak(text, { force = false, override = null, character = null } = {}) {
   const s = await cfg();
@@ -125,47 +202,67 @@ async function speak(text, { force = false, override = null, character = null } 
   const pitch = v0.pitch || CHARACTER_PITCH[who] || 1;
   if (!force && !s.voice.speak) return;
   stopSpeaking();
-  const words = speakable(text);
-  if (!words) return;
+  const run = talkRun;
+  const known = s.voiceLines?.enabled === false ? {} : await cues().catch(() => ({}));
+  if (run !== talkRun) return { ok: true, stopped: true };
+  const parts = splitCues(text, known)
+    .map((p) => (p.cue ? p : { text: speakable(p.text) }))
+    .filter((p) => p.cue || p.text);
+  if (!parts.length) return;
 
-  // Animal babble (babble.js): made right here, follows the letters.
-  if (v0.style !== 'words' && v0.style !== 'piper' && window.babble) {
-    window.babble.speak(words, {
-      pitch,
-      speed: v0.rate || 1,
-      shorten: !!v0.shorten,
-      volume: Math.min(1, Math.max(0, s.alerts.volume + 0.2)),
-      onStart: () => onTalk(true),
-      onEnd: () => onTalk(false)
-    });
-    return;
+  let style = v0.style === 'words' || v0.style === 'piper' ? v0.style : window.babble ? 'babble' : 'words';
+  let result = { ok: true };
+  for (const part of parts) {
+    if (run !== talkRun) return { ok: true, stopped: true };
+    if (part.cue) {
+      onTalk(true);
+      await playCue(part.cue, { cooldown: false, wait: true, run });
+      if (run === talkRun) onTalk(false);
+      continue;
+    }
+    if (style === 'babble') {
+      await window.babble.speak(part.text, {
+        pitch,
+        speed: v0.rate || 1,
+        shorten: !!v0.shorten,
+        volume: Math.min(1, Math.max(0, s.alerts.volume + 0.2)),
+        onStart: () => onTalk(true),
+        onEnd: () => onTalk(false)
+      });
+    } else if (style === 'piper') {
+      // Your own voice: Piper. If it can't speak, the Windows voice takes over.
+      const r = await speakPiper(part.text, v0, run);
+      if (r.stopped) return r;
+      if (!r.ok) {
+        console.warn('Piper voice failed, using the Windows voice:', r.error);
+        result = r; // { ok: false, error } so "Test voice" can show why
+        style = 'words';
+        await speakWindows(part.text, v0, pitch, run);
+      }
+    } else {
+      await speakWindows(part.text, v0, pitch, run);
+    }
   }
-
-  // Your own voice: Piper.
-  if (v0.style === 'piper') {
-    const r = await speakPiper(words, v0);
-    if (r.ok || r.stopped) return r;
-    console.warn('Piper voice failed, using the Windows voice:', r.error);
-    speakWindows(words, v0, pitch);
-    return r; // { ok: false, error } so "Test voice" can show why
-  }
-
-  speakWindows(words, v0, pitch);
-  return { ok: true };
+  return result;
 }
 
-// Real words: a Windows voice.
-function speakWindows(words, v0, pitch) {
-  if (!window.speechSynthesis) return;
-  const u = new SpeechSynthesisUtterance(words);
-  const v = voices().find((x) => x.name === v0.name);
-  if (v) u.voice = v;
-  u.rate = v0.rate || 1;
-  u.pitch = pitch;
-  u.onstart = () => onTalk(true);
-  u.onend = () => onTalk(false);
-  u.onerror = () => onTalk(false);
-  speechSynthesis.speak(u);
+// Real words: a Windows voice. Resolves when it has finished (or was stopped).
+let windowsDone = null;
+function speakWindows(words, v0, pitch, run = talkRun) {
+  return new Promise((resolve) => {
+    if (!window.speechSynthesis || run !== talkRun) return resolve();
+    const u = new SpeechSynthesisUtterance(words);
+    const v = voices().find((x) => x.name === v0.name);
+    if (v) u.voice = v;
+    u.rate = v0.rate || 1;
+    u.pitch = pitch;
+    const end = () => { if (windowsDone === end) windowsDone = null; onTalk(false); resolve(); };
+    windowsDone = end;
+    u.onstart = () => onTalk(true);
+    u.onend = end;
+    u.onerror = end;
+    speechSynthesis.speak(u);
+  });
 }
 
 // ---------- Piper: your own voice ----------
@@ -175,7 +272,7 @@ function speakWindows(words, v0, pitch) {
 //      -> piper makes sentence 1 -> plays it, while piper makes sentence 2
 //   So the voice starts after the first sentence, not after the whole answer.
 
-let piperRun = 0;        // bumps on stop, so an old answer stops talking
+let talkRun = 0;         // bumps on stop, so an old answer stops talking
 let piperAudio = null;   // the <audio> playing right now
 
 function sentences(text) {
@@ -192,7 +289,7 @@ function sentences(text) {
 
 function playClip(url, run) {
   return new Promise((resolve) => {
-    if (run !== piperRun) return resolve(false);
+    if (run !== talkRun) return resolve(false);
     const audio = new Audio(url);
     piperAudio = audio;
     audio.volume = Math.min(1, Math.max(0, (settingsCache?.alerts?.volume ?? 0.6) + 0.2));
@@ -204,8 +301,7 @@ function playClip(url, run) {
   });
 }
 
-async function speakPiper(words, v0) {
-  const run = ++piperRun;
+async function speakPiper(words, v0, run = talkRun) {
   const parts = sentences(words);
   const override = { piperModel: v0.piperModel, piperExe: v0.piperExe, rate: v0.rate };
   const make = (i) => window.assistant.piperSay(parts[i], override);
@@ -214,28 +310,30 @@ async function speakPiper(words, v0) {
   try {
     for (let i = 0; i < parts.length; i++) {
       const r = await next;
-      if (run !== piperRun) return { ok: true, stopped: true };
+      if (run !== talkRun) return { ok: true, stopped: true };
       if (!r?.ok) return talking ? { ok: true } : { ok: false, error: r?.error || 'Piper did not answer.' };
       if (i + 1 < parts.length) next = make(i + 1); // make the next sentence while this one plays
       if (!talking) { talking = true; onTalk(true); }
       const played = await playClip(r.audio, run);
-      if (!played) return { ok: true, stopped: run !== piperRun };
+      if (!played) return { ok: true, stopped: run !== talkRun };
     }
     return { ok: true };
   } finally {
-    if (talking && run === piperRun) onTalk(false);
+    if (talking && run === talkRun) onTalk(false);
   }
 }
 
 function isSpeaking() {
-  return !!(window.speechSynthesis?.speaking || window.babble?.isSpeaking() || piperAudio);
+  return !!(window.speechSynthesis?.speaking || window.babble?.isSpeaking() || piperAudio || cueAudio);
 }
 
 function stopSpeaking() {
-  piperRun++;
+  talkRun++;
   if (piperAudio) { piperAudio.pause(); piperAudio = null; }
+  if (cueAudio) { cueAudio.pause(); cueAudio = null; }
   window.babble?.stop();
   if (window.speechSynthesis) speechSynthesis.cancel();
+  windowsDone?.();
   onTalk(false);
 }
 
@@ -334,6 +432,10 @@ window.voice = {
   voices,
   sentences,
   speakable,
+  splitCues,
+  playCue,
+  moodCue,
+  cues,
   setTalkHandler: (fn) => { onTalk = fn; },
   startListening,
   stopListening,

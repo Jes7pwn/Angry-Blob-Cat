@@ -17,6 +17,7 @@ const mcp = require('./mcp');
 const google = require('./google/auth');
 const github = require('./github');
 const discordBot = require('./discord');
+const voicelines = require('./local/voicelines');
 
 // The names shown for each service (browser dashboard cards, and the
 // "switched off now" line in the system prompt).
@@ -78,6 +79,13 @@ function buildSystemPrompt(s, enabled, allowed = enabled) {
   const soul = memory.soulText({ basePrompt: s.systemPrompt, defaultPrompt: settings.DEFAULTS.systemPrompt });
   let text = soul ? `=== Your soul (Soul.md: who you are) ===\n${soul}` : s.systemPrompt;
   text += `\n\nRight now you appear as ${who.name}, ${who.persona}`;
+  // 🐱 Voice lines: the user's own clips. Only when answers are read aloud, so the list is useful.
+  const clips = s.voice?.speak && s.voiceLines?.enabled !== false ? Object.keys(voicelines.list()) : [];
+  if (clips.length) {
+    text += `\n\nYour answers are read aloud, and you have real sound clips of your own voice: ${clips.map((c) => `*${c}*`).join(', ')}. ` +
+      `Writing one of these exactly (with the stars) plays that clip at that spot, for example "*${clips[0]}* Fine, I'll check." ` +
+      'Use one now and then when it fits your mood, at most one or two per answer. Never invent other ones.';
+  }
   // Only the DATE here (the exact time is added to the newest message instead). Keeping this text
   // the same message after message lets llama.cpp reuse its work on it, which makes answers start faster.
   text += `\n\nToday's date is ${now.toLocaleDateString('en-CA')} (time zone ${zone}).`;

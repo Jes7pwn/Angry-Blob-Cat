@@ -64,6 +64,7 @@ const preview3d = require('./preview3d');
 const blender = require('./local/blender');
 const meshy = require('./meshy');
 const piper = require('./local/piper'); // 🎙️ custom voice (Piper .onnx)
+const voicelines = require('./local/voicelines'); // 🐱 your own clips ("Mrrp") for moods and *mrrp* in answers
 // 🧠 The system prompt and which services are on now
 const { PERSONAS, SERVICE_LABELS, buildSystemPrompt, enabledServices } = require('./prompt');
 preview3d.registerScheme(); // 🧊 must happen before the app is ready
@@ -1108,6 +1109,16 @@ ipcMain.handle('sound:choose', async (_event, name) => {
 });
 ipcMain.handle('sound:reset', (_event, name) => { alerts.resetSound(name); return alerts.soundInfo(); });
 
+// ---------- IPC: 🐱 voice lines (src/local/voicelines.js) ----------
+//   voice.js asks for a clip by name -> one random file from voice-lines\<cue>\ as a data: URL
+//   The buddy window's moods are played by the chat window, so both windows share one cool-down.
+ipcMain.handle('voicelines:list', () => voicelines.list());
+ipcMain.handle('voicelines:clip', (_event, cue) => voicelines.clip(cue));
+ipcMain.handle('voicelines:open', async () => { const dir = voicelines.ensureFolders(); await shell.openPath(dir); return dir; });
+ipcMain.handle('voicelines:play', (_event, cue) => {
+  if (win && !win.isDestroyed()) win.webContents.send('voicelines:play', String(cue));
+});
+
 // ---------- IPC: 🎙️ custom voice (Piper, src/local/piper.js) ----------
 //   Settings: "Get Piper engine" -> voice:piperInstall, "Choose .onnx…" -> voice:piperChoose
 //   Talking:  voice.js -> voice:piperSay(sentence, overrides) -> data: URL of a .wav
@@ -1741,6 +1752,7 @@ app.whenReady().then(() => {
     onPicture: show3dPicture, getSignal: () => currentChat?.signal });
 
   piper.configure(app.getPath('userData'));
+  voicelines.configure(app.getPath('userData'));
   alerts.configure({
     settings,
     getWin: () => win,

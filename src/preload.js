@@ -138,6 +138,13 @@ contextBridge.exposeInMainWorld('assistant', {
   resetSound: (name) => ipcRenderer.invoke('sound:reset', name),
   onPlaySound: (callback) => ipcRenderer.on('sound:play', (_event, name) => callback(name)),
 
+  // 🐱 Voice lines (your own "Mrrp" clips, voice-lines\<cue>\)
+  voiceLines: () => ipcRenderer.invoke('voicelines:list'),
+  voiceLineClip: (cue) => ipcRenderer.invoke('voicelines:clip', cue),
+  openVoiceLines: () => ipcRenderer.invoke('voicelines:open'),
+  playVoiceLine: (cue) => ipcRenderer.invoke('voicelines:play', cue),
+  onVoiceLine: (callback) => ipcRenderer.on('voicelines:play', (_event, cue) => callback(cue)),
+
   // 🎙️ Custom voice (Piper)
   piperStatus: (override) => ipcRenderer.invoke('voice:piperStatus', override),
   piperInstall: () => ipcRenderer.invoke('voice:piperInstall'),

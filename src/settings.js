@@ -131,6 +131,10 @@ const DEFAULTS = {
   //                    piperExe = your own piper.exe (empty = the one "Get Piper engine" downloads)
   // pitch 0 = the character's own pitch. shorten = babble only the first and last letter of each word.
   voice: { speak: false, style: 'babble', name: '', rate: 1, pitch: 0, shorten: false, piperModel: '', piperExe: '' },
+  // 🐱 Voice lines: your own clips in %APPDATA%\desktop-assistant\voice-lines\<cue>\ (src/local/voicelines.js).
+  //   enabled  = play them on moods (petting, grabbing...) and for *mrrp* in spoken answers
+  //   cooldown = the same clip plays at most once per this many seconds (no spam)
+  voiceLines: { enabled: true, cooldown: 20 },
   // Voice input (speech-to-text, runs on your PC)
   // engine 'windows' = Windows dictation (Win+H), 'whisper' = Whisper model on this PC
   voiceInput: { enabled: true, autoSend: true, engine: 'windows', model: 'onnx-community/whisper-base' },
@@ -213,6 +217,7 @@ function load() {
       images: { ...DEFAULTS.images, ...(saved.images || {}) },
       video: { ...DEFAULTS.video, ...(saved.video || {}) },
       voice: { ...DEFAULTS.voice, ...(saved.voice || {}) },
+      voiceLines: { ...DEFAULTS.voiceLines, ...(saved.voiceLines || {}) },
       memory: { ...DEFAULTS.memory, ...(saved.memory || {}) },
       speed: { ...DEFAULTS.speed, ...(saved.speed || {}) },
       llamacpp: { ...DEFAULTS.llamacpp, ...(saved.llamacpp || {}) },
