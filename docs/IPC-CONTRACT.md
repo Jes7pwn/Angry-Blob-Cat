@@ -2,7 +2,7 @@
 
 <!-- Made by `node scripts/ipc-contract.js`. Do not edit by hand: `npm test` checks it. -->
 
-Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 147 bridge functions over 144 channels.
+Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 154 bridge functions over 151 channels.
 Stage 1 of the Rust plan (Tauri) must answer each of these the same way, so nothing on screen notices the change.
 
 ```
@@ -11,7 +11,7 @@ invoke('models:list') ── asks, waits ──► ipcMain.handle('models:list')
 on('chat:token')      ◄── pushed ─────── webContents.send('chat:token')
 ```
 
-## Asks and waits for an answer (117)
+## Asks and waits for an answer (123)
 
 The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[tauri::command]`.
 
@@ -103,6 +103,12 @@ The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[taur
 | `sound:info` | `soundInfo` | src/main.js |
 | `sound:choose` | `chooseSound` | src/main.js |
 | `sound:reset` | `resetSound` | src/main.js |
+| `actions:fire` | `fireAction` | src/main.js |
+| `actions:list` | `listActions` | src/main.js |
+| `actions:open` | `openActions` | src/main.js |
+| `actions:setEnabled` | `setActionEnabled` | src/main.js |
+| `actions:test` | `testAction` | src/main.js |
+| `actions:notify` | `actionNotify` | src/main.js |
 | `voicelines:list` | `voiceLines` | src/main.js |
 | `voicelines:clip` | `voiceLineClip` | src/main.js |
 | `voicelines:open` | `openVoiceLines` | src/main.js |
@@ -135,7 +141,7 @@ The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[taur
 | `update:check` | `checkForUpdates` | src/main.js |
 | `update:install` | `installUpdate` | src/main.js |
 
-## Pushed by the engine (30)
+## Pushed by the engine (31)
 
 The engine calls `webContents.send`; the screen listens with `ipcRenderer.on`. In Tauri: `emit` + `listen`.
 
@@ -161,6 +167,7 @@ The engine calls `webContents.send`; the screen listens with `ipcRenderer.on`. I
 | `mini:clear` | `onMiniClear` | src/main.js |
 | `buddy:scoot` | `onScoot` | src/main.js |
 | `sound:play` | `onPlaySound` | src/alerts.js |
+| `actions:run` | `onActionRun` | src/main.js |
 | `voicelines:play` | `onVoiceLine` | src/main.js |
 | `voice:piperProgress` | `onPiperProgress` | src/main.js |
 | `look:changed` | `onLookChanged` | src/main.js |

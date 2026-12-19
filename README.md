@@ -355,6 +355,46 @@ The cat reads this before every chat, so changing a line changes how it uses tha
 
 No spam: the same mood clip plays at most once every 20 seconds (change it in Settings), mood clips stay quiet while the cat is talking, and the volume follows the sound-effects volume.
 
+### ⚡ Actions: "when this happens, do that"
+
+**Quick tip:** Settings → General → ⚡ Actions → **📂 Open Actions folder**. Three examples are made (switched off). Tick **Good night**, then type `/night`.
+
+Each action is one .md file in your vault, in `Angry Blob Cat\Actions`, so you can edit it in Obsidian next to Soul.md:
+
+```
+---
+name: Good night
+when: word "good night"      ← what starts it
+also: slash /night           ← more triggers (one, or a "- " list)
+do:                          ← steps, top to bottom
+  - react sleep
+  - clip purr
+  - say "Night. Don't stay up too late."
+enabled: true
+cooldown: 3                  ← seconds before it can run again
+---
+Notes for people go here.
+```
+
+| Trigger | Starts when |
+|---------|-------------|
+| `mood purr` | the cat purrs, is grabbed, angry, dizzy, startled, happy, love, sleep, wake |
+| `word "good night"` | your message has those words (it still goes to Neko too) |
+| `event start` / `reply` / `done` / `error` | the app opens, an answer finishes, a task finishes, something fails |
+| `slash /night` | you type /night (it shows in the **/** menu and is not sent to Neko) |
+
+| Step | Does |
+|------|------|
+| `clip mrrp` | plays your voice line (voice-lines\mrrp\) |
+| `say "..."` | speaks it in Neko's voice, even with "Read answers aloud" off |
+| `react love` | shows a mood on the cat |
+| `notify "..."` | a Windows notification |
+
+1. A mood or event action **replaces** the default clip or beep for it, so you decide what happens.
+2. Mistakes show in Settings with a ⚠️, and that file doesn't run. ▶ runs an action now, to try it.
+3. Actions run on this PC only. Discord and the browser dashboard can't start them.
+4. More steps (ask Neko, run a tool, open apps, local music) and time triggers are planned; files that use them already load, and those steps show "(later)".
+
 ### Draw your own buddy
 
 Want your own design that still blinks, talks, sleeps and makes the >.< face? Use **⚙ Settings → Theme → 🎨 Your own design**:

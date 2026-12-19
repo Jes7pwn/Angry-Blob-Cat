@@ -133,6 +133,15 @@
           </label>
           <p class="note">Tip: hold Ctrl and scroll the mouse wheel over the floating buddy to resize it right there.</p>
         </fieldset>
+        <fieldset class="actions-box">
+          <legend>⚡ Actions</legend>
+          <p class="note">Your own "when this happens, do that" rules: one .md file each in your vault (Angry Blob Cat\Actions). Edit them in Obsidian. They run on this PC only.</p>
+          <div class="row left">
+            <button type="button" id="actionsOpen">📂 Open Actions folder</button>
+            <button type="button" id="actionsRefresh" title="Read the files again">🔄</button>
+          </div>
+          <div id="actionRows"><!-- one row per action file, filled in by renderer.js --></div>
+        </fieldset>
         <label>Show/hide shortcut
           <input id="hotkey" placeholder="Control+Shift+Space" />
         </label>

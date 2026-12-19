@@ -367,6 +367,13 @@ async function send(item) {
     if (!fromBox && !inputEl.value.trim()) inputEl.value = text; // a queued one goes back in the box to fix
     return;
   }
+  // ⚡ "/name" of one of your actions: run it (it doesn't go to the model).
+  if (plugin && plugin.mode === 'action') {
+    clearBox();
+    const ran = await window.assistant.fireAction('slash', plugin.name);
+    addBubble('assistant', ran ? `⚡ ${plugin.description}` : `⚡ /${plugin.name} just ran. Give it a few seconds.`);
+    return;
+  }
   if (plugin && plugin.mode === 'toggle' && !slashCmd[2]) {
     clearBox();
     const r = await window.assistant.togglePlugin(plugin.name);
@@ -387,6 +394,7 @@ async function send(item) {
   const heard = moods?.hear(text);
   if (heard) window.assistant.buddyReact(heard);
   if (/\b(hello|hi|hey|good (morning|afternoon|evening))\b/i.test(text)) window.voice.moodCue('greet'); // 🐱 voice-lines\greet
+  window.assistant.fireAction('word', text); // ⚡ your "word ..." actions (the message still goes to Neko)
 
   if (!modelEl.value) {
     // Maybe the Local AI only just started: check once more before complaining.
@@ -636,6 +644,7 @@ async function openSettings() {
   $('buddyReactions').checked = s.buddy.reactions;
   $('buddySleepAfter').value = String(s.buddy.sleepAfter);
   $('buddyClick').value = s.buddy.clickAction || 'ask';
+  showActions();
   $('buddySize').value = String(s.buddy.size || 1);
   $('buddySizeLabel').textContent = `${Math.round((s.buddy.size || 1) * 100)}%`;
   $('tasksNote').value = s.obsidian.tasksNote;
@@ -1224,7 +1233,7 @@ async function loadBuddy() {
   buddy = window.createBuddy($('buddy'), avatarImage, s.character);
   $('buddyStatus').textContent = greeting();
   // The moods live on the container, so they survive re-drawing the buddy.
-  if (!moods) moods = window.createMoods($('buddy'), { onReaction: (name) => window.voice.moodCue(name) });
+  if (!moods) moods = window.createMoods($('buddy'), { onReaction: (name) => onMood(name) });
   moods.configure(s.buddy);
 }
 let moods = null;
@@ -1344,7 +1353,8 @@ window.assistant.updateStatus().then(showUpdate);
 window.assistant.getSettings().then((s) => window.applyTheme(s.theme));
 loadModels();
 loadBuddy().then(() => { if (!history.length) showEmpty(); });
-setTimeout(() => window.voice.moodCue('greet'), 1200); // 🐱 voice-lines\greet says hi when the app opens
+// ⚡ An "event start" action runs when the app opens; with none, 🐱 voice-lines\greet says hi.
+setTimeout(async () => { if (!(await window.assistant.fireAction('event', 'start'))) window.voice.moodCue('greet'); }, 1200);
 inputEl.focus();
 
 
@@ -1355,14 +1365,45 @@ inputEl.focus();
 //   🎤 click -> recording (red)  -> click again -> Whisper turns it into text
 //
 
-// 🐱 A "done" / "error" voice line (if you made one) plays instead of the beep.
+// ⚡ An "event done / error / reply" action, or 🐱 a "done" / "error" voice line, plays instead of the beep.
 const SOUND_CUES = { action: 'done', error: 'error' };
+const SOUND_EVENTS = { reply: 'reply', notify: 'reply', action: 'done', error: 'error' };
 window.assistant.onPlaySound(async (name) => {
+  if (SOUND_EVENTS[name] && await window.assistant.fireAction('event', SOUND_EVENTS[name])) return;
   if (SOUND_CUES[name] && await window.voice.moodCue(SOUND_CUES[name])) return;
   window.voice.playSound(name);
 });
+
+// 😺 A mood started (here or on the floating cat): your "mood <name>" action runs,
+// or, with none, the voice-lines\<name> clip plays.
+async function onMood(name) {
+  if (await window.assistant.fireAction('mood', name).catch(() => false)) return;
+  window.voice.moodCue(name);
+}
+
+// ⚡ Run an action's steps (main.js picked the action; see src/actions.js).
+//   clip mrrp -> your voice line     say "..." -> spoken in Neko's voice
+//   react love -> a mood on the cat  notify "..." -> Windows notification
+// Actions run one after another, never on top of each other.
+let actionQueue = Promise.resolve();
+// Waits (up to a minute) while Neko is reading an answer aloud, so an action never cuts it off.
+async function waitQuiet() {
+  for (let i = 0; i < 240 && window.voice.isSpeaking(); i++) await new Promise((r) => setTimeout(r, 250));
+}
+async function runAction(action) {
+  for (const step of action.steps || []) {
+    if (step.type === 'clip' || step.type === 'say') await waitQuiet();
+    try {
+      if (step.type === 'clip') await window.voice.playCue(step.arg, { force: true, cooldown: false, wait: true });
+      else if (step.type === 'say') await window.voice.speak(step.arg, { force: true });
+      else if (step.type === 'react') await window.assistant.buddyReact(step.arg);
+      else if (step.type === 'notify') await window.assistant.actionNotify(action.name, step.arg);
+    } catch (err) { console.warn(`Action "${action.name}" step ${step.type} failed:`, err); }
+  }
+}
+window.assistant.onActionRun((action) => { actionQueue = actionQueue.then(() => runAction(action)); });
 // Moods on the floating cat (petting, grabbing...) are played here, so both windows share one cool-down.
-window.assistant.onVoiceLine((cue) => window.voice.moodCue(cue));
+window.assistant.onVoiceLine((cue) => onMood(cue));
 
 // Mouth moves while talking (in this window and on the floating cat).
 window.voice.setTalkHandler((on) => window.assistant.setTalking(on));
@@ -1572,6 +1613,43 @@ $('piperChoose').addEventListener('click', async () => {
 $('voiceStyle').addEventListener('change', showVoiceStyle);
 $('sttEngine').addEventListener('change', () => { $('sttModelRow').hidden = $('sttEngine').value !== 'whisper'; });
 $('charPitch').addEventListener('change', () => { $('voicePitch').disabled = $('charPitch').checked; });
+
+// ⚡ Actions (Settings -> General): one row per .md file in <vault>\Angry Blob Cat\Actions.
+//   [✓] Good night   word "good night" · /night  →  react sleep, say "…"   ▶
+const describeTrigger = (t) => (t.kind === 'word' ? `word "${t.value}"` : t.kind === 'slash' ? `/${t.value}` : `${t.kind} ${t.value}`) + (t.later ? ' (later)' : '');
+const describeStep = (x) => `${x.type}${x.arg ? ` ${x.arg.length > 24 ? `${x.arg.slice(0, 24)}…` : x.arg}` : ''}${x.later ? ' (later)' : ''}`;
+async function showActions() {
+  const r = await window.assistant.listActions();
+  const rows = (r.actions || []).map((a) => {
+    const row = document.createElement('div');
+    row.className = 'sound-row action-row';
+    row.innerHTML = '<label class="check"><input type="checkbox" /> <b></b></label> <span class="file"></span> <button type="button" title="Run it now">▶</button>';
+    row.querySelector('b').textContent = a.name;
+    const box = row.querySelector('input');
+    box.checked = a.enabled;
+    box.disabled = !a.triggers.length || !a.steps.length; // nothing it could run: fix the file first
+    box.onchange = async () => {
+      const res = await window.assistant.setActionEnabled(a.id, box.checked);
+      if (!res.ok) { $('settingsNote').textContent = res.error; box.checked = !box.checked; }
+      window.slash?.refresh();
+    };
+    row.querySelector('.file').textContent = a.errors.length
+      ? `⚠️ ${a.errors[0]}`
+      : `${a.triggers.map(describeTrigger).join(' · ')}  →  ${a.steps.map(describeStep).join(', ')}`;
+    row.title = `${a.file}${a.errors.length ? `\n${a.errors.join('\n')}` : ''}`;
+    row.querySelector('button').onclick = () => window.assistant.testAction(a.id);
+    return row;
+  });
+  if (!rows.length) {
+    const p = document.createElement('p');
+    p.className = 'note';
+    p.textContent = r.error ? `Can't read the Actions folder: ${r.error}` : 'No actions yet. Press 📂: three examples are made for you (switched off). Tick one to try it.';
+    rows.push(p);
+  }
+  $('actionRows').replaceChildren(...rows);
+}
+$('actionsOpen').addEventListener('click', async () => { await window.assistant.openActions(); showActions(); });
+$('actionsRefresh').addEventListener('click', showActions);
 
 // 🐱 Voice lines: one row per voice-lines\<cue>\ folder that has clips in it.
 const VOICE_LINE_LABELS = {
