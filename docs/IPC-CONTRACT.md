@@ -2,7 +2,7 @@
 
 <!-- Made by `node scripts/ipc-contract.js`. Do not edit by hand: `npm test` checks it. -->
 
-Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 154 bridge functions over 151 channels.
+Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 157 bridge functions over 154 channels.
 Stage 1 of the Rust plan (Tauri) must answer each of these the same way, so nothing on screen notices the change.
 
 ```
@@ -11,7 +11,7 @@ invoke('models:list') ── asks, waits ──► ipcMain.handle('models:list')
 on('chat:token')      ◄── pushed ─────── webContents.send('chat:token')
 ```
 
-## Asks and waits for an answer (123)
+## Asks and waits for an answer (126)
 
 The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[tauri::command]`.
 
@@ -109,6 +109,9 @@ The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[taur
 | `actions:setEnabled` | `setActionEnabled` | src/main.js |
 | `actions:test` | `testAction` | src/main.js |
 | `actions:notify` | `actionNotify` | src/main.js |
+| `actions:prompt` | `actionPrompt` | src/main.js |
+| `actions:tool` | `actionTool` | src/main.js |
+| `actions:remember` | `actionRemember` | src/main.js |
 | `voicelines:list` | `voiceLines` | src/main.js |
 | `voicelines:clip` | `voiceLineClip` | src/main.js |
 | `voicelines:open` | `openVoiceLines` | src/main.js |

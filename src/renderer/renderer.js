@@ -277,7 +277,7 @@ async function send(item) {
   // ✍️ Neko is still answering: queue it for right after.
   if (busy) {
     if (fromBox) inputEl.value = '';
-    enqueue({ text, files: fromBox ? window.attach.take() : itemFiles });
+    enqueue({ text, files: fromBox ? window.attach.take() : itemFiles, fromAction: !!item?.fromAction });
     return;
   }
   const clearBox = () => { if (fromBox) inputEl.value = ''; };
@@ -394,7 +394,7 @@ async function send(item) {
   const heard = moods?.hear(text);
   if (heard) window.assistant.buddyReact(heard);
   if (/\b(hello|hi|hey|good (morning|afternoon|evening))\b/i.test(text)) window.voice.moodCue('greet'); // 🐱 voice-lines\greet
-  window.assistant.fireAction('word', text); // ⚡ your "word ..." actions (the message still goes to Neko)
+  if (!item?.fromAction) window.assistant.fireAction('word', text); // ⚡ your "word ..." actions (the message still goes to Neko)
 
   if (!modelEl.value) {
     // Maybe the Local AI only just started: check once more before complaining.
@@ -1384,6 +1384,9 @@ async function onMood(name) {
 // ⚡ Run an action's steps (main.js picked the action; see src/actions.js).
 //   clip mrrp -> your voice line     say "..." -> spoken in Neko's voice
 //   react love -> a mood on the cat  notify "..." -> Windows notification
+//   prompt "..." -> added to your next message   ask "..." -> sent to Neko like you typed it
+//   tool name {json} -> runs one tool (main.js; Yes/No if it changes something)
+//   remember "..." -> Memories.md, after you click Yes
 // Actions run one after another, never on top of each other.
 let actionQueue = Promise.resolve();
 // Waits (up to a minute) while Neko is reading an answer aloud, so an action never cuts it off.
@@ -1398,6 +1401,16 @@ async function runAction(action) {
       else if (step.type === 'say') await window.voice.speak(step.arg, { force: true });
       else if (step.type === 'react') await window.assistant.buddyReact(step.arg);
       else if (step.type === 'notify') await window.assistant.actionNotify(action.name, step.arg);
+      else if (step.type === 'prompt') await window.assistant.actionPrompt(action.name, step.arg);
+      else if (step.type === 'ask') send({ text: step.arg, files: [], fromAction: true }); // queued if Neko is busy
+      else if (step.type === 'tool') {
+        const r = await window.assistant.actionTool(action.name, step.arg, step.args || {});
+        addBubble(r.error ? 'error' : 'assistant', `⚡ **${action.name}** · ${r.label}\n\n${r.result.length > 1500 ? `${r.result.slice(0, 1500)}…` : r.result}`);
+        if (r.error) break; // a failed step stops the ones after it
+      } else if (step.type === 'remember') {
+        const r = await window.assistant.actionRemember(action.name, step.arg);
+        if (!r.ok) { addBubble('error', `⚡ ${action.name}: not remembered (${r.error})`); break; }
+      }
     } catch (err) { console.warn(`Action "${action.name}" step ${step.type} failed:`, err); }
   }
 }

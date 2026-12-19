@@ -807,6 +807,12 @@ async function runChat(history, io) {
   const plug = newest?.role === 'user' ? plugins.applyToMessage(String(newest.content || '')) : { text: '' };
   if (newest?.role === 'user' && plug.text !== newest.content) recent[recent.length - 1] = { ...newest, content: plug.text, original: plug.query };
   if (plug.plugin) io.onTool?.(`🧩 /${plug.plugin}`);
+  // ⚡ prompt "..." steps of your actions: added to this message (this PC's chats only).
+  if (io.from === 'app' && actionPrompts.length && recent[recent.length - 1]?.role === 'user') {
+    const m = recent[recent.length - 1];
+    recent[recent.length - 1] = { ...m, content: `${m.content}\n\n${actionPrompts.join('\n')}`, original: m.original ?? m.content };
+    actionPrompts = [];
+  }
   // ⚡ Only send the services this message is about (src/toolpick.js). The model can ask
   // for the rest with tools_enable. Settings → Memory & Speed can turn this off.
   const active = plug.side ? {}
@@ -912,6 +918,10 @@ async function runChat(history, io) {
       alerts.actionFinished(label, result);
       if (io.from !== 'discord') discordBot.alert('action', `✅ ${label}: done.`);
       reactBuddy('happy');
+    }
+    // ⚡ Your "tool <name>" actions run after Neko used that tool (this PC's chats only).
+    if (io.from === 'app' && !/^Error:|^The user said no/.test(result)) {
+      try { sendActions(actions.fire('tool', name)); } catch { /* a broken actions folder never breaks an answer */ }
     }
     return result;
   };
@@ -1140,6 +1150,27 @@ ipcMain.handle('actions:test', (_event, id) => {
   return sendActions([{ id: a.id, name: a.name, steps: a.steps.filter((x) => !x.later) }]);
 });
 ipcMain.handle('actions:notify', (_event, title, body) => alerts.notify(String(title || 'Angry Blob Cat').slice(0, 80), String(body || '')));
+// prompt "...": waits here and is added to your next message to Neko (from this PC only).
+let actionPrompts = [];
+ipcMain.handle('actions:prompt', (_event, name, text) => {
+  actionPrompts.push(`[Action "${String(name).slice(0, 80)}": ${String(text).slice(0, 500)}]`);
+  actionPrompts = actionPrompts.slice(-5);
+  return true;
+});
+// tool <name> {args}: one tool, run like Neko runs it. Switched-off services stay off,
+// and a tool that changes something still asks Yes/No first.
+ipcMain.handle('actions:tool', async (_event, name, toolName, args) => {
+  const enabled = enabledServices(settings.load(), { from: 'app' });
+  const tool = String(toolName || '');
+  const result = await tools.runTool(tool, args && typeof args === 'object' ? args : {}, (q) => askUser(`⚡ Action "${name}":\n\n${q}`), enabled);
+  if (tools.isAction(tool) && !/^Error:|^The user said no/.test(result)) alerts.actionFinished(tools.label(tool), result);
+  return { label: tools.label(tool), result: String(result).slice(0, 4000), error: /^Error:/.test(result) };
+});
+// remember "...": saved to Memories.md only after you click Yes.
+ipcMain.handle('actions:remember', async (_event, name, fact) => {
+  if (!(await askUser(`⚡ Action "${name}" wants to remember:\n\n"${String(fact).slice(0, 400)}"`))) return { ok: false, error: 'You said no.' };
+  try { return { ok: true, result: memory.save({ fact }) }; } catch (err) { return { ok: false, error: err.message }; }
+});
 
 // ---------- IPC: 🐱 voice lines (src/local/voicelines.js) ----------
 //   voice.js asks for a clip by name -> one random file from voice-lines\<cue>\ as a data: URL

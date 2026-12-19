@@ -145,6 +145,9 @@ contextBridge.exposeInMainWorld('assistant', {
   setActionEnabled: (id, on) => ipcRenderer.invoke('actions:setEnabled', id, on),
   testAction: (id) => ipcRenderer.invoke('actions:test', id),
   actionNotify: (title, body) => ipcRenderer.invoke('actions:notify', title, body),
+  actionPrompt: (name, text) => ipcRenderer.invoke('actions:prompt', name, text),
+  actionTool: (name, tool, args) => ipcRenderer.invoke('actions:tool', name, tool, args),
+  actionRemember: (name, fact) => ipcRenderer.invoke('actions:remember', name, fact),
   onActionRun: (callback) => ipcRenderer.on('actions:run', (_event, action) => callback(action)),
 
   // 🐱 Voice lines (your own "Mrrp" clips, voice-lines\<cue>\)

@@ -36,7 +36,7 @@ test('a file is read into triggers and steps (lists, inline lists, quotes, CRLF)
   assert.strictEqual(a.cooldown, 10);
   assert.deepStrictEqual(a.triggers.map((t) => [t.kind, t.value]), [['word', 'good  night'], ['mood', 'sleep'], ['slash', 'night']]);
   assert.deepStrictEqual(a.steps.map((s) => [s.type, s.arg, !!s.later]),
-    [['react', 'sleep', false], ['clip', 'purr', false], ['say', "Night. Don't stay up.", false], ['ask', 'plan my morning', true]]);
+    [['react', 'sleep', false], ['clip', 'purr', false], ['say', "Night. Don't stay up.", false], ['ask', 'plan my morning', false]]);
 });
 
 test('mistakes are reported, not run', () => {
@@ -49,7 +49,7 @@ test('mistakes are reported, not run', () => {
 
 test('fire() runs matching, switched-on actions once per cool-down', () => {
   actions._reset();
-  write('hi.md', '---\nname: Hi\nwhen: word "good morning"\nalso: slash /hi\ndo:\n  - say "Morning."\n  - ask "later step"\ncooldown: 5\n---\n');
+  write('hi.md', '---\nname: Hi\nwhen: word "good morning"\nalso: slash /hi\ndo:\n  - say "Morning."\n  - open notepad\ncooldown: 5\n---\n');
   write('purr.md', '---\nwhen: mood purr\ndo:\n  - clip purr\nenabled: false\n---\n');
   const t0 = 1_000_000;
   const hit = actions.fire('word', 'Well, GOOD morning to you!', t0);
@@ -58,7 +58,7 @@ test('fire() runs matching, switched-on actions once per cool-down', () => {
   assert.strictEqual(actions.fire('slash', 'hi', t0 + 6000).length, 1);
   assert.deepStrictEqual(actions.fire('word', 'goodmorning', t0 + 20000), [], 'whole words only');
   assert.deepStrictEqual(actions.fire('mood', 'purr', t0), [], 'switched off');
-  assert.deepStrictEqual(actions.fire('time', '08:00', t0), [], 'not a Stage 1 trigger');
+  assert.deepStrictEqual(actions.fire('time', '08:00', t0), [], 'not a trigger yet');
 });
 
 test('slash actions show in the / menu, and Settings can switch a file on and off', () => {
@@ -73,4 +73,25 @@ test('slash actions show in the / menu, and Settings can switch a file on and of
   assert.strictEqual(actions.setEnabled('crlf', false).enabled, false);
   assert.strictEqual(fs.readFileSync(path.join(dir, 'crlf.md'), 'utf8'), '---\r\nwhen: event done\r\ndo:\r\n  - react happy\r\nenabled: false\r\n---\r\nkeep me\r\n');
   assert.throws(() => actions.setEnabled('../secret', true), /Bad action name/);
+});
+
+test('Stage 2: tool steps with JSON, prompt / ask / remember, and the tool trigger', () => {
+  actions._reset();
+  assert.deepStrictEqual(actions.parseStep('tool web_search {"query": "cat facts"}'), { type: 'tool', arg: 'web_search', args: { query: 'cat facts' } });
+  assert.deepStrictEqual(actions.parseStep('tool system_info'), { type: 'tool', arg: 'system_info', args: {} });
+  assert.match(actions.parseStep('tool web_search {query: x}').error, /not valid JSON/);
+  assert.match(actions.parseStep('tool ../../x').error, /should be/);
+  for (const t of ['prompt', 'ask', 'remember']) assert.deepStrictEqual(actions.parseStep(`${t} "x y"`), { type: t, arg: 'x y' });
+
+  write('after-mail.md', '---\nname: After mail\nwhen: tool gmail_send\ndo:\n  - react happy\n  - prompt "Mention the email went out."\n  - remember "I sent an email today"\n---\n');
+  assert.deepStrictEqual(actions.fire('tool', 'gmail_send', 5_000_000).map((a) => a.steps.map((x) => x.type)), [['react', 'prompt', 'remember']]);
+  assert.deepStrictEqual(actions.fire('tool', 'gmail_draft', 6_000_000), []);
+  assert.match(actions.parseStep('tool x').type, /tool/);
+  assert.ok(actions.parseTrigger('tool Bad-Name!').error);
+});
+
+test('an "ask" step after a "tool" trigger is refused (it would loop)', () => {
+  const a = actions.parseFile('---\nwhen: tool web_search\ndo:\n  - ask "search again"\n  - say "ok"\n---\n', 'loop.md');
+  assert.match(a.errors[0], /would loop/);
+  assert.deepStrictEqual(a.steps.map((x) => x.type), ['say']);
 });
