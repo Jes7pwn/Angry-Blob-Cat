@@ -16,13 +16,17 @@
 //   ---
 //   Notes for people (Neko ignores everything below the ---).
 //
-//   Triggers (Stage 1)          Steps (Stage 1)
+//   Triggers                    Steps
 //   mood purr / grabbed / ...   clip <voice line>     play your clip
 //   word "good night"           say "..."             speak it in Neko's voice
 //   event start / reply /       react <mood>          show a mood on the cat
 //         done / error          notify "..."          Windows notification
-//   slash /name                 (more steps and triggers come in later stages:
-//                                they are read, shown as "later", and skipped)
+//   slash /name                 prompt "..."          extra instructions for Neko's next answer
+//   tool gmail_send             ask "..."             send it to Neko as if you typed it
+//     (after Neko used it)      tool <name> {json}    run one tool (its own Yes/No still asks)
+//                               remember "..."        save to Memories.md (asks Yes/No)
+//   time / every, open, control, play, download come in later stages:
+//   they are read, shown as "later", and skipped.
 //
 // The files live in your vault next to Soul.md, so you can edit them in
 // Obsidian (or any Markdown editor). Actions run on THIS PC only: Discord and
@@ -32,10 +36,10 @@
 const fs = require('fs');
 const path = require('path');
 
-const TRIGGERS = ['mood', 'word', 'event', 'slash'];              // work now
-const LATER_TRIGGERS = ['tool', 'time', 'every'];                // read, not run yet
-const STEPS = ['clip', 'say', 'react', 'notify'];                // work now
-const LATER_STEPS = ['prompt', 'ask', 'tool', 'remember', 'open', 'control', 'play', 'download'];
+const TRIGGERS = ['mood', 'word', 'event', 'slash', 'tool'];      // work now
+const LATER_TRIGGERS = ['time', 'every'];                        // read, not run yet
+const STEPS = ['clip', 'say', 'react', 'notify', 'prompt', 'ask', 'tool', 'remember']; // work now
+const LATER_STEPS = ['open', 'control', 'play', 'download'];
 const EVENTS = ['start', 'reply', 'done', 'error'];
 const MAX_STEPS = 20;
 const MAX_TEXT = 500;
@@ -85,6 +89,7 @@ function parseTrigger(text) {
   if (!value) return { error: `"${text}" needs a value after "${kind}"` };
   if (kind === 'event' && !EVENTS.includes(value)) return { error: `event "${value}" doesn't exist (${EVENTS.join(', ')})` };
   if (kind === 'slash' && !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(value)) return { error: `"/${value}" is not a valid command name` };
+  if (kind === 'tool' && !/^[a-z0-9_]{1,64}$/.test(value)) return { error: `"${value}" is not a tool name (like gmail_send)` };
   return { kind, value: kind === 'word' ? value.toLowerCase() : value, later: LATER_TRIGGERS.includes(kind) };
 }
 
@@ -97,6 +102,14 @@ function parseStep(text) {
   if (LATER_STEPS.includes(type)) return { type, arg, later: true };
   if (!STEPS.includes(type)) return { error: `"${type}" is not a step (${STEPS.join(', ')})` };
   if (!arg) return { error: `"${type}" needs something after it` };
+  if (type === 'tool') {
+    // tool web_search {"query": "cat facts"}  ─►  { type: 'tool', arg: 'web_search', args: { query: 'cat facts' } }
+    const t = /^([a-z0-9_]{1,64})\s*(\{[\s\S]*\})?$/i.exec(m[2].trim());
+    if (!t) return { error: `"tool ${m[2].trim()}" should be: tool <name> {"key": "value"}` };
+    let args = {};
+    if (t[2]) { try { args = JSON.parse(t[2]); } catch { return { error: `the {...} after tool ${t[1]} is not valid JSON` }; } }
+    return { type, arg: t[1].toLowerCase(), args };
+  }
   if ((type === 'clip' || type === 'react') && !/^[a-z0-9][a-z0-9_-]{0,31}$/i.test(arg)) return { error: `"${arg}" is not a ${type === 'clip' ? 'clip' : 'mood'} name` };
   return { type, arg: type === 'clip' || type === 'react' ? arg.toLowerCase() : arg };
 }
@@ -115,6 +128,11 @@ function parseFile(text, file = 'action.md') {
   for (const s of asList(meta.do).slice(0, MAX_STEPS)) {
     const p = parseStep(s);
     if (p.error) out.errors.push(p.error); else out.steps.push(p);
+  }
+  // "tool X" ─► ask ─► Neko uses X again ─► ... would never stop.
+  if (out.triggers.some((t) => t.kind === 'tool') && out.steps.some((x) => x.type === 'ask')) {
+    out.errors.push('An "ask" step can\'t follow a "tool" trigger (it would loop). Use prompt or say instead.');
+    out.steps = out.steps.filter((x) => x.type !== 'ask');
   }
   if (!out.triggers.length) out.errors.push('No "when:" trigger.');
   if (!out.steps.length) out.errors.push('No "do:" steps.');

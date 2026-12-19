@@ -382,6 +382,7 @@ Notes for people go here.
 | `word "good night"` | your message has those words (it still goes to Neko too) |
 | `event start` / `reply` / `done` / `error` | the app opens, an answer finishes, a task finishes, something fails |
 | `slash /night` | you type /night (it shows in the **/** menu and is not sent to Neko) |
+| `tool gmail_send` | Neko just used that tool in a chat on this PC |
 
 | Step | Does |
 |------|------|
@@ -389,11 +390,17 @@ Notes for people go here.
 | `say "..."` | speaks it in Neko's voice, even with "Read answers aloud" off |
 | `react love` | shows a mood on the cat |
 | `notify "..."` | a Windows notification |
+| `prompt "..."` | extra instructions added to your next message to Neko |
+| `ask "..."` | sends it to Neko as if you typed it (waits if Neko is busy) |
+| `tool sys_storage {"key": "value"}` | runs one tool and shows the result; switched-off services stay off, and a tool that changes something still asks Yes/No |
+| `remember "..."` | saves it to Memories.md after you click Yes |
 
 1. A mood or event action **replaces** the default clip or beep for it, so you decide what happens.
 2. Mistakes show in Settings with a ⚠️, and that file doesn't run. ▶ runs an action now, to try it.
 3. Actions run on this PC only. Discord and the browser dashboard can't start them.
-4. More steps (ask Neko, run a tool, open apps, local music) and time triggers are planned; files that use them already load, and those steps show "(later)".
+4. A step that fails (a tool error, a No) stops the steps after it.
+5. An `ask` step can't follow a `tool` trigger, because it would loop forever.
+6. Time triggers and the apps and music steps (open, control, play, download) are planned; files that use them already load, and those parts show "(later)".
 
 ### Draw your own buddy
 
