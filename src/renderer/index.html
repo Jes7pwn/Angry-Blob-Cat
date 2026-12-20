@@ -241,6 +241,16 @@
 
         <div class="service">
           <div class="service-head">
+            <strong>🎶 My music</strong> <span class="badge ok">Ready</span>
+            <label class="switch"><input type="checkbox" id="svcLocalMusic" /> On</label>
+          </div>
+          <p class="note">Your own music files (mp3, m4a, flac...). Ask "play Daft Punk from my music", or use <code>play local "..."</code> in an action. Songs open in your normal music player. "Download this song: &lt;link&gt;" saves the audio into the folder's Downloads (Yes/No first). Only download music you have the right to keep.</p>
+          <div class="row left"><button type="button" id="musicFolderChoose">Choose music folder…</button> <button type="button" id="musicFolderOpen">📂 Open</button></div>
+          <pre id="musicFolderInfo" class="note path"></pre>
+        </div>
+
+        <div class="service">
+          <div class="service-head">
             <strong>🎨 Images</strong> <span id="imagesBadge" class="badge">…</span>
             <label class="switch"><input type="checkbox" id="svcImages" /> On</label>
           </div>

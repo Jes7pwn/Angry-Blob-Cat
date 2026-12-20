@@ -600,6 +600,8 @@ async function openSettings() {
   $('svcPc').checked = s.services.pc;
   $('svcCode').checked = s.services.code;
   $('svcMusic').checked = s.services.music;
+  $('svcLocalMusic').checked = s.services.localmusic !== false;
+  showMusicFolder();
   $('svcSystem').checked = s.services.system;
   fillSearch(s.search);
   $('svcImages').checked = s.services.images;
@@ -1004,6 +1006,17 @@ async function testImages() {
   $('imagesStatus').textContent = [...r.lines, '', r.text].join('\n');
 }
 $('imagesTest').addEventListener('click', testImages);
+
+// 🎶 My music: your own folder of songs (played in your normal music player).
+function showMusicFolderInfo(info) {
+  const el = $('musicFolderInfo');
+  if (!info.folder) { el.textContent = 'No music folder yet.'; return; }
+  el.textContent = info.error ? `${info.folder}\n⚠️ ${info.error}`
+    : `${info.folder}\n${info.count} song${info.count === 1 ? '' : 's'}${info.playlists ? `, ${info.playlists} playlist${info.playlists === 1 ? '' : 's'}` : ''}. Downloads go to its Downloads folder${info.ytdlp ? '' : ' (yt-dlp is fetched the first time)'}.`;
+}
+async function showMusicFolder() { showMusicFolderInfo(await window.assistant.musicFolderInfo()); }
+$('musicFolderChoose').addEventListener('click', async () => showMusicFolderInfo(await window.assistant.musicFolderChoose()));
+$('musicFolderOpen').addEventListener('click', async () => { const err = await window.assistant.musicFolderOpen(); if (err) $('musicFolderInfo').textContent = err; });
 $('imagesChooseFolder').addEventListener('click', async () => showImagesInfo(await window.assistant.imagesChooseFolder()));
 $('imagesChooseWorkflow').addEventListener('click', async () => showImagesInfo(await window.assistant.imagesChooseWorkflow()));
 $('imagesClearWorkflow').addEventListener('click', async () => showImagesInfo(await window.assistant.imagesClearWorkflow()));
@@ -1063,6 +1076,7 @@ async function saveSettings(event) {
       pc: $('svcPc').checked,
       code: $('svcCode').checked,
       music: $('svcMusic').checked,
+      localmusic: $('svcLocalMusic').checked,
       system: $('svcSystem').checked,
       images: $('svcImages').checked,
       github: $('svcGithub').checked,
@@ -1396,7 +1410,9 @@ async function waitQuiet() {
   for (let i = 0; i < 240 && window.voice.isSpeaking(); i++) await new Promise((r) => setTimeout(r, 250));
 }
 async function runAction(action) {
-  for (const step of action.steps || []) {
+  const steps = action.steps || [];
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i];
     if (step.type === 'clip' || step.type === 'say') await waitQuiet();
     try {
       if (step.type === 'clip') await window.voice.playCue(step.arg, { force: true, cooldown: false, wait: true });
@@ -1412,6 +1428,12 @@ async function runAction(action) {
       } else if (step.type === 'remember') {
         const r = await window.assistant.actionRemember(action.name, step.arg);
         if (!r.ok) { addBubble('error', `⚡ ${action.name}: not remembered (${r.error})`); break; }
+      } else if (['open', 'control', 'play', 'download'].includes(step.type)) {
+        // Apps and music: main.js reads the file again and runs the step (Yes/No where needed).
+        const r = await window.assistant.actionStep(action.id, i);
+        if (r.ask) send({ text: r.ask, files: [], fromAction: true }); // control: Neko does the clicking
+        else addBubble(r.error ? 'error' : 'assistant', `⚡ **${action.name}** · ${r.label}\n\n${r.result.length > 1500 ? `${r.result.slice(0, 1500)}…` : r.result}`);
+        if (r.error) break;
       }
     } catch (err) { console.warn(`Action "${action.name}" step ${step.type} failed:`, err); }
   }
@@ -1632,7 +1654,7 @@ $('charPitch').addEventListener('change', () => { $('voicePitch').disabled = $('
 // ⚡ Actions (Settings -> General): one row per .md file in <vault>\Angry Blob Cat\Actions.
 //   [✓] Good night   word "good night" · /night  →  react sleep, say "…"   ▶
 const describeTrigger = (t) => (t.kind === 'word' ? `word "${t.value}"` : t.kind === 'slash' ? `/${t.value}` : `${t.kind} ${t.value}`) + (t.later ? ' (later)' : '');
-const describeStep = (x) => `${x.type}${x.arg ? ` ${x.arg.length > 24 ? `${x.arg.slice(0, 24)}…` : x.arg}` : ''}${x.later ? ' (later)' : ''}`;
+const describeStep = (x) => `${x.type}${x.app ? ` ${x.app}:` : ''}${x.admin ? ' (admin)' : ''}${x.arg ? ` ${x.arg.length > 24 ? `${x.arg.slice(0, 24)}…` : x.arg}` : ''}${x.later ? ' (later)' : ''}`;
 async function showActions() {
   const r = await window.assistant.listActions();
   const rows = (r.actions || []).map((a) => {
