@@ -148,6 +148,10 @@ contextBridge.exposeInMainWorld('assistant', {
   actionPrompt: (name, text) => ipcRenderer.invoke('actions:prompt', name, text),
   actionTool: (name, tool, args) => ipcRenderer.invoke('actions:tool', name, tool, args),
   actionRemember: (name, fact) => ipcRenderer.invoke('actions:remember', name, fact),
+  actionStep: (id, index) => ipcRenderer.invoke('actions:step', id, index),
+  musicFolderChoose: () => ipcRenderer.invoke('localmusic:choose'),
+  musicFolderInfo: () => ipcRenderer.invoke('localmusic:info'),
+  musicFolderOpen: () => ipcRenderer.invoke('localmusic:open'),
   onActionRun: (callback) => ipcRenderer.on('actions:run', (_event, action) => callback(action)),
 
   // 🐱 Voice lines (your own "Mrrp" clips, voice-lines\<cue>\)

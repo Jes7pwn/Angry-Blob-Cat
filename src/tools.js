@@ -29,6 +29,7 @@ const obsidian = require('./local/obsidian');
 const pc = require('./local/pc');
 const code = require('./local/code');
 const music = require('./music');
+const localmusic = require('./local/localmusic');
 const memory = require('./memory');
 const actions = require('./actions');
 const images = require('./images');
@@ -313,7 +314,8 @@ const TOOLS = {
     service: 'music',
     description: 'Play music on YouTube Music. Searches for the song, artist, album or playlist and starts playing it. ' +
       'Use kind "likes" for the user\'s liked songs. Use this (not pc_open or app_open) for any music request, ' +
-      'including "play another one": it plays in the app\'s own music window, which the music tools can control.',
+      'including "play another one": it plays in the app\'s own music window, which the music tools can control. ' +
+      'For the user\'s OWN music files on this PC ("my music", "from my library", "local") use music_local_play.',
     parameters: {
       type: 'object',
       properties: {
@@ -351,6 +353,28 @@ const TOOLS = {
       if (!st.title) return `Nothing is playing.${note}`;
       return `${st.playing ? 'Playing' : 'Paused'}: "${st.title}" by ${st.artist}${st.album ? ` (album: ${st.album})` : ''}.${note}`;
     }
+  },
+
+  // ---------- 🎶 My music (files on this PC) ----------
+  music_local_play: {
+    service: 'localmusic',
+    description: 'Play songs from the user\'s OWN music files on this PC (their music folder), in their normal music player. ' +
+      'Use it for "play my music", "play X from my library", "something local". query = song, artist, album, folder or playlist name; ' +
+      '"anything" shuffles everything.',
+    parameters: { type: 'object', properties: {
+      query: { type: 'string', description: 'Like "Daft Punk", "lofi", "Abbey Road", or "anything".' },
+      shuffle: { type: 'boolean', description: 'Mix the order. Default false.' } }, required: ['query'] },
+    run: localmusic.play
+  },
+  music_download: {
+    service: 'localmusic',
+    description: 'Download the audio of a music video or song link (YouTube and most video sites) into the user\'s music folder ' +
+      '(Downloads subfolder), so it can be played offline with music_local_play. The user sees the title and clicks Yes first. ' +
+      'Only for a link the user gave or asked for.',
+    parameters: { type: 'object', properties: { url: { type: 'string', description: 'The full https:// link.' } }, required: ['url'] },
+    precheck: localmusic.downloadCheck,
+    confirm: localmusic.downloadPreview,
+    run: localmusic.download
   },
 
   // ---------- Obsidian ----------
@@ -1207,6 +1231,8 @@ const LABELS = {
   music_play: '🎵 Finding your music',
   music_control: '🎵 Using the music player',
   music_now_playing: '🎵 Checking what\'s playing',
+  music_local_play: '🎶 Playing your music',
+  music_download: '⬇️ Downloading music',
   gmail_search: 'Searching Gmail',
   gmail_read: 'Reading an email',
   gmail_create_draft: 'Creating a Gmail draft',

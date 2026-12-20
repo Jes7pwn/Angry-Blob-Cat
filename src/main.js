@@ -65,6 +65,8 @@ const blender = require('./local/blender');
 const meshy = require('./meshy');
 const piper = require('./local/piper'); // 🎙️ custom voice (Piper .onnx)
 const actions = require('./actions'); // ⚡ your own "when this happens, do that" .md files
+const actionSteps = require('./action-steps'); // ⚡ open / control / play / download steps
+const localmusic = require('./local/localmusic'); // 🎶 your own music folder + downloads
 const voicelines = require('./local/voicelines'); // 🐱 your own clips ("Mrrp") for moods and *mrrp* in answers
 // 🧠 The system prompt and which services are on now
 const { PERSONAS, SERVICE_LABELS, buildSystemPrompt, enabledServices } = require('./prompt');
@@ -1178,6 +1180,41 @@ ipcMain.handle('actions:remember', async (_event, name, fact) => {
   try { return { ok: true, result: memory.save({ fact }) }; } catch (err) { return { ok: false, error: err.message }; }
 });
 
+// open / control / play / download steps. The file is read again here (by id),
+// so only what is really in it runs (admin apps only from its allow-admin list).
+ipcMain.handle('actions:step', async (_event, id, index) => {
+  const a = actions.get(String(id));
+  const step = a && a.steps.filter((x) => !x.later)[Number(index)];
+  if (!step || !['open', 'control', 'play', 'download'].includes(step.type)) {
+    return { label: 'Action', result: 'Error: that step is gone (the file changed). Try again.', error: true };
+  }
+  const r = await actionSteps.runStep(a, step, {
+    ask: (q) => askUser(`⚡ Action "${a.name}":\n\n${q}`),
+    enabled: enabledServices(settings.load(), { from: 'app' }),
+    desk,
+    runTool: tools.runTool
+  });
+  return { label: r.label, result: String(r.result).slice(0, 4000), error: !!r.error, ask: r.ask || '' };
+});
+
+// ---------- IPC: 🎶 My music (src/local/localmusic.js) ----------
+localmusic.configure({ folder: () => settings.load().localMusic.folder });
+ipcMain.handle('localmusic:choose', async () => {
+  const folder = await pickFolder('Choose your music folder');
+  if (folder) { settings.save({ localMusic: { ...settings.load().localMusic, folder } }); localmusic.forget(); }
+  return musicFolderInfo();
+});
+ipcMain.handle('localmusic:info', () => musicFolderInfo());
+ipcMain.handle('localmusic:open', async () => { try { await shell.openPath(localmusic.folder()); } catch (err) { return err.message; } return ''; });
+function musicFolderInfo() {
+  const folder = settings.load().localMusic.folder;
+  if (!folder) return { folder: '', count: 0, ytdlp: localmusic.hasYtdlp() };
+  try {
+    const files = localmusic.scan(localmusic.folder());
+    return { folder, count: files.filter((f) => !f.playlist).length, playlists: files.filter((f) => f.playlist).length, ytdlp: localmusic.hasYtdlp() };
+  } catch (err) { return { folder, count: 0, error: err.message, ytdlp: localmusic.hasYtdlp() }; }
+}
+
 // ---------- IPC: 🐱 voice lines (src/local/voicelines.js) ----------
 //   voice.js asks for a clip by name -> one random file from voice-lines\<cue>\ as a data: URL
 //   The buddy window's moods are played by the chat window, so both windows share one cool-down.
@@ -1827,6 +1864,7 @@ app.whenReady().then(() => {
     onPicture: show3dPicture, getSignal: () => currentChat?.signal });
 
   piper.configure(app.getPath('userData'));
+  localmusic.configure({ userData: app.getPath('userData') });
   voicelines.configure(app.getPath('userData'));
   alerts.configure({
     settings,

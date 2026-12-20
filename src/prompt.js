@@ -22,7 +22,7 @@ const voicelines = require('./local/voicelines');
 // The names shown for each service (browser dashboard cards, and the
 // "switched off now" line in the system prompt).
 const SERVICE_LABELS = {
-  google: 'Google', web: 'Web & search', obsidian: 'Obsidian', pc: 'PC files', code: 'Code & Python', music: 'YouTube Music',
+  google: 'Google', web: 'Web & search', obsidian: 'Obsidian', pc: 'PC files', code: 'Code & Python', music: 'YouTube Music', localmusic: 'My music',
   images: 'Pictures & videos', actions: 'Actions', system: 'System info', github: 'GitHub', desk: 'Desk', learn: 'Learn', preview3d: '3D previews', blender: 'Blender', meshy: 'Meshy', memory: 'Memory'
 };
 
@@ -192,6 +192,8 @@ function enabledServices(s, { guest = false, from = 'app' } = {}) {
     pc: s.services.pc && s.pcFolders.length > 0,
     code: s.services.code, // running Python snippets and the coach work even with no PC folders
     music: s.services.music,
+    // 🎶 Your own music files: playing and downloading happen on this PC, so only from its own chats.
+    localmusic: s.services.localmusic !== false && !!(s.localMusic && s.localMusic.folder) && from === 'app',
     images: s.services.images,
     system: s.services.system,
     discord: discordBot.isOnline(),

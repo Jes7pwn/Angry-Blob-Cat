@@ -53,7 +53,7 @@ test('fire() runs matching, switched-on actions once per cool-down', () => {
   write('purr.md', '---\nwhen: mood purr\ndo:\n  - clip purr\nenabled: false\n---\n');
   const t0 = 1_000_000;
   const hit = actions.fire('word', 'Well, GOOD morning to you!', t0);
-  assert.deepStrictEqual(hit, [{ id: 'hi', name: 'Hi', steps: [{ type: 'say', arg: 'Morning.' }] }], 'later steps are left out');
+  assert.deepStrictEqual(hit, [{ id: 'hi', name: 'Hi', steps: [{ type: 'say', arg: 'Morning.' }, { type: 'open', arg: 'notepad' }] }]);
   assert.deepStrictEqual(actions.fire('slash', '/hi', t0 + 1000), [], 'cool-down');
   assert.strictEqual(actions.fire('slash', 'hi', t0 + 6000).length, 1);
   assert.deepStrictEqual(actions.fire('word', 'goodmorning', t0 + 20000), [], 'whole words only');
@@ -183,4 +183,125 @@ test('Stage 4: actions tools are only offered in this PC\'s chats', () => {
   assert.strictEqual(prompt.enabledServices(s, { from: 'browser' }).actions, false);
   s.services.actions = false;
   assert.strictEqual(prompt.enabledServices(s, { from: 'app' }).actions, false);
+});
+
+test('Stage 5: open, control, play and download steps are read', () => {
+  const a = actions.parseFile([
+    '---', 'name: Gaming', 'when: slash /game', 'allow-admin: ["MSI Afterburner"]', 'do:',
+    '  - open Discord', '  - open "MSI Afterburner" admin', '  - control Notepad "type hello and save it"',
+    '  - control "VS Code" "open the terminal"', '  - play local "lofi beats"', '  - play local',
+    '  - download music https://www.youtube.com/watch?v=abc', '---'
+  ].join('\n'), 'gaming.md');
+  assert.deepStrictEqual(a.errors, []);
+  assert.deepStrictEqual(a.allowAdmin, ['MSI Afterburner']);
+  assert.deepStrictEqual(a.steps, [
+    { type: 'open', arg: 'Discord' },
+    { type: 'open', arg: 'MSI Afterburner', admin: true },
+    { type: 'control', app: 'Notepad', arg: 'type hello and save it' },
+    { type: 'control', app: 'VS Code', arg: 'open the terminal' },
+    { type: 'play', arg: 'lofi beats' },
+    { type: 'play', arg: 'anything' },
+    { type: 'download', arg: 'https://www.youtube.com/watch?v=abc' }
+  ]);
+  // Admin without the allow-list, a bad control and an http link are mistakes (and don't run).
+  const bad = actions.parseFile('---\nwhen: slash /x\ndo:\n  - open regedit admin\n  - control Notepad type hi\n  - download http://x.com/a\n  - say "ok"\n---', 'bad.md');
+  assert.strictEqual(bad.errors.length, 3);
+  assert.match(bad.errors.join(' '), /allow-admin/);
+  assert.deepStrictEqual(bad.steps.map((x) => x.type), ['say']);
+  // control after a tool trigger would loop, like ask.
+  const loop = actions.parseFile('---\nwhen: tool app_open\ndo:\n  - control Notepad "type hi"\n  - say "ok"\n---', 'loop.md');
+  assert.match(loop.errors[0], /loop/);
+  assert.deepStrictEqual(loop.steps.map((x) => x.type), ['say']);
+});
+
+test('Stage 5: Neko can\'t write admin apps', () => {
+  assert.throws(() => actions.checkText('x', '---\nwhen: slash /x\nallow-admin: [regedit]\ndo:\n  - open regedit admin\n---'), /only be written by the user/);
+  assert.doesNotThrow(() => actions.checkText('x', '---\nwhen: slash /x\ndo:\n  - open Discord\n  - play local "lofi"\n---'));
+});
+
+test('Stage 5: runStep checks services, the allow-list and Yes/No', async () => {
+  const { runStep } = require('../src/action-steps');
+  const calls = [];
+  const desk = {
+    appCheck: async () => {},
+    appOpen: async ({ name }) => { calls.push(['open', name]); return `Opened ${name}.`; },
+    appOpenAdmin: async ({ name }) => { calls.push(['admin', name]); return `Opened ${name} as administrator.`; },
+    findApp: (name) => ({ name, target: `C:\\${name}.lnk` })
+  };
+  const runTool = async (name, args) => { calls.push([name, args]); return 'ok'; };
+  const on = { desk: true, control: true, localmusic: true };
+  const action = { name: 'Gaming', allowAdmin: ['MSI Afterburner'] };
+  let asked = '';
+  const yes = async (q) => { asked = q; return true; };
+  const no = async () => false;
+
+  assert.strictEqual((await runStep(action, { type: 'open', arg: 'Discord' }, { ask: no, enabled: on, desk, runTool })).result, 'Opened Discord.');
+  assert.match((await runStep(action, { type: 'open', arg: 'Discord' }, { ask: no, enabled: {}, desk, runTool })).result, /Desk service is turned off/);
+  // Admin: asks first, No stops it, and a name that isn't on the list never runs.
+  assert.match((await runStep(action, { type: 'open', arg: 'MSI Afterburner', admin: true }, { ask: no, enabled: on, desk, runTool })).result, /said no/);
+  const r = await runStep(action, { type: 'open', arg: 'MSI Afterburner', admin: true }, { ask: yes, enabled: on, desk, runTool });
+  assert.match(asked, /ADMINISTRATOR/);
+  assert.match(r.result, /as administrator/);
+  assert.match((await runStep(action, { type: 'open', arg: 'regedit', admin: true }, { ask: yes, enabled: on, desk, runTool })).result, /not in this action's allow-admin/);
+  assert.deepStrictEqual(calls.filter((c) => c[0] === 'admin'), [['admin', 'MSI Afterburner']]);
+
+  const c = await runStep(action, { type: 'control', app: 'Notepad', arg: 'type hi' }, { ask: yes, enabled: on, desk, runTool });
+  assert.match(c.ask, /Computer control on the "Notepad" window.*type hi/);
+  assert.match((await runStep(action, { type: 'control', app: 'Notepad', arg: 'x' }, { ask: yes, enabled: {}, desk, runTool })).result, /Computer control is turned off/);
+
+  await runStep(action, { type: 'play', arg: 'lofi' }, { ask: yes, enabled: on, desk, runTool });
+  await runStep(action, { type: 'download', arg: 'https://x.com/a' }, { ask: yes, enabled: on, desk, runTool });
+  assert.deepStrictEqual(calls.slice(-2), [['music_local_play', { query: 'lofi' }], ['music_download', { url: 'https://x.com/a' }]]);
+});
+
+test('Stage 5: my music folder finds songs, folders and playlists', async () => {
+  const lm = require('../src/local/localmusic');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'music-'));
+  const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'ud-'));
+  const put = (rel) => { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), 'x'); };
+  put('Daft Punk/Discovery/01 One More Time.mp3');
+  put('Daft Punk/Discovery/02 Aerodynamic.m4a');
+  put('Queen/Bohemian Rhapsody.flac');
+  put('Chill/notes.txt');
+  put('Road trip.m3u8');
+  let opened = '';
+  lm.configure({ folder: () => root, userData: ud });
+  lm.setOpener(async (p) => { opened = p; return ''; });
+  lm.forget();
+
+  assert.match(await lm.play({ query: 'daft punk' }), /Playing 2 songs.*One More Time/);
+  assert.ok(opened.endsWith('now-playing.m3u8'));
+  const list = fs.readFileSync(opened, 'utf8');
+  assert.ok(list.includes(path.join(root, 'Daft Punk', 'Discovery', '01 One More Time.mp3')));
+  assert.ok(!list.includes('Bohemian'));
+  assert.match(await lm.play({ query: 'Bohémian' }), /Playing 1 song /);
+  assert.match(await lm.play({ query: 'road trip' }), /playlist "Road trip\.m3u8"/);
+  assert.match(await lm.play({ query: 'anything' }), /Playing 3 songs .*shuffled/);
+  await assert.rejects(lm.play({ query: 'mozart' }), /Nothing in your music folder matches "mozart".*Daft Punk/);
+  lm.configure({ folder: () => '' });
+  await assert.rejects(lm.play({ query: 'x' }), /No music folder yet/);
+  lm.configure({ folder: () => root });
+
+  // Downloads: https only, and the Yes/No box says where it goes (yt-dlp not here yet).
+  await assert.rejects(lm.downloadCheck({ url: 'http://x.com/a' }), /https/);
+  await assert.rejects(lm.downloadCheck({ url: 'not a link' }), /full https/);
+  await lm.downloadCheck({ url: 'https://www.youtube.com/watch?v=abc' });
+  const q = lm.downloadPreview({ url: 'https://www.youtube.com/watch?v=abc' });
+  assert.match(q, /Download the audio/);
+  assert.ok(q.includes(path.join(root, 'Downloads')));
+  assert.match(q, /yt-dlp/);
+  assert.match(q, /right to keep/);
+});
+
+test('Stage 5: my music tools only with a folder, and only from this PC', () => {
+  const settings = require('../src/settings');
+  const prompt = require('../src/prompt');
+  const s = JSON.parse(JSON.stringify(settings.DEFAULTS));
+  assert.strictEqual(prompt.enabledServices(s, { from: 'app' }).localmusic, false, 'no folder yet');
+  s.localMusic.folder = 'D:\\Music';
+  assert.strictEqual(prompt.enabledServices(s, { from: 'app' }).localmusic, true);
+  assert.strictEqual(prompt.enabledServices(s, { from: 'discord' }).localmusic, false);
+  const toolpick = require('../src/toolpick');
+  assert.ok(toolpick.KEYWORDS.localmusic.test('play something from my music'));
+  assert.ok(toolpick.KEYWORDS.localmusic.test('download this song please'));
 });

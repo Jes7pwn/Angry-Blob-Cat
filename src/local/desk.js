@@ -157,6 +157,22 @@ function appPreview({ name }) {
   try { const f = findApp(name); return `Open this app?\n\n${f.name}\n${f.target}`; } catch { return `Open "${name}"?`; }
 }
 
+// 🛡️ As administrator: only from an action file's allow-admin list (actions.js),
+// after a Yes/No, and Windows still shows its own UAC prompt.
+async function appOpenAdmin({ name }) {
+  if (!isWin) throw new Error('Opening apps only works on Windows.');
+  const found = findApp(name);
+  if (/^[a-z-]+:/i.test(found.target) && !/^[a-z]:\\/i.test(found.target)) throw new Error(`${found.name} is a Windows page, not a program, so it can't run as administrator.`);
+  const quoted = `'${found.target.replace(/'/g, "''")}'`;
+  try {
+    await runPS(`Start-Process -FilePath ${quoted} -Verb RunAs`, 60000);
+  } catch (err) {
+    if (/cancel/i.test(err.message)) throw new Error('You said no in the Windows (UAC) box, so it did not open.');
+    throw err;
+  }
+  return `Opened ${found.name} as administrator.`;
+}
+
 // ---------- ⏯️ Media keys and volume ----------
 // Windows "virtual key" codes for the media keys on a keyboard.
 const KEYS = { play_pause: 179, next: 176, previous: 177, stop: 178, volume_up: 175, volume_down: 174, mute: 173 };
@@ -265,6 +281,6 @@ let timer = null;
 function start() { if (!timer) { timer = setInterval(checkReminders, 10000); checkReminders(); } }
 
 module.exports = {
-  configure, start, screenLook, clipboardRead, clipboardWrite, appCheck, appOpen, appPreview, findApp,
+  configure, start, screenLook, clipboardRead, clipboardWrite, appCheck, appOpen, appOpenAdmin, appPreview, findApp, normApp: norm,
   mediaKey, volumeSet, reminderSet, reminderList, reminderCancel, parseWhen, checkReminders, KEYS
 };

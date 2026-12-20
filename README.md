@@ -396,14 +396,21 @@ Notes for people go here.
 | `ask "..."` | sends it to Neko as if you typed it (waits if Neko is busy) |
 | `tool sys_storage {"key": "value"}` | runs one tool and shows the result; switched-off services stay off, and a tool that changes something still asks Yes/No |
 | `remember "..."` | saves it to Memories.md after you click Yes |
+| `open Discord` | opens an app from your Start menu (Desk service) |
+| `open "MSI Afterburner" admin` | opens it as administrator: only apps in the file's `allow-admin:` list, then Yes/No, then Windows' own UAC box |
+| `control Notepad "type hello"` | hands the task to Computer control, which clicks and types in that window (Computer control must be on) |
+| `play local "daft punk"` | plays songs from your own music folder in your normal music player; `play local` alone shuffles everything |
+| `download music https://...` | saves the audio of a music video into your music folder's Downloads, after a Yes/No that shows the title |
 
 1. A mood or event action **replaces** the default clip or beep for it, so you decide what happens.
 2. Mistakes show in Settings with a ⚠️, and that file doesn't run. ▶ runs an action now, to try it.
 3. Actions run on this PC only. Discord and the browser dashboard can't start them.
 4. A step that fails (a tool error, a No) stops the steps after it.
-5. An `ask` step can't follow a `tool` trigger, because it would loop forever.
+5. An `ask` or `control` step can't follow a `tool` trigger, because it would loop forever.
 6. Time triggers run while the app is open, hidden, or shown as the floating cat. A daily one never runs twice on the same day, even after a restart.
-7. The apps and music steps (open, control, play, download) are planned; files that use them already load, and those steps show "(later)".
+7. Admin apps need a list you write yourself, at the top of the file: `allow-admin: ["MSI Afterburner"]`. Neko can't write that line, and a name that isn't on the list never runs.
+
+**🎶 My music (your own files).** Settings → Services → 🎶 My music → **Choose music folder…**. Then ask "play Daft Punk from my music", or use `play local` in an action. Songs are found by folder and file names (Artist\Album\Song.mp3 works well), and your own .m3u playlists by name. "Download this song: <link>" saves the audio into the folder's **Downloads** with [yt-dlp](https://github.com/yt-dlp/yt-dlp), which the app fetches from GitHub the first time (Yes/No first). Only download music you have the right to keep.
 
 **Ask Neko to write one.** Say "every weekday at 9, remind me to drink water" in the chat. Neko writes the file and shows it to you in a Yes/No box; nothing is saved until you click Yes. Neko can also list your actions and delete one (with a Yes/No too). It only works in chats on this PC. Turn it off in Settings → Services → ⚡ Actions.
 

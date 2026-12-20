@@ -31,7 +31,7 @@ const DEFAULTS = {
   model: '',                            // empty = pick the first model llama.cpp has
   hotkey: 'Control+Shift+Space',        // shortcut that shows/hides the window
   startWithWindows: false,             // open quietly (as the buddy) when you log in
-  services: { google: true, web: true, obsidian: true, pc: true, code: true, music: true, images: false, system: true, github: false, desk: true, learn: true, mcp: false, control: false, preview3d: true, blender: false, meshy: false, actions: true }, // the service linker: which services are on
+  services: { google: true, web: true, obsidian: true, pc: true, code: true, music: true, images: false, system: true, github: false, desk: true, learn: true, mcp: false, control: false, preview3d: true, blender: false, meshy: false, actions: true, localmusic: true }, // the service linker: which services are on
   obsidian: { vault: '', tasksNote: 'Tasks.md' }, // your vault folder, and where new to-dos go
   // 🎨 Images: ComfyUI on this PC draws pictures.
   //   comfyUrl   where ComfyUI listens (Desktop app 8000, portable 8188)
@@ -135,6 +135,8 @@ const DEFAULTS = {
   //   enabled  = play them on moods (petting, grabbing...) and for *mrrp* in spoken answers
   //   cooldown = the same clip plays at most once per this many seconds (no spam)
   voiceLines: { enabled: true, cooldown: 20 },
+  // 🎶 My music: your own music folder (played in your normal player; downloads go to its Downloads subfolder)
+  localMusic: { folder: '' },
   // Voice input (speech-to-text, runs on your PC)
   // engine 'windows' = Windows dictation (Win+H), 'whisper' = Whisper model on this PC
   voiceInput: { enabled: true, autoSend: true, engine: 'windows', model: 'onnx-community/whisper-base' },
@@ -218,6 +220,7 @@ function load() {
       video: { ...DEFAULTS.video, ...(saved.video || {}) },
       voice: { ...DEFAULTS.voice, ...(saved.voice || {}) },
       voiceLines: { ...DEFAULTS.voiceLines, ...(saved.voiceLines || {}) },
+      localMusic: { ...DEFAULTS.localMusic, ...(saved.localMusic || {}) },
       memory: { ...DEFAULTS.memory, ...(saved.memory || {}) },
       speed: { ...DEFAULTS.speed, ...(saved.speed || {}) },
       llamacpp: { ...DEFAULTS.llamacpp, ...(saved.llamacpp || {}) },

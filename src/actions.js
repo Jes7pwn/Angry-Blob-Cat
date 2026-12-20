@@ -27,8 +27,13 @@
 //                               remember "..."        save to Memories.md (asks Yes/No)
 //   time 08:00 [weekdays]       (time = once a day; every 30m / 2h / 1h30m = repeating;
 //   every 2h                     both only while the app runs, see due())
-//   open, control, play, download come in a later stage:
-//   they are read, shown as "later", and skipped.
+//   Apps and music:
+//     open Discord                 open an app (Desk service)
+//     open "MSI Afterburner" admin as administrator: only names in the file's
+//                                  allow-admin: ["MSI Afterburner"] list, Yes/No + Windows UAC
+//     control Notepad "type hi"    hand a task to Computer control (its own rules + Stop)
+//     play local "lofi"            songs from your own music folder (🎶 My music)
+//     download music <https link>  save the audio into <music folder>\Downloads (Yes/No)
 //
 // The files live in your vault next to Soul.md, so you can edit them in
 // Obsidian (or any Markdown editor). Actions run on THIS PC only: Discord and
@@ -41,8 +46,8 @@ const path = require('path');
 const TRIGGERS = ['mood', 'word', 'event', 'slash', 'tool'];      // something happened: fire()
 const CLOCK_TRIGGERS = ['time', 'every'];                        // the clock: due()
 const LATER_TRIGGERS = [];                                       // read, not run yet
-const STEPS = ['clip', 'say', 'react', 'notify', 'prompt', 'ask', 'tool', 'remember']; // work now
-const LATER_STEPS = ['open', 'control', 'play', 'download'];
+const STEPS = ['clip', 'say', 'react', 'notify', 'prompt', 'ask', 'tool', 'remember', 'open', 'control', 'play', 'download'];
+const LATER_STEPS = []; // read, shown as "(later)", skipped
 const EVENTS = ['start', 'reply', 'done', 'error'];
 const MAX_STEPS = 20;
 const MAX_TEXT = 500;
@@ -81,6 +86,7 @@ function frontMatter(text) {
   return meta;
 }
 
+const appKey = (t) => String(t || '').toLowerCase().replace(/\.(lnk|url|exe)$/, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const asList = (v) => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]);
 
 // "word \"good night\"" ─► { kind: 'word', value: 'good night' }
@@ -158,6 +164,31 @@ function parseStep(text) {
     if (t[2]) { try { args = JSON.parse(t[2]); } catch { return { error: `the {...} after tool ${t[1]} is not valid JSON` }; } }
     return { type, arg: t[1].toLowerCase(), args };
   }
+  if (type === 'open') {
+    // open Discord  /  open "MSI Afterburner" admin
+    const raw = m[2].trim();
+    const admin = /\s+(as\s+)?admin(istrator)?$/i.test(raw);
+    const name = unquote(raw.replace(/\s+(as\s+)?admin(istrator)?$/i, '')).slice(0, 80);
+    if (!name) return { error: '"open" needs an app name, like: open Discord' };
+    return admin ? { type, arg: name, admin: true } : { type, arg: name };
+  }
+  if (type === 'control') {
+    // control Notepad "type hello and save it"
+    const c = /^(?:"([^"]+)"|(\S.*?))\s+"(.+)"$/s.exec(m[2].trim());
+    if (!c) return { error: `"control ${m[2].trim()}" should be: control <app> "what to do"` };
+    return { type, app: (c[1] || c[2]).trim().slice(0, 80), arg: c[3].trim().slice(0, MAX_TEXT) };
+  }
+  if (type === 'play') {
+    // play local "lofi"  /  play local  (= shuffle everything)
+    const q = unquote(m[2].trim().replace(/^local\b\s*/i, '')).slice(0, 200);
+    return { type, arg: q || 'anything' };
+  }
+  if (type === 'download') {
+    // download music https://...
+    const link = unquote(m[2].trim().replace(/^(music|audio|song)\b\s*/i, ''));
+    if (!/^https:\/\/\S+$/i.test(link)) return { error: '"download" needs an https:// link, like: download music https://www.youtube.com/watch?v=...' };
+    return { type, arg: link.slice(0, 500) };
+  }
   if ((type === 'clip' || type === 'react') && !/^[a-z0-9][a-z0-9_-]{0,31}$/i.test(arg)) return { error: `"${arg}" is not a ${type === 'clip' ? 'clip' : 'mood'} name` };
   return { type, arg: type === 'clip' || type === 'react' ? arg.toLowerCase() : arg };
 }
@@ -166,7 +197,7 @@ function parseStep(text) {
 function parseFile(text, file = 'action.md') {
   const id = path.basename(file, path.extname(file));
   const meta = frontMatter(text);
-  const out = { id, file, name: id, triggers: [], steps: [], enabled: false, cooldown: 3, errors: [] };
+  const out = { id, file, name: id, triggers: [], steps: [], enabled: false, cooldown: 3, allowAdmin: [], errors: [] };
   if (!meta) { out.errors.push('No --- block at the top (see the example files).'); return out; }
   out.name = unquote(meta.name || id).slice(0, 80);
   for (const t of [...asList(meta.when), ...asList(meta.also)]) {
@@ -177,11 +208,18 @@ function parseFile(text, file = 'action.md') {
     const p = parseStep(s);
     if (p.error) out.errors.push(p.error); else out.steps.push(p);
   }
-  // "tool X" ─► ask ─► Neko uses X again ─► ... would never stop.
-  if (out.triggers.some((t) => t.kind === 'tool') && out.steps.some((x) => x.type === 'ask')) {
-    out.errors.push('An "ask" step can\'t follow a "tool" trigger (it would loop). Use prompt or say instead.');
-    out.steps = out.steps.filter((x) => x.type !== 'ask');
+  // "tool X" ─► ask ─► Neko uses X again ─► ... would never stop. (control asks Neko too.)
+  if (out.triggers.some((t) => t.kind === 'tool') && out.steps.some((x) => x.type === 'ask' || x.type === 'control')) {
+    out.errors.push('An "ask" or "control" step can\'t follow a "tool" trigger (it would loop). Use prompt or say instead.');
+    out.steps = out.steps.filter((x) => x.type !== 'ask' && x.type !== 'control');
   }
+  // 🛡️ "open X admin" only for apps you listed yourself: allow-admin: ["MSI Afterburner"]
+  out.allowAdmin = asList(meta['allow-admin']).map(unquote).filter(Boolean).slice(0, 20);
+  const allowed = new Set(out.allowAdmin.map(appKey));
+  for (const x of out.steps.filter((y) => y.admin && !allowed.has(appKey(y.arg)))) {
+    out.errors.push(`"open ${x.arg} admin" needs ${x.arg} in this file's allow-admin list, like: allow-admin: ["${x.arg}"]`);
+  }
+  out.steps = out.steps.filter((y) => !y.admin || allowed.has(appKey(y.arg)));
   if (!out.triggers.length) out.errors.push('No "when:" trigger.');
   if (!out.steps.length) out.errors.push('No "do:" steps.');
   out.enabled = !/^(false|no|off|0)$/i.test(String(meta.enabled ?? 'true').trim());
@@ -330,6 +368,8 @@ function checkText(id, text) {
   if (t.length > 4000) throw new Error('Keep an action under 4000 characters.');
   const a = parseFile(`${t}\n`, `${v}.md`);
   if (a.errors.length) throw new Error(`The action has mistakes: ${a.errors.join(' ')}`);
+  // Admin apps are only ever added by you, by hand (never by Neko).
+  if (a.allowAdmin.length || /^allow-admin\s*:/im.test(t)) throw new Error('Actions with "allow-admin" (apps run as administrator) can only be written by the user, by hand, in the file. Leave out allow-admin and any "open ... admin" step.');
   return { id: v, text: `${t}\n`, action: a, exists: !!(dir() && fs.existsSync(path.join(dir(), `${v}.md`))) };
 }
 function save({ id, text }) {
@@ -367,8 +407,8 @@ do:
 enabled: true
 ---
 Triggers: mood <purr|grabbed|angry|dizzy|startled|happy|love|sleep|wake>, word "<words>", event <start|reply|done|error>, slash /<name>, tool <tool_name>, time <08:00|7:30pm> [weekdays|weekends|mon,wed], every <30m|2h|1h30m>.
-Steps: clip <voice line>, say "<text>", react <mood>, notify "<text>", prompt "<extra instructions for the next answer>", ask "<message to you>", tool <tool_name> {json args}, remember "<fact>".
-Optional: cooldown: <seconds> (default 3). An ask step can't follow a tool trigger.`;
+Steps: clip <voice line>, say "<text>", react <mood>, notify "<text>", prompt "<extra instructions for the next answer>", ask "<message to you>", tool <tool_name> {json args}, remember "<fact>", open <app name>, control <app> "<what to do in its window>", play local "<song, artist, album or playlist>", download music <https link>.
+Optional: cooldown: <seconds> (default 3). An ask or control step can't follow a tool trigger. You can't write "open ... admin" steps or allow-admin: only the user adds those by hand.`;
 
 // Three examples, written the first time the folder is made. They start switched OFF.
 const EXAMPLES = {
