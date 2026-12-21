@@ -38,6 +38,7 @@ const BUILTIN = [
   { name: 'short', emoji: '⚡', description: 'Short answers (1-3 sentences). Stays on until /normal.' },
   { name: 'normal', emoji: '😼', description: 'Back to normal answers (turns /caveman and /short off).' },
   { name: 'think', emoji: '💭', args: '[low|medium|high]', description: 'Thinking on: slower, more careful answers.' },
+  { name: 'model', emoji: '⇄', args: '[part of a name]', description: 'Switch Main ⇄ Second model. "/model gemma" makes that model Main.' },
   { name: 'nothink', emoji: '⚡', description: 'Thinking off: answers start right away.' },
   { name: 'coach', emoji: '🧑‍🏫', description: 'Teaching mode on/off: hints first, lessons, quizzes.' },
   { name: 'quiz', emoji: '🃏', description: 'Quiz me on the flashcards due today.' },

@@ -17,6 +17,7 @@
   <!-- Top bar: model picker and buttons -->
   <header>
     <select id="model" title="Which model answers you"></select>
+    <button id="swapModel" title="Switch to your Second model" hidden>⇄</button>
     <button id="refreshModels" title="Check the Local AI again and reload the model list">↻</button>
     <button id="newChat" title="Start a new conversation">New</button>
     <button id="musicOpen" title="Open YouTube Music (sign in, browse)">🎵</button>
@@ -759,7 +760,7 @@
           <label>Quick model for short everyday messages
             <select id="quickModel"><option value="">Off: always use the model at the top</option></select>
           </label>
-          <label>Backup model if the main one fails
+          <label>⇄ Second model (switch to it with the ⇄ button or /model; also used by itself if the main one fails to load)
             <select id="fallbackModel"><option value="">Off</option></select>
           </label>
           <label class="check"><input type="checkbox" id="openaiOn" /> Also use an OpenAI-compatible server on this PC (LM Studio, llama.cpp, vLLM)</label>

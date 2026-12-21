@@ -35,6 +35,9 @@ contextBridge.exposeInMainWorld('assistant', {
   getUsage: () => ipcRenderer.invoke('usage:get'),
   onUsage: (callback) => ipcRenderer.on('usage:update', (_event, snap) => callback(snap)),
   unloadModels: () => ipcRenderer.invoke('localai:unload'),
+  // ⇄ Main + Second model: swap them ({}), or make one Main by name ({ pick: 'gemma' })
+  swapModels: (opts) => ipcRenderer.invoke('models:swap', opts || {}),
+  onModelsChanged: (callback) => ipcRenderer.on('models:changed', (_event, st) => callback(st)),
   // 🐱 Clicking the floating buddy: main.js asks (or follows the setting). Returns 'mini' or ''.
   buddyClicked: () => ipcRenderer.invoke('buddy:clicked'),
   onOpenSettings: (callback) => ipcRenderer.on('settings:open', (_event, tab) => callback(tab)),

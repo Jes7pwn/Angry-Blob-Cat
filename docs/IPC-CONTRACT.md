@@ -2,7 +2,7 @@
 
 <!-- Made by `node scripts/ipc-contract.js`. Do not edit by hand: `npm test` checks it. -->
 
-Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 161 bridge functions over 158 channels.
+Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 163 bridge functions over 160 channels.
 Stage 1 of the Rust plan (Tauri) must answer each of these the same way, so nothing on screen notices the change.
 
 ```
@@ -11,7 +11,7 @@ invoke('models:list') ── asks, waits ──► ipcMain.handle('models:list')
 on('chat:token')      ◄── pushed ─────── webContents.send('chat:token')
 ```
 
-## Asks and waits for an answer (130)
+## Asks and waits for an answer (131)
 
 The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[tauri::command]`.
 
@@ -39,6 +39,7 @@ The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[taur
 | `localai:pickDraft` | `localAiPickDraft` | src/main.js |
 | `usage:get` | `getUsage` | src/main.js |
 | `localai:unload` | `unloadModels` | src/main.js |
+| `models:swap` | `swapModels` | src/main.js |
 | `buddy:clicked` | `buddyClicked` | src/main.js |
 | `localai:models` | `localAiModels` | src/main.js |
 | `localai:download` | `localAiDownload` | src/main.js |
@@ -148,7 +149,7 @@ The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[taur
 | `update:check` | `checkForUpdates` | src/main.js |
 | `update:install` | `installUpdate` | src/main.js |
 
-## Pushed by the engine (31)
+## Pushed by the engine (32)
 
 The engine calls `webContents.send`; the screen listens with `ipcRenderer.on`. In Tauri: `emit` + `listen`.
 
@@ -156,6 +157,7 @@ The engine calls `webContents.send`; the screen listens with `ipcRenderer.on`. I
 | --- | --- | --- |
 | `mcp:status` | `onMcpStatus` | src/main.js |
 | `usage:update` | `onUsage` | src/main.js |
+| `models:changed` | `onModelsChanged` | src/main.js |
 | `settings:open` | `onOpenSettings` | src/main.js |
 | `localai:up` | `onLocalAiStatus` | src/main.js |
 | `dashboard:state` | `onDashboardState` | src/main.js |

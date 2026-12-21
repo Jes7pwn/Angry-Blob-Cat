@@ -28,6 +28,8 @@ app.setAppUserModelId('com.jes7pwn.desktopassistant'); // groups the taskbar ico
 const settings = require('./settings');
 const localAi = require('./localai');
 const llamaServer = require('./local/llama-server');
+const modelErrors = require('./local/model-errors'); // 🩺 "needs a newer llama.cpp" instead of "answered 500"
+const modelSlots = require('./model-slots'); // ⇄ Main + Second model, switch any time
 const rust = require('./host/rust'); // 🦀 Tauri preview: Rust runs the chat rounds (Electron: not plugged in)
 const usage = require('./local/usage');
 const toolpick = require('./toolpick');
@@ -513,6 +515,23 @@ async function unloadNow() {
 }
 ipcMain.handle('localai:unload', () => unloadNow());
 
+// ⇄ Main + Second model (src/model-slots.js). The chat window's ⇄ button and /model call this.
+//   {}                 swap: Second becomes Main, Main becomes Second
+//   { pick: 'gemma' }  the model whose name has "gemma" in it becomes Main
+// The old Main is unloaded first (local models only), so the new one gets the whole graphics card.
+ipcMain.handle('models:swap', async (_event, { pick } = {}) => {
+  const s = settings.load();
+  let names = [];
+  try { names = (await providers.listAll(s)).map((m) => m.id); } catch { /* llama.cpp off: swap by name only */ }
+  const r = modelSlots.swap(s, { pick, names });
+  if (!r.ok) return r;
+  settings.save(r.changes);
+  if (providers.isLocal(s.model)) await localAi.unloadAll(settings.load(), { force: true }).catch(() => {});
+  for (const w of [win, buddyWin]) w?.webContents.send('models:changed', { main: r.main, second: r.second });
+  setTimeout(refreshUsage, 1500);
+  return r;
+});
+
 // ---------- 🛠️ NVIDIA driver reset (tray → GPU) ----------
 // Works even when the model can't answer, because it doesn't go through chat.
 async function trayResetGpu() {
@@ -933,7 +952,10 @@ async function runChat(history, io) {
   const switchToBackup = async (err) => {
     const backup = s.routing?.fallbackModel;
     if (err.name === 'AbortError' || !backup || backup === spec || (await providers.routeSpec(s, backup)) === spec) return null;
-    io.onTool?.(`🔁 ${providers.parseSpec(spec).name} failed, using the backup model`);
+    const failed = providers.parseSpec(spec).name;
+    const why = modelErrors.explain(err, { model: failed, logFile: llamaServer.status().log });
+    const reason = why && why !== err.message ? ` Why: ${why.replace(`${failed}: `, '').replace(`${failed} `, 'it ')}` : '';
+    io.onTool?.(`🔁 ${failed} failed, so your Second model (${providers.parseSpec(backup).name}) answers.${reason}`);
     spec = await providers.routeSpec(s, backup);
     anyTools = await toolsAllowed(spec);
     return spec;
@@ -1017,10 +1039,12 @@ async function runChat(history, io) {
       buddyWin?.webContents.send('mini:done', { text: '(stopped)' });
       return { ok: true, stopped: true };
     }
-    buddyWin?.webContents.send('mini:done', { error: err.message });
+    // 🩺 "model failed to load" → the reason from llama-server.log, in plain words.
+    const message = modelErrors.explain(err, { model: providers.parseSpec(spec).name, logFile: llamaServer.status().log });
+    buddyWin?.webContents.send('mini:done', { error: message });
     alerts.failed();
     reactBuddy('startled');
-    return { ok: false, error: err.message };
+    return { ok: false, error: message };
   } finally {
     cap.stop();
     hideControlBanner();
