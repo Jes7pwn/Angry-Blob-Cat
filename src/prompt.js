@@ -23,7 +23,7 @@ const voicelines = require('./local/voicelines');
 // "switched off now" line in the system prompt).
 const SERVICE_LABELS = {
   google: 'Google', web: 'Web & search', obsidian: 'Obsidian', pc: 'PC files', code: 'Code & Python', music: 'YouTube Music', localmusic: 'My music',
-  images: 'Pictures & videos', actions: 'Actions', system: 'System info', github: 'GitHub', desk: 'Desk', learn: 'Learn', preview3d: '3D previews', blender: 'Blender', meshy: 'Meshy', memory: 'Memory'
+  images: 'Pictures & videos', actions: 'Actions', system: 'System info', github: 'GitHub', desk: 'Desk', learn: 'Learn', preview3d: '3D previews', blender: 'Blender', meshy: 'Meshy', memory: 'Memory', agents: 'Helpers'
 };
 
 // Each character's name and personality, added to the system prompt.
@@ -210,6 +210,8 @@ function enabledServices(s, { guest = false, from = 'app' } = {}) {
     memory: s.memory.enabled,
     // ⚡ Writing actions: only from this PC's own chats (actions run on this PC only).
     actions: s.services.actions !== false && from === 'app',
+    // 🤖 Helpers (sub-agents): they only use the tools that are on anyway, and still ask Yes/No.
+    agents: s.services.agents !== false,
     // 🧩 Each connected MCP tool server is its own service: mcp_<name>
     ...(s.services.mcp ? mcp.services() : {})
   };

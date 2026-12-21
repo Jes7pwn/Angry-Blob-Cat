@@ -42,6 +42,7 @@ const KEYWORDS = {
   blender: /\b(blender|bpy|3d|3-d|model(l)?ing|models?|mesh|meshes|modifiers?|bevel|subdivide|sculpt|low-?poly|materials?|stl|3d print(ing)?|glb|fbx|obj|export|render|workshop)\b/i,
   meshy: /\b(meshy|3d|3-d|models?|text to 3d|image to 3d|photo to 3d|character|figurine|credits?)\b/i,
   web: /\b(search|look up|news|weather|latest|current|price|https?|www)\b/i,
+  agents: /\b(helpers?|sub-?agents?|agents?|in parallel|at the same time|delegate|split (it|this|the work)|compare|research)\b/i,
   actions: /\b(actions?|automat(e|ic|ically|ion)|whenever|every (morning|day|night|evening|hour|\d+ ?(m|min|minutes?|h|hours?))|each time|when i (say|type|pet)|trigger|routine)\b/i,
   localmusic: /\b(my (music|songs?|library|playlists?|albums?)|local (music|songs?|files?)|music (folder|library|files?)|mp3s?|flac|offline|download(ed|ing)?|save (the |this |that )?(song|audio|music|track))\b/i,
   memory: /\b(remember|forget|recall|my name|you know|preferences?|personality|soul)\b/i
