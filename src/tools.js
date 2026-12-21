@@ -32,6 +32,7 @@ const music = require('./music');
 const localmusic = require('./local/localmusic');
 const memory = require('./memory');
 const actions = require('./actions');
+const subagents = require('./subagents');
 const images = require('./images');
 const system = require('./local/system');
 const discord = require('./discord');
@@ -273,6 +274,9 @@ const TOOLS = {
     confirm: (a) => `👻 Add this line to the cat's Soul.md (who it is)?\n\n- ${String(a.trait || '').slice(0, 300)}`,
     run: memory.soulLearn
   },
+
+  // ---------- 🤖 Helpers (src/subagents.js): main.js runs it, it needs the answer's model ----------
+  agent_run: subagents.TOOL,
 
   // ---------- ⚡ Actions (src/actions.js): "when this happens, do that" files ----------
   action_list: {
@@ -1224,6 +1228,7 @@ const LABELS = {
   memory_save_image: '🖼️ Keeping your picture',
   memory_show_image: '🖼️ Finding your picture',
   soul_learn: '👻 Updating my Soul.md',
+  agent_run: '🤖 Sending out helpers',
   action_list: '⚡ Reading your actions',
   action_save: '⚡ Saving an action',
   action_delete: '⚡ Deleting an action',

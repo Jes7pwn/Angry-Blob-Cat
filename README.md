@@ -110,7 +110,7 @@ flowchart TB
 | 📊 | RAM / VRAM readout under the chat, in the tray and on the taskbar, plus 💤 unload | "Where did my VRAM go?" |
 | ⚡ | Short or caveman replies, thinking on/off | `/short` · `/caveman` · `/nothink` · `/think` |
 | 🧩 | Slash-command plugins: a **/** menu, side questions, your own plugins, and highlighted plugin and tool words as you type | `/btw what is VRAM?` · `/plugins` |
-| 🧩 | Quick model, backup model, other local servers, optional ☁️ Claude | Settings → Memory & Speed → 🧩 Models |
+| 🧩 | ⇄ Main + Second model, 🤖 helpers (sub-agents), quick model, other local servers, optional ☁️ Claude | ⇄ in the chat header · Settings → Memory & Speed → 🧩 Models |
 
 ### 🧊 3D
 
@@ -575,8 +575,9 @@ Behind the scenes it goes into `llama-presets.ini`: `spec-type = ngram-mod`, or 
 4. **⇄ Second model.** Pick one in **🧩 Models** (or the **⇄ Second** button in 🦙 Models). Then click **⇄** next to the model drop-down, or type `/model`, to swap Main and Second. `/model gemma` makes the model with "gemma" in its name Main. The old Main is unloaded first, so the new one gets the whole graphics card. If Main fails to load, Second finishes the answer by itself.
    - **Any model works:** everything in your models folder and in the download folder (for example `D:\hf-cache`) can go in either slot.
    - **When a model won't load,** the cat reads `llama-server.log` and says why in plain words: *needs a newer llama.cpp*, *download missing or unfinished*, *not a GGUF file*, or *didn't fit in memory*.
-5. **Other servers.** Tick **Also use an OpenAI-compatible server** and enter its address: LM Studio `http://127.0.0.1:1234/v1`, llama.cpp `http://127.0.0.1:8080/v1`, vLLM `http://127.0.0.1:8000/v1`. Its models show as `name (server)`.
-6. **☁️ Claude (optional).** Off by default. Tick **Allow Claude**, save a key from platform.claude.com, and Claude models appear with ☁️. They're never picked for you. When one answers, your message, matching memories, tool results and picture descriptions go to Anthropic.
+5. **🤖 Helpers (sub-agents).** For big jobs ("compare these 3 laptops"), the cat can send out up to 4 helpers at once with `agent_run`. Each one gets a fresh chat with only its task, uses the same tools, and reports back. Then the cat writes you one answer. Helpers run on Main (fastest, because it's already loaded), your ⇄ Second model, or the Quick model. They still ask you Yes/No before changing anything, and **Stop** stops them too. Turn them off in **Settings → Services → 🤖 Helpers**.
+6. **Other servers.** Tick **Also use an OpenAI-compatible server** and enter its address: LM Studio `http://127.0.0.1:1234/v1`, llama.cpp `http://127.0.0.1:8080/v1`, vLLM `http://127.0.0.1:8000/v1`. Its models show as `name (server)`.
+7. **☁️ Claude (optional).** Off by default. Tick **Allow Claude**, save a key from platform.claude.com, and Claude models appear with ☁️. They're never picked for you. When one answers, your message, matching memories, tool results and picture descriptions go to Anthropic.
 
 ```
  your message ─► short and plain? ── yes ─► quick model (if set)

@@ -30,6 +30,7 @@ const localAi = require('./localai');
 const llamaServer = require('./local/llama-server');
 const modelErrors = require('./local/model-errors'); // 🩺 "needs a newer llama.cpp" instead of "answered 500"
 const modelSlots = require('./model-slots'); // ⇄ Main + Second model, switch any time
+const subagents = require('./subagents'); // 🤖 helpers: agent_run sends tasks to fresh chats
 const rust = require('./host/rust'); // 🦀 Tauri preview: Rust runs the chat rounds (Electron: not plugged in)
 const usage = require('./local/usage');
 const toolpick = require('./toolpick');
@@ -925,6 +926,27 @@ async function runChat(history, io) {
       return enabled[want]
         ? `The ${want} tools are now available. Use them.`
         : `Error: "${want}" is not switched on. Switched-on services: ${Object.keys(enabled).filter((k) => enabled[k]).join(', ')}.`;
+    }
+    // 🤖 Helpers (src/subagents.js): fresh chats on Main / Second / Quick, same tools minus agent_run.
+    if (name === 'agent_run' && enabled.agents) {
+      const helperEnabled = { ...enabled, agents: false };
+      const helperActive = { ...active, agents: false };
+      const routed = new Map();
+      const helperChat = async (sp, msgs, tls) => {
+        if (!routed.has(sp)) routed.set(sp, await providers.routeSpec(s, sp));
+        return providers.chat({
+          s, spec: routed.get(sp), messages: msgs, tools: tls,
+          knownTools: tls ? tools.definitions(helperEnabled).map((d) => d.function.name) : [],
+          signal: currentChat.signal, keepAlive: s.speed.keepAlive, think: s.speed.thinking, onToken: () => {}
+        });
+      };
+      setBuddyState('thinking', '🤖 Helpers working…', name);
+      return timecap.raceSignal(subagents.runAll({
+        s, args, current: spec, chat: helperChat, signal: currentChat.signal,
+        tools: tools.definitions(helperActive),
+        runTool: (toolName, toolArgs) => tools.runTool(toolName, toolArgs, ask, helperEnabled),
+        onStatus: (text) => io.onTool?.(text)
+      }), currentChat.signal);
     }
     // 🛟 It called a switched-on tool we didn't offer this round (e.g. obsidian_status while only
     // memory + files were picked): run it, and offer that whole service from the next round on.
