@@ -312,6 +312,13 @@ async function send(item) {
       : '😼 Coach mode off. Straight answers again.');
     return;
   }
+  // ⇄ "/model" swaps Main ⇄ Second. "/model gemma" makes that model Main (old Main → Second).
+  const modelCmd = /^\/model(?:\s+(.+))?$/i.exec(text);
+  if (modelCmd) {
+    clearBox();
+    await swapModels(modelCmd[1] ? { pick: modelCmd[1].trim() } : {});
+    return;
+  }
   // 💭 "/think" / "/nothink" switch thinking on/off ("/think high" picks a level).
   const thinkCmd = /^\/(nothink|think)(?:\s+(off|low|medium|high|default))?$/i.exec(text);
   if (thinkCmd) {
@@ -539,12 +546,34 @@ async function loadModels() {
     modelEl.value = names.includes(s.model) ? s.model : (toolModel || '');
     if (modelEl.value !== s.model) await window.assistant.saveSettings({ model: modelEl.value });
     showModelWarning();
+    showSwapButton(s);
   } catch (err) {
     // Not an error bubble: llama-server is often just still starting. main.js keeps
     // checking and tells us the moment it answers (onLocalAiStatus below).
     modelEl.add(new Option(`⏳ Waiting for ${localAiName}…`, ''));
   }
 }
+
+// ⇄ Main + Second model (src/model-slots.js). The button shows only when a Second model is set.
+const shortName = (id) => String(id || '').replace(/^(llamacpp|openai|claude):/i, '');
+function showSwapButton(s) {
+  const second = s.routing?.fallbackModel || '';
+  const btn = $('swapModel');
+  btn.hidden = !second || second === s.model;
+  btn.title = `Switch to your Second model: ${shortName(second)}\n(The one now answering becomes Second. Also: /model)`;
+}
+async function swapModels(opts = {}) {
+  const btn = $('swapModel');
+  btn.disabled = true;
+  try {
+    const r = await window.assistant.swapModels(opts);
+    if (!r.ok) { addBubble('assistant', `⇄ ${r.error}`); return; }
+    addBubble('assistant', `⇄ Now answering: **${shortName(r.main)}**. Second: ${shortName(r.second)}. (The first answer is slower while it loads.)`);
+    await loadModels();
+  } finally { btn.disabled = false; }
+}
+$('swapModel').addEventListener('click', () => swapModels());
+window.assistant.onModelsChanged(() => loadModels());
 
 // Under the drop-down's tooltip: say plainly when the picked model can't use tools.
 function showModelWarning() {
@@ -806,7 +835,7 @@ $('llamaRestart').addEventListener('click', async () => {
 //     🔁 Old Ollama models  only right after the v0.38 update
 //   a download is running ─► ask again every 2 s, so the bar moves
 let modelsTimer = null;
-const JOB_LABEL = { chat: '💬 Chat', quick: '⚡ Quick', vision: '👀 Vision', embed: '🧠 Memory search', backup: '🔁 Backup', memory: '🧠 Memory search' };
+const JOB_LABEL = { chat: '💬 Chat', quick: '⚡ Quick', vision: '👀 Vision', embed: '🧠 Memory search', backup: '⇄ Second', memory: '🧠 Memory search' };
 const gb = (bytes) => (bytes / 1e9).toFixed(1);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null)); return e; };
 function progressText(m) {
@@ -837,6 +866,7 @@ async function useModel(id, job) {
   } else {
     const key = job === 'quick' ? 'quickModel' : 'fallbackModel';
     await window.assistant.saveSettings({ routing: { ...s.routing, [key]: id } });
+    if (job === 'backup') showSwapButton({ ...s, routing: { ...s.routing, [key]: id } });
   }
   setModelsStatus(`✅ ${id} is now your ${JOB_LABEL[job] || job} model.`);
 }
@@ -885,7 +915,7 @@ async function refreshModelsTab() {
     const caps = m.capabilities || [];
     const memoryOnly = caps.includes('embedding');
     const marks = memoryOnly ? '🧠 memory only' : [caps.includes('tools') ? '🔧' : '', caps.includes('vision') ? '👀' : ''].join(' ');
-    const roles = [s.model === m.name && '💬 chat', s.routing?.quickModel === m.name && '⚡ quick', s.routing?.fallbackModel === m.name && '🔁 backup'].filter(Boolean).join(' · ');
+    const roles = [s.model === m.name && '💬 chat', s.routing?.quickModel === m.name && '⚡ quick', s.routing?.fallbackModel === m.name && '⇄ second'].filter(Boolean).join(' · ');
     const row = el('div', { className: 'model-row' },
       el('div', { className: 'model-name' }, el('b', { textContent: m.name }), el('span', { className: 'note', textContent: `  ${marks}  ${roles ? `(${roles})` : ''}  ${progressText(m)}` })),
       progressBar(m));
@@ -893,7 +923,7 @@ async function refreshModelsTab() {
     if (!memoryOnly && !busy.includes(m)) {
       btns.append(el('button', { type: 'button', textContent: 'Use for chat', onclick: () => useModel(m.name, 'chat') }),
         el('button', { type: 'button', textContent: 'Quick', title: 'Answers short everyday messages', onclick: () => useModel(m.name, 'quick') }),
-        el('button', { type: 'button', textContent: 'Backup', title: 'Tried when a model fails', onclick: () => useModel(m.name, 'backup') }));
+        el('button', { type: 'button', textContent: '⇄ Second', title: 'Your Second model: switch to it with ⇄ or /model. Also used by itself if the main one fails to load.', onclick: () => useModel(m.name, 'backup') }));
     }
     if (m.status === 'downloading') btns.append(el('button', { type: 'button', textContent: '⏸️ Pause', onclick: async () => { await window.assistant.localAiPause(m.name); refreshModelsTab(); } }));
     if (m.status === 'incomplete') btns.append(el('button', { type: 'button', textContent: '▶️ Resume', onclick: () => startDownload(m.name) }));
@@ -1177,7 +1207,11 @@ $('usageUnload').addEventListener('click', async () => {
   await window.assistant.unloadModels();
 });
 $('saveSettings').addEventListener('click', saveSettings);
-modelEl.addEventListener('change', () => { showModelWarning(); window.assistant.saveSettings({ model: modelEl.value }); });
+modelEl.addEventListener('change', async () => {
+  showModelWarning();
+  const r = await window.assistant.saveSettings({ model: modelEl.value });
+  if (r?.settings) showSwapButton(r.settings);
+});
 
 inputEl.addEventListener('keydown', (e) => {
   if (window.slash?.handleKey(e)) return; // 🧩 the "/" menu is open: arrows, Tab, Enter pick a command

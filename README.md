@@ -47,7 +47,7 @@ That's it. The cat starts llama.cpp for you, and the memory-search model (Embedd
 4. [Getting started (full steps)](#getting-started-full-steps)
 5. [Everyday use](#everyday-use): chat, buddy, RAM/VRAM readout, moods, characters
 6. [Settings at a glance](#settings-at-a-glance)
-7. **The brain:** [🦙 Local AI and the Models tab](#-local-ai-llamacpp-and-the-models-tab) · [🧩 Model extras](#-model-extras-quick-and-backup-models-other-servers-claude) · [🧠 Memory & speed](#-memory--speed) · [📎 Attachments & vision](#-attachments-files-pdfs-pictures)
+7. **The brain:** [🦙 Local AI and the Models tab](#-local-ai-llamacpp-and-the-models-tab) · [🧩 Model extras](#-model-extras-main--second-model-quick-model-other-servers-claude) · [🧠 Memory & speed](#-memory--speed) · [📎 Attachments & vision](#-attachments-files-pdfs-pictures)
 8. **3D:** [🧊 3D previews](#-3d-previews) · [🧱 Blender and Meshy](#-blender-and-meshy-ai)
 9. **Connect things:** [🧩 Outside tools (MCP)](#-outside-tools-mcp) · [📓 Obsidian](#-obsidian-notes-and-to-dos) · [📧 Google](#-google-gmail-calendar-tasks-drive) · [🌐 Web](#-web-search-pages-weather-news) · [🎵 YouTube Music](#-youtube-music) · [💬 Discord](#-discord) · [🌐 Browser dashboard](#-browser-dashboard)
 10. **Your PC:** [💻 PC files](#-pc-tools) · [🧑‍💻 Code, Python, GitHub](#-code-tools) · [👀 Desk](#-desk-screen-clipboard-apps-media-reminders) · [🤖 Computer control](#-computer-control) · [📈 System, network & GPU reset](#-system-network-and-gpu-reset)
@@ -565,14 +565,16 @@ Behind the scenes it goes into `llama-presets.ini`: `spec-type = ngram-mod`, or 
 
 ---
 
-## 🧩 Model extras: quick and backup models, other servers, Claude
+## 🧩 Model extras: Main + Second model, quick model, other servers, Claude
 
 **Quick tip:** the cat always starts on a model on your PC. Everything below is optional.
 
 1. **Marks in the drop-down.** The app asks your Local AI what each model can do: 🔧 tools · 👀 pictures · 💭 thinks first · ⚠️ no tools · 🧠 memory only (can't be picked). A model without 🔧 still chats; it just can't use Gmail, files, search and the rest.
 2. **Fewer tools per message.** Only the tools a message is about are sent (words like "calendar", "song", "GPU" wake them). The cat can ask for the rest with `tools_enable`. Turn it off with **Send only the tools a message needs**.
 3. **Quick model.** A small fast model answers short everyday messages (no attachment, no special tools). Everything else goes to the model at the top.
-4. **Backup model.** If the main model fails (missing, crashed, server off), the backup finishes the answer.
+4. **⇄ Second model.** Pick one in **🧩 Models** (or the **⇄ Second** button in 🦙 Models). Then click **⇄** next to the model drop-down, or type `/model`, to swap Main and Second. `/model gemma` makes the model with "gemma" in its name Main. The old Main is unloaded first, so the new one gets the whole graphics card. If Main fails to load, Second finishes the answer by itself.
+   - **Any model works:** everything in your models folder and in the download folder (for example `D:\hf-cache`) can go in either slot.
+   - **When a model won't load,** the cat reads `llama-server.log` and says why in plain words: *needs a newer llama.cpp*, *download missing or unfinished*, *not a GGUF file*, or *didn't fit in memory*.
 5. **Other servers.** Tick **Also use an OpenAI-compatible server** and enter its address: LM Studio `http://127.0.0.1:1234/v1`, llama.cpp `http://127.0.0.1:8080/v1`, vLLM `http://127.0.0.1:8000/v1`. Its models show as `name (server)`.
 6. **☁️ Claude (optional).** Off by default. Tick **Allow Claude**, save a key from platform.claude.com, and Claude models appear with ☁️. They're never picked for you. When one answers, your message, matching memories, tool results and picture descriptions go to Anthropic.
 
@@ -580,7 +582,8 @@ Behind the scenes it goes into `llama-presets.ini`: `spec-type = ngram-mod`, or 
  your message ─► short and plain? ── yes ─► quick model (if set)
                       │ no
                       ▼
-                the model at the top ── fails? ─► backup model (if set)
+                Main model ── fails to load? ─► Second model (if set)
+                    ▲  ⇄ / "/model" swaps them  ▼
 ```
 
 ---
