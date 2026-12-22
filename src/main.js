@@ -49,6 +49,7 @@ const code = require('./local/code');
 const alerts = require('./alerts');
 const music = require('./music');
 const dictation = require('./dictation');
+const wakeword = require('./local/wakeword');
 const images = require('./images');
 const memory = require('./memory');
 const attachments = require('./attachments');
@@ -467,6 +468,7 @@ function createTray() {
     Menu.buildFromTemplate([
       { label: 'Show Angry Blob Cat', click: showWindow },
       { label: '🎯 Focus mode (hold still)', type: 'checkbox', checked: !!settings.load().buddy.focus, click: (item) => setFocusMode(item.checked) },
+      ...(settings.load().wake.enabled ? [{ label: `👂 Listen for "${(wakeword.PHRASES[settings.load().wake.phrase] || wakeword.PHRASES.cat).label}"`, type: 'checkbox', checked: !settings.load().wake.paused, click: (item) => pauseWake(!item.checked) }] : []),
       ...(dashboard.info().running ? [{ label: '🌐 Open in browser', click: () => shell.openExternal(dashboard.link()) }] : []),
       ...(settings.load().services.control ? [{ label: '🛑 Stop computer control', click: stopControl }] : []),
       { label: '💤 Unload models now (free RAM + VRAM)', click: () => unloadNow() },
@@ -655,6 +657,10 @@ ipcMain.handle('settings:save', (_event, changes) => {
   }
   // 🖱️ Computer control switched on or off: the Stop hotkey and tray item follow.
   if ('services' in changes && before.services.control !== next.services.control) createTray.refresh?.();
+  if ('wake' in changes && JSON.stringify(before.wake) !== JSON.stringify(next.wake)) {
+    win?.webContents.send('wake:changed', next.wake);
+    createTray.refresh?.();
+  }
   applyLlamaSettings(before, next);
   // 🧩 Connect or disconnect the MCP tool servers when their switch changes.
   if ('services' in changes && before.services.mcp !== next.services.mcp) {
@@ -1386,6 +1392,18 @@ ipcMain.handle('dictation:start', async (event) => {
   try { await dictation.pressWinH(); return { ok: true }; } catch (err) { return { ok: false, error: err.message }; }
 });
 
+// 👂 Wake word: the chat window sends the microphone's sound here in 0.1 s bits (wake.js).
+ipcMain.handle('wake:start', (_e, options) => wakeword.start(options || {}));
+ipcMain.handle('wake:audio', (_e, samples) => wakeword.feed(samples));
+ipcMain.handle('wake:stop', async () => { await wakeword.stop(); });
+// Pause / listen again: the 👂 button and the tray menu.
+function pauseWake(paused) {
+  const next = settings.save({ wake: { paused: !!paused } });
+  win?.webContents.send('wake:changed', next.wake);
+  createTray.refresh?.();
+}
+ipcMain.handle('wake:pause', (_e, paused) => { pauseWake(paused); });
+
 ipcMain.handle('music:show', () => music.show());
 ipcMain.handle('music:state', () => music.nowPlaying());
 ipcMain.handle('music:control', (_e, action) => {
@@ -2003,7 +2021,7 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => { quitting = true; music.setQuitting(); music.flushCookies(); });
-app.on('will-quit', () => { globalShortcut.unregisterAll(); piper.stop(); mcp.stop().catch(() => {}); llamaServer.stop().catch(() => {}); });
+app.on('will-quit', () => { globalShortcut.unregisterAll(); piper.stop(); wakeword.stop(); mcp.stop().catch(() => {}); llamaServer.stop().catch(() => {}); });
 
 // Keep running in the tray even when the window is hidden.
 app.on('window-all-closed', () => {});

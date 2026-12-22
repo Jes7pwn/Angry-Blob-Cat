@@ -372,7 +372,7 @@ async function send(item) {
   // ✍️ Neko is still answering: queue it for right after.
   if (busy) {
     if (fromBox) inputEl.value = '';
-    enqueue({ text, files: fromBox ? window.attach.take() : itemFiles, fromAction: !!item?.fromAction });
+    enqueue({ text, files: fromBox ? window.attach.take() : itemFiles, fromAction: !!item?.fromAction, spoken: !!item?.spoken });
     return;
   }
   const clearBox = () => { if (fromBox) inputEl.value = ''; };
@@ -583,7 +583,7 @@ async function send(item) {
     if (result.text) reply = result.text;
     window.renderMarkdown(bubble, reply || (result.stopped ? '_(stopped)_' : '_(no reply)_'));
     if (reply) addActions(row, reply);
-    if (reply && !result.stopped) window.voice.speak(reply); // only if "Read answers aloud" is on
+    if (reply && !result.stopped) window.voice.speak(reply, { force: !!item?.spoken }); // only if "Read answers aloud" is on, or you asked with the wake word
     if (!side) history.push({ role: 'assistant', content: reply });
     if (pendingNotes.length) { history.push(...pendingNotes); pendingNotes = []; }
     saveChat();
@@ -594,7 +594,7 @@ async function send(item) {
       addActions(row, reply);
     } else row.remove();
     if (!side) history.pop(); // not part of the chat until it's answered
-    addRetry(friendlyError(result.error), { text, files }, [userRow.row, row]);
+    addRetry(friendlyError(result.error), { text, files, spoken: !!item?.spoken }, [userRow.row, row]);
   }
   followBottom();
   inputEl.focus();
@@ -1806,11 +1806,69 @@ async function micClick() {
 }
 $('mic').addEventListener('click', micClick);
 
+// 👂 Wake word: "Hey cat, …" (wake.js). The button pauses it: the microphone closes.
+const WAKE_LOOK = {
+  off: () => '👂 Paused: the microphone is closed. Click to listen again.',
+  starting: () => '👂 Getting ready…',
+  listening: (note) => `👂 Listening for "${note}". Click to pause (closes the microphone).`,
+  heard: () => '👂 I\'m listening. Go on…',
+  working: () => '👂 Writing down what you said…',
+  error: (note) => `👂 Can't listen: ${note} Trying again every 30 seconds.`
+};
+let wakeCfg = {};
+let sttModel = '';
+let wakeTests = 0; // how often it heard you while Settings is open
+
+function showWake(state, note) {
+  const text = WAKE_LOOK[state](note);
+  $('wakeToggle').className = state;
+  $('wakeToggle').title = text;
+  $('wakeStatus').textContent = !wakeCfg.enabled ? '' : state === 'listening' ? `✅ ${text.replace(' Click to pause (closes the microphone).', '')} Say it now to test.` : text;
+  const yourTurn = state === 'heard' || state === 'working';
+  if (yourTurn || statusNote.startsWith('👂')) {
+    statusNote = yourTurn ? text : '';
+    if (!busy) $('buddyStatus').textContent = greeting();
+  }
+}
+
+window.wake.setup({
+  model: () => sttModel,
+  onState: showWake,
+  // The 🎤 button is using the microphone, or the cat itself is saying the wake word.
+  blocked: () => window.voice.isListening() || window.voice.isDictating() || $('mic').classList.contains('working') || window.voice.isSaying(/\b(cat|neko|kitty)\b/i),
+  onHeard: () => {
+    window.voice.playSound('wake');
+    if ($('settings').open) { // testing: show that it worked, ask nothing
+      $('wakeStatus').textContent = `🎉 Heard you! (${++wakeTests})`;
+      return false;
+    }
+    window.voice.stopSpeaking(); // you talk, so the cat stops talking
+    window.assistant.buddyReact('startled');
+    return true;
+  },
+  onText: (text) => {
+    if (/^(stop|cancel|never ?mind|be quiet|quiet|shush)\W*$/i.test(text)) { if (busy) stopAnswer(); return; }
+    send({ text, files: [], spoken: wakeCfg.speak });
+  },
+  onError: (why) => addBubble('error', `👂 I heard the wake word, but couldn't write down your question: ${why}`)
+});
+
+async function applyWake(cfg) {
+  wakeCfg = cfg || {};
+  sttModel = (await window.assistant.getSettings()).voiceInput.model;
+  $('wakeToggle').hidden = !wakeCfg.enabled;
+  await window.wake.apply(wakeCfg);
+}
+window.assistant.onWakeChanged(applyWake);
+$('wakeToggle').addEventListener('click', () => window.assistant.wakePause(!wakeCfg.paused));
+window.assistant.getSettings().then((s) => applyWake(s.wake));
+
 // ----- Settings → Sounds & Voice tab -----
 
 const SOUND_LABELS = {
   reply: '💬 Answer ready',
   notify: '🔔 Answer ready (while away)',
+  wake: '👂 It heard "Hey cat"',
   action: '✅ Action done',
   error: '⚠️ Something went wrong'
 };
@@ -1891,7 +1949,13 @@ async function fillSoundTab(s) {
   $('autoSend').checked = s.voiceInput.autoSend;
   $('sttModel').value = s.voiceInput.model;
   $('sttEngine').value = s.voiceInput.engine === 'whisper' ? 'whisper' : 'windows';
-  $('sttModelRow').hidden = $('sttEngine').value !== 'whisper';
+  $('sttModelRow').hidden = $('sttEngine').value !== 'whisper' && !s.wake.enabled;
+
+  $('wakeOn').checked = s.wake.enabled;
+  $('wakePhrase').value = s.wake.phrase;
+  $('wakeSensitivity').value = s.wake.sensitivity;
+  $('wakeSpeak').checked = s.wake.speak;
+  wakeTests = 0;
 }
 // Babble has no Windows voice to pick; "words" has no shorten option.
 function showVoiceStyle() {
@@ -1938,7 +2002,8 @@ $('piperChoose').addEventListener('click', async () => {
   showPiper();
 });
 $('voiceStyle').addEventListener('change', showVoiceStyle);
-$('sttEngine').addEventListener('change', () => { $('sttModelRow').hidden = $('sttEngine').value !== 'whisper'; });
+// The wake word always uses Whisper, so its model can be picked then too.
+for (const id of ['sttEngine', 'wakeOn']) $(id).addEventListener('change', () => { $('sttModelRow').hidden = $('sttEngine').value !== 'whisper' && !$('wakeOn').checked; });
 $('charPitch').addEventListener('change', () => { $('voicePitch').disabled = $('charPitch').checked; });
 
 // ⚡ Actions (Settings -> General): one row per .md file in <vault>\Angry Blob Cat\Actions.
@@ -2043,6 +2108,12 @@ function readSoundTab() {
       autoSend: $('autoSend').checked,
       engine: $('sttEngine').value,
       model: $('sttModel').value
+    },
+    wake: {
+      enabled: $('wakeOn').checked,
+      phrase: $('wakePhrase').value,
+      sensitivity: $('wakeSensitivity').value,
+      speak: $('wakeSpeak').checked
     }
   };
 }

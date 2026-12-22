@@ -134,6 +134,13 @@ contextBridge.exposeInMainWorld('assistant', {
   ortWasm: () => ipcRenderer.invoke('stt:ortWasm'),
   startDictation: () => ipcRenderer.invoke('dictation:start'),
 
+  // 👂 Wake word ("Hey cat"): wakeAudio gets 0.1 s of sound, answers true when it heard the phrase
+  wakeStart: (options) => ipcRenderer.invoke('wake:start', options),
+  wakeAudio: (samples) => ipcRenderer.invoke('wake:audio', samples),
+  wakeStop: () => ipcRenderer.invoke('wake:stop'),
+  wakePause: (paused) => ipcRenderer.invoke('wake:pause', paused),
+  onWakeChanged: (callback) => ipcRenderer.on('wake:changed', (_event, wake) => callback(wake)),
+
   // Sounds
   getSound: (name) => ipcRenderer.invoke('sound:get', name),
   soundInfo: () => ipcRenderer.invoke('sound:info'),

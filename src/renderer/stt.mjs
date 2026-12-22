@@ -55,12 +55,19 @@ async function loadModel(model, onProgress) {
   });
 }
 
+function getModel(model, onProgress) {
+  if (!ready) ready = loadModel(model || 'onnx-community/whisper-base', onProgress).catch((err) => { ready = null; throw err; });
+  return ready;
+}
+
 // audio: Float32Array of mono samples at 16 kHz
 async function transcribe(audio, { model, onProgress } = {}) {
-  if (!ready) ready = loadModel(model || 'onnx-community/whisper-base', onProgress).catch((err) => { ready = null; throw err; });
-  const asr = await ready;
+  const asr = await getModel(model, onProgress);
   const out = await asr(audio, { language: 'english', task: 'transcribe', chunk_length_s: 30 });
   return (out.text || '').trim();
 }
 
-window.stt = { transcribe };
+// Load (and the first time download) the model ahead of time.
+async function load({ model, onProgress } = {}) { await getModel(model, onProgress); }
+
+window.stt = { transcribe, load };
