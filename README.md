@@ -1443,6 +1443,32 @@ All of this is in **⚙ Settings → Sounds & Voice**:
    - **Windows dictation** (default): 🎤 presses Win+H for you, Windows types your words, and 2.5 seconds after you stop talking it sends (if "Send automatically" is on).
    - **Whisper on this PC**: offline after a one-time model download (40 to 250 MB).
    - Backup plan: press **Win+H** in any text box.
+5. **👂 Wake word:** talk without touching anything. See [Hey cat](#hey-cat-wake-word) below.
+
+### Hey cat (wake word)
+
+**Quick tip:** say it in one go: **"Hey cat, what time is it?"** You don't have to wait for the sound.
+
+1. Open **⚙ Settings → Sounds & Voice → 👂 Wake word** and tick **Listen for the wake word**.
+2. Press **Save**. The first time, the Whisper speech model downloads (about 80 MB for "Base").
+3. Open the same page again and say "Hey cat". The line says **🎉 Heard you!** when it works.
+4. Close Settings, say "Hey cat" and ask your question. Stop talking for about a second and it's sent.
+
+```
+🎤 mic (open while 👂 is on)
+   └─► tiny model on your PC: "Hey cat"? ── no ─► forgotten after 1.5 s
+                                         └─ yes ─► 🔔 ─► your question ─► Whisper ─► text ─► the cat ─► 🔊
+```
+
+| You want | Do this |
+|---|---|
+| Close the microphone for a while | Click 👂 in the top bar, or the tray menu. Click again to listen |
+| Interrupt a spoken answer | Say "Hey cat": it stops talking and listens |
+| Stop an answer that's being written | "Hey cat, stop" |
+| It doesn't hear you | **How easily it wakes up → More easily**, or use "Hey kitty" (it was heard best in tests) |
+| It wakes up by mistake | **Less easily** |
+
+It uses the processor only (no VRAM): roughly a tenth of one core and 250 MB of RAM. No sound leaves your PC or is saved. The model in `assets/wakeword` comes from [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0).
 
 ### Your own voice (Piper)
 
@@ -1691,6 +1717,7 @@ flowchart TB
 17. ✅ llama.cpp only, with the 🦙 Models tab and memory search on its own server
 18. ✅ 3D previews, ✥ Edit, hidden Blender and Meshy
 19. ✅ RAM / VRAM readout, 💤 unload, live Obsidian check, tool calls written as text
+20. ✅ Your own Piper voice and the "Hey cat" wake word
 
 **Next (proposed)**
 
@@ -1698,7 +1725,6 @@ flowchart TB
 |-------|-------|
 | 📄 Make documents | Create Word/Excel/PowerPoint/PDF files, read scanned PDFs (OCR via the vision model) |
 | ⏱️ Automations | Scheduled routines ("every Friday, summarize my week"), send email with approval |
-| 🗣️ Voice upgrade | "Hey cat" wake word (your own Piper voice is done) |
 
 ---
 

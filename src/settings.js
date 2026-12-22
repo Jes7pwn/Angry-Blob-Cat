@@ -122,7 +122,7 @@ const DEFAULTS = {
     notifyActions: true,   // Windows notification when an action finishes (draft, file, task...)
     sound: true,           // play sound effects at all
     volume: 0.6,
-    events: { reply: true, notify: true, action: true, error: true }
+    events: { reply: true, notify: true, action: true, error: true, wake: true }
   },
   // The character's voice.
   //   style 'babble' = cute animal gibberish made from tiny letter sounds (built in, no download)
@@ -140,6 +140,11 @@ const DEFAULTS = {
   // Voice input (speech-to-text, runs on your PC)
   // engine 'windows' = Windows dictation (Win+H), 'whisper' = Whisper model on this PC
   voiceInput: { enabled: true, autoSend: true, engine: 'windows', model: 'onnx-community/whisper-base' },
+  // 👂 Wake word (src/renderer/wake.js): "Hey cat" → it listens → it answers
+  //   phrase 'cat' | 'neko' | 'kitty',  sensitivity 'low' | 'normal' | 'high'
+  //   speak  = say those answers out loud, even when "Read answers aloud" is off
+  //   paused = the 👂 button: the microphone is closed until you click it again
+  wake: { enabled: false, paused: false, phrase: 'cat', sensitivity: 'normal', speak: true },
   // 🎨 Look (Theme tab): fonts, bubbles, spacing, glass, background picture. See src/renderer/look.js.
   look: {},
   theme: null,                          // colors from the theme editor (null = default preset)
@@ -258,6 +263,7 @@ function load() {
       discord: { ...DEFAULTS.discord, ...(saved.discord || {}),
         alerts: { ...DEFAULTS.discord.alerts, ...(saved.discord?.alerts || {}) },
         presence: { ...DEFAULTS.discord.presence, ...(saved.discord?.presence || {}) } },
+      wake: { ...DEFAULTS.wake, ...(saved.wake || {}) },
       voiceInput: { ...DEFAULTS.voiceInput, ...(saved.voiceInput || {}) } };
   } catch {
     return { ...DEFAULTS };

@@ -269,7 +269,13 @@ input[type="range"] { width: 100%; accent-color: var(--accent); padding: 0; }
 #mic.working { opacity: 0.6; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, #e5484d 30%, transparent); } }
 #voiceToggle.on { border-color: var(--accent); }
-#mic[hidden], #voiceToggle[hidden] { display: none; }
+#mic[hidden], #voiceToggle[hidden], #wakeToggle[hidden] { display: none; }
+
+/* 👂 wake word: ring = listening, red pulse = it's your turn to talk, faded = paused */
+#wakeToggle.listening { border-color: var(--accent); }
+#wakeToggle.heard { background: #e5484d; border-color: #e5484d; animation: pulse 1s infinite; }
+#wakeToggle.off { opacity: .55; }
+#wakeToggle.error { border-color: #e5484d; }
 #settings label[hidden], #settings p[hidden] { display: none !important; }
 
 /* ---------- YouTube Music player bar ---------- */

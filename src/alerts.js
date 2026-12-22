@@ -9,8 +9,9 @@
 //   an action finished (draft,   -> Windows notification + "action" sound
 //     file saved, task added...)
 //   something went wrong         -> "error" sound
+//   it heard "Hey cat"           -> "wake" sound (played by the chat window)
 //
-// Sounds: the app ships 4 small sounds in assets/sounds. You can swap any
+// Sounds: the app ships 5 small sounds in assets/sounds. You can swap any
 // of them for your own .mp3 or .wav in Settings -> Sounds & Voice. Your
 // file is copied to %APPDATA%\desktop-assistant\sounds\<event>.<ext>.
 // The chat window (renderer) actually plays them; this file tells it when.
@@ -20,7 +21,7 @@ const fs = require('fs');
 const path = require('path');
 const { app, Notification } = require('electron');
 
-const EVENTS = ['reply', 'notify', 'action', 'error'];
+const EVENTS = ['reply', 'notify', 'action', 'error', 'wake'];
 const TYPES = { mp3: 'audio/mpeg', wav: 'audio/wav' };
 
 let ctx = { settings: null, getWin: () => null, showWindow: () => {}, icon: '' };

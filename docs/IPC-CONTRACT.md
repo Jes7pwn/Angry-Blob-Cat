@@ -2,7 +2,7 @@
 
 <!-- Made by `node scripts/ipc-contract.js`. Do not edit by hand: `npm test` checks it. -->
 
-Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 163 bridge functions over 160 channels.
+Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 168 bridge functions over 165 channels.
 Stage 1 of the Rust plan (Tauri) must answer each of these the same way, so nothing on screen notices the change.
 
 ```
@@ -11,7 +11,7 @@ invoke('models:list') ── asks, waits ──► ipcMain.handle('models:list')
 on('chat:token')      ◄── pushed ─────── webContents.send('chat:token')
 ```
 
-## Asks and waits for an answer (131)
+## Asks and waits for an answer (135)
 
 The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[tauri::command]`.
 
@@ -100,6 +100,10 @@ The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[taur
 | `cache:put` | `cachePut` | src/main.js |
 | `stt:ortWasm` | `ortWasm` | src/main.js |
 | `dictation:start` | `startDictation` | src/main.js |
+| `wake:start` | `wakeStart` | src/main.js |
+| `wake:audio` | `wakeAudio` | src/main.js |
+| `wake:stop` | `wakeStop` | src/main.js |
+| `wake:pause` | `wakePause` | src/main.js |
 | `sound:get` | `getSound` | src/main.js |
 | `sound:info` | `soundInfo` | src/main.js |
 | `sound:choose` | `chooseSound` | src/main.js |
@@ -149,7 +153,7 @@ The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[taur
 | `update:check` | `checkForUpdates` | src/main.js |
 | `update:install` | `installUpdate` | src/main.js |
 
-## Pushed by the engine (32)
+## Pushed by the engine (33)
 
 The engine calls `webContents.send`; the screen listens with `ipcRenderer.on`. In Tauri: `emit` + `listen`.
 
@@ -175,6 +179,7 @@ The engine calls `webContents.send`; the screen listens with `ipcRenderer.on`. I
 | `mini:ask` | `onMiniAsk` | src/main.js |
 | `mini:clear` | `onMiniClear` | src/main.js |
 | `buddy:scoot` | `onScoot` | src/main.js |
+| `wake:changed` | `onWakeChanged` | src/main.js |
 | `sound:play` | `onPlaySound` | src/alerts.js |
 | `actions:run` | `onActionRun` | src/main.js |
 | `voicelines:play` | `onVoiceLine` | src/main.js |

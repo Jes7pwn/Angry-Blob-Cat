@@ -195,6 +195,9 @@ function splitCues(text, known) {
 }
 
 // override / character: used by Settings' "Test voice" to try values before saving.
+let saying = ''; // what the cat is saying right now (wake.js must not wake up from its own voice)
+const isSaying = (words) => isSpeaking() && words.test(saying);
+
 async function speak(text, { force = false, override = null, character = null } = {}) {
   const s = await cfg();
   const v0 = { ...s.voice, ...(override || {}) };
@@ -202,6 +205,7 @@ async function speak(text, { force = false, override = null, character = null } 
   const pitch = v0.pitch || CHARACTER_PITCH[who] || 1;
   if (!force && !s.voice.speak) return;
   stopSpeaking();
+  saying = String(text || '');
   const run = talkRun;
   const known = s.voiceLines?.enabled === false ? {} : await cues().catch(() => ({}));
   if (run !== talkRun) return { ok: true, stopped: true };
@@ -429,6 +433,7 @@ window.voice = {
   speak,
   stopSpeaking,
   isSpeaking,
+  isSaying,
   voices,
   sentences,
   speakable,
