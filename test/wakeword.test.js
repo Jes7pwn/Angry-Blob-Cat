@@ -84,3 +84,11 @@ test('the wake word is cut off your question, however Whisper spells it', () => 
   assert.strictEqual(stripWake('Hey cat.', 'cat'), '');
   assert.strictEqual(stripWake('[BLANK_AUDIO]', 'cat'), '');
 });
+
+test('the speech engine is not loaded from a blob: address, which our pages block', () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', f), 'utf8');
+  for (const page of ['index.html', 'mini.html']) {
+    assert.doesNotMatch(/script-src([^;]*)/.exec(read(page))[1], /blob:/, page);
+  }
+  assert.match(read('stt.mjs'), /^env\.useWasmCache = false;/m);
+});
