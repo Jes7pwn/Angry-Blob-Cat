@@ -35,7 +35,7 @@ const PERSONAS = {
 
 // The system prompt: the model's standing instructions, plus today's date
 // (models don't know the date unless we tell them).
-// ⚡ Reply styles (Settings → Memory & Speed, or type /short, /caveman, /normal).
+// ⚡ Reply styles (Settings → Memory & Answers, or type /short, /caveman, /normal).
 // Fewer words = the answer finishes sooner, because the model writes word by word.
 const REPLY_STYLES = {
   normal: '',

@@ -33,6 +33,11 @@
 //            spec-type = draft-simple      only for a plain small model; MTP / DFlash /
 //                                          EAGLE helpers are detected by llama.cpp itself
 //
+//     mtp    [your Qwen4 model]            the helper is already INSIDE the file ("MTP")
+//            spec-type = draft-mtp         never in [*]: a model without it would not load
+//            spec-draft-n-max = 1          1 word ahead: 2 or more can crash NVIDIA cards
+//                                          (llama.cpp issue 33673, open in December 2026)
+//
 //   The helper must share the chat model's words (tokenizer): Qwen helps Qwen.
 //
 // 🧠 Memory search runs in its OWN small llama-server next door (port + 1, so :9932).
@@ -76,7 +81,7 @@ function findExe(cfg = {}) {
   const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
   if (isWin) {
     dirs.push(path.join(local, 'Microsoft', 'WinGet', 'Links'),
-      path.join(local, 'Programs', 'llama.cpp'), path.join(local, 'llama.cpp'), 'C:\\llama.cpp', 'C:\\Program Files\\llama.cpp');
+      path.join(local, 'Programs', 'llama.cpp'), path.join(local, 'llama.cpp'), 'C:\\llama.cpp', 'D:\\llama.cpp', 'C:\\Program Files\\llama.cpp');
   }
   for (const d of dirs) {
     const p = path.join(d, EXE);
@@ -115,7 +120,7 @@ const EMBED_LINES = ['embeddings = true', 'c = 0', 'b = 2048', 'ub = 2048'];
 
 // ---------- ⚡ Speed-up (drafter) ----------
 // settings.llamacpp.draft = { mode: 'off' | 'guess' | 'model', model: '<.gguf path or user/repo:quant>' }
-const DRAFT_MODES = ['off', 'guess', 'model'];
+const DRAFT_MODES = ['off', 'guess', 'model', 'mtp'];
 function draftSettings(s) {
   const d = s.llamacpp?.draft || {};
   const mode = DRAFT_MODES.includes(d.mode) ? d.mode : 'off';
@@ -124,21 +129,29 @@ function draftSettings(s) {
 }
 // Helpers that llama.cpp recognises by itself (they read the big model's insides).
 const SMART_DRAFT = /mtp|dflash|dspark|eagle|lilicorr/i;
+// Models we know carry their own helper: Unsloth's Qwen4 files, and anything with MTP in its name.
+const HAS_MTP = /^unsloth\/qwen4-|(^|[-_/])mtp([-_:.]|$)/i;
 // The chat model's own preset section: "llamacpp:Qwen…" ─► "Qwen…". Cloud picks have none.
-function chatSection(s) {
-  const m = String(s.model || '').trim();
+function chatSection(s, model = s.model) {
+  const m = String(model || '').trim();
   if (!m || /^(openai|claude):/i.test(m)) return '';
   return m.replace(/^llamacpp:/i, '');
 }
-// Returns { global: [...lines for [*]], section, lines: [...lines for that section] }
+// Returns { global: [...lines for [*]], sections: [{ name, lines }] }
 function draftPreset(s) {
   const d = draftSettings(s);
-  if (d.mode === 'guess') return { global: ['spec-type = ngram-mod'], section: '', lines: [] };
-  if (d.mode !== 'model') return { global: [], section: '', lines: [] };
+  if (d.mode === 'guess') return { global: ['spec-type = ngram-mod'], sections: [] };
+  if (d.mode === 'mtp') {
+    // Main, Second and Quick each get it when they can, so ⇄ needs no restart.
+    const names = [s.model, s.routing?.fallbackModel, s.routing?.quickModel].map((m) => chatSection(s, m));
+    return { global: [], sections: [...new Set(names)].filter((n) => HAS_MTP.test(n))
+      .map((name) => ({ name, lines: ['spec-type = draft-mtp', 'spec-draft-n-max = 1'] })) };
+  }
+  if (d.mode !== 'model') return { global: [], sections: [] };
   const lines = catalog.isRepoId(d.model) && !/\.gguf$/i.test(d.model) ? [`spec-draft-hf = ${d.model}`] : [`model-draft = ${path.resolve(d.model)}`];
   if (!SMART_DRAFT.test(d.model)) lines.push('spec-type = draft-simple');
   const section = chatSection(s);
-  return section ? { global: [], section, lines } : { global: lines, section: '', lines: [] };
+  return section ? { global: [], sections: [{ name: section, lines }] } : { global: lines, sections: [] };
 }
 
 function presetText(s) {
@@ -150,7 +163,7 @@ function presetText(s) {
   const idle = keepAliveSeconds(s.speed?.keepAlive);
   if (idle > 0) lines.push(`sleep-idle-seconds = ${idle}`);
   lines.push(...draft.global);
-  if (draft.section) lines.push('', `[${draft.section}]`, ...draft.lines);
+  for (const x of draft.sections) lines.push('', `[${x.name}]`, ...x.lines);
   // Memory-search models never guess ahead (they don't write words).
   const embedLines = draft.global.length ? [...EMBED_LINES, 'spec-type = none'] : EMBED_LINES;
   for (const name of scanModels(cfg.modelsDir).filter((n) => /embed/i.test(n))) {
@@ -179,8 +192,8 @@ function args(s, presetFile) {
 }
 
 // Settings that need a restart when they change.
-// The helper model sits in the chat model's section, so a new chat model needs a restart too.
-const configKey = (s) => JSON.stringify([s.llamacpp, s.speed?.device === 'ram', s.speed?.keepAlive, draftSettings(s).mode === 'model' ? chatSection(s) : '']);
+// A speed-up sits in the chat model's section, so a new chat model can need a restart too.
+const configKey = (s) => JSON.stringify([s.llamacpp, s.speed?.device === 'ram', s.speed?.keepAlive, draftPreset(s)]);
 
 const isOurs = () => !!child && child.exitCode === null;
 function status() {
@@ -234,7 +247,7 @@ async function ensureEmbedNow(s) {
   }
   if (await answersAt(embedUrl(s))) return { ok: true, message: 'Another server already answers there.' };
   const exe = findExe(s.llamacpp || {});
-  if (!exe) { embedError = 'llama-server was not found (Settings → Services → Local AI → llama-server.exe).'; return { ok: false, message: embedError }; }
+  if (!exe) { embedError = 'llama-server was not found (Settings → 🦙 Models → llama-server setup).'; return { ok: false, message: embedError }; }
   fs.mkdirSync(userDataDir, { recursive: true });
   const logFile = path.join(userDataDir, 'llama-embed.log');
   embedError = '';
@@ -268,7 +281,7 @@ async function startChat(s) {
 
   const exe = findExe(cfg);
   if (!exe) {
-    lastError = 'llama-server was not found. Install llama.cpp (in a terminal: winget install llama.cpp) or pick llama-server.exe in Settings → Services → Local AI.';
+    lastError = 'llama-server was not found. Install llama.cpp (in a terminal: winget install llama.cpp) or pick llama-server.exe in Settings → 🦙 Models → llama-server setup.';
     return { ok: false, ours: false, message: lastError };
   }
   const presetFile = path.join(userDataDir, 'llama-presets.ini');
@@ -312,6 +325,6 @@ async function applySettings(s) {
 }
 
 module.exports = {
-  configure, findExe, scanModels, presetText, draftSettings, draftPreset, cacheEnv, args, keepAliveSeconds, start, stop, restart, applySettings, status,
+  configure, findExe, scanModels, presetText, configKey, draftSettings, draftPreset, cacheEnv, args, keepAliveSeconds, start, stop, restart, applySettings, status,
   embedUrl, embedArgs, ensureEmbed, embedStatus
 };

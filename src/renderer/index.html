@@ -61,24 +61,28 @@
     <button id="attach" title="Attach files: code, PDF, Word, pictures (or drag them in, or Ctrl+V a picture)">📎</button>
     <div id="inputWrap" class="input-wrap">
       <div id="inputHl" class="input-hl" aria-hidden="true"></div>
-      <textarea id="input" rows="2" placeholder="Ask me anything… Type / for plugins (Enter to send, Shift+Enter for a new line)"></textarea>
+      <textarea id="input" rows="2" placeholder="Ask me anything… (/ for commands)" title="Enter to send, Shift+Enter for a new line, / for commands"></textarea>
     </div>
     <button id="mic" title="Talk instead of typing (click to start, click again to stop)">🎤</button>
     <button id="send">Send</button>
     <button id="stop" hidden>Stop</button>
   </footer>
 
-  <!-- Settings panel (hidden until you click ⚙). Four tabs. -->
+  <!-- Settings panel (hidden until you click ⚙). -->
   <dialog id="settings">
-    <form method="dialog">
-      <h2>Settings</h2>
+    <form method="dialog" novalidate>
+      <div class="settings-top">
+        <h2>Settings</h2>
+        <input id="settingsFind" type="search" placeholder="🔎 Find a setting…" aria-label="Find a setting" autocomplete="off" />
+      </div>
+      <p id="settingsNone" class="note" hidden>Nothing matches. Try one word, like "voice" or "folder".</p>
       <nav class="tabs" role="tablist">
         <button type="button" class="tab active" data-tab="general">General</button>
-        <button type="button" class="tab" data-tab="services">Services</button>
         <button type="button" class="tab" data-tab="models">🦙 Models</button>
+        <button type="button" class="tab" data-tab="services">Services</button>
         <button type="button" class="tab" data-tab="theme">Theme</button>
         <button type="button" class="tab" data-tab="sound">Sounds &amp; Voice</button>
-        <button type="button" class="tab" data-tab="memory">Memory &amp; Speed</button>
+        <button type="button" class="tab" data-tab="memory">Memory &amp; Answers</button>
         <button type="button" class="tab" data-tab="discord">Discord</button>
         <button type="button" class="tab" data-tab="updates">Updates</button>
       </nav>
@@ -166,34 +170,14 @@
 
       <!-- ===== Services: the "service linker" ===== -->
       <section class="panel" data-panel="services" hidden>
-        <p class="note">Link the services Angry Blob Cat can use. Turn one off and it can't touch it.</p>
+        <p class="note"><b>Quick tip:</b> flip a switch to turn a service on or off, then Save. Click a name to see its setup. A service that's off can't be used at all.</p>
 
-        <div class="service">
-          <div class="service-head"><strong>🧠 Local AI: 🦙 llama.cpp</strong> <span id="localAiBadge" class="badge">…</span></div>
-          <p class="note"><b>Quick tip:</b> install llama.cpp once in a terminal with <code>winget install llama.cpp</code>, then get models in the <b>🦙 Models</b> tab. The AI brain runs on your PC.</p>
-          <div id="llamaBox">
-            <label class="check"><input type="checkbox" id="llamaManage" /> Start llama-server for me (it stops when the app closes)</label>
-            <label>Your own models folder (.gguf files, optional)</label>
-            <div class="row left"><input id="llamaModelsDir" placeholder="D:\AI\models" /> <button type="button" id="llamaPickModels">Browse…</button></div>
-            <label>llama-server.exe</label>
-            <div class="row left"><input id="llamaExe" placeholder="found automatically" /> <button type="button" id="llamaPickExe">Browse…</button></div>
-            <label>Address <input id="llamaUrl" placeholder="http://127.0.0.1:9931" /></label>
-            <label>Context size (tokens; more = more memory) <input id="llamaCtx" type="number" min="2048" step="1024" /></label>
-            <label>Extra llama-server flags <input id="llamaExtra" placeholder="--flash-attn on" /></label>
-            <p class="note">👀 A model that can see pictures goes in its own folder, next to its <code>mmproj-….gguf</code> file. 🧠 A model with "embed" in its name is used for memory search.</p>
-            <p id="llamaStatus" class="note"></p>
-            <div class="row left">
-              <button type="button" id="llamaRestart">Restart llama-server</button>
-              <button type="button" id="llamaLog">Open log</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="service">
-          <div class="service-head">
+        <h3 class="group">Everyday</h3>
+        <details class="service">
+          <summary class="service-head">
             <strong>📧 Google</strong> <span id="googleBadge" class="badge">…</span>
             <label class="switch"><input type="checkbox" id="svcGoogle" /> On</label>
-          </div>
+          </summary>
           <p class="note">Gmail, Calendar, Tasks and Drive.</p>
           <p id="googleStatus" class="note">Checking…</p>
           <div class="row left">
@@ -201,13 +185,13 @@
             <button type="button" id="googleConnect">2. Connect Google</button>
             <button type="button" id="googleDisconnect" hidden>Disconnect</button>
           </div>
-        </div>
+        </details>
 
-        <div class="service">
-          <div class="service-head">
+        <details class="service">
+          <summary class="service-head">
             <strong>🌐 Web</strong> <span class="badge ok">Ready</span>
             <label class="switch"><input type="checkbox" id="svcWeb" /> On</label>
-          </div>
+          </summary>
           <p class="note">Lets Angry Blob Cat search the web, read pages, check the weather and read your news feeds.</p>
           <label>Search engine
             <select id="searchEngine">
@@ -229,32 +213,54 @@
           <label>News feeds, one per line as "Name | RSS link"
             <textarea id="newsFeeds" rows="4" spellcheck="false"></textarea>
           </label>
-        </div>
+        </details>
 
-        <div class="service">
-          <div class="service-head">
+        <details class="service">
+          <summary class="service-head">
+            <strong>📓 Obsidian</strong> <span id="obsidianBadge" class="badge">…</span>
+            <label class="switch"><input type="checkbox" id="svcObsidian" /> On</label>
+          </summary>
+          <p class="note">Search, read and write notes, and manage "- [ ]" to-dos in your vault.</p>
+          <p id="vaultPath" class="note path"></p>
+          <div class="row left">
+            <button type="button" id="chooseVault">Choose vault folder</button>
+          </div>
+          <label>New to-dos go in <input id="tasksNote" placeholder="Tasks.md" /></label>
+        </details>
+
+        <details class="service">
+          <summary class="service-head">
             <strong>🎵 YouTube Music</strong> <span class="badge ok">Ready</span>
             <label class="switch"><input type="checkbox" id="svcMusic" /> On</label>
-          </div>
+          </summary>
           <p class="note">Ask "play some lofi" or "next song". Sign in once in the music window to use your playlists and likes.</p>
           <div class="row left"><button type="button" id="musicSignIn">Open YouTube Music (sign in)</button></div>
-        </div>
+        </details>
 
-        <div class="service">
-          <div class="service-head">
+        <details class="service">
+          <summary class="service-head">
             <strong>🎶 My music</strong> <span class="badge ok">Ready</span>
             <label class="switch"><input type="checkbox" id="svcLocalMusic" /> On</label>
-          </div>
+          </summary>
           <p class="note">Your own music files (mp3, m4a, flac...). Ask "play Daft Punk from my music", or use <code>play local "..."</code> in an action. Songs open in your normal music player. "Download this song: &lt;link&gt;" saves the audio into the folder's Downloads (Yes/No first). Only download music you have the right to keep.</p>
           <div class="row left"><button type="button" id="musicFolderChoose">Choose music folder…</button> <button type="button" id="musicFolderOpen">📂 Open</button></div>
           <pre id="musicFolderInfo" class="note path"></pre>
-        </div>
+        </details>
 
-        <div class="service">
-          <div class="service-head">
+        <details class="service">
+          <summary class="service-head">
+            <strong>🧮 Learn</strong>
+            <label class="switch"><input type="checkbox" id="svcLearn" /> On</label>
+          </summary>
+          <p class="note">Exact calculator and unit/currency converter, a formula explainer (symbols in plain words, worked example, practice question), and spaced-repetition flashcards saved to Flashcards.md in your memory folder. Type /quiz to review.</p>
+        </details>
+
+        <h3 class="group">Make things</h3>
+        <details class="service">
+          <summary class="service-head">
             <strong>🎨 Images</strong> <span id="imagesBadge" class="badge">…</span>
             <label class="switch"><input type="checkbox" id="svcImages" /> On</label>
-          </div>
+          </summary>
           <p class="note">Ask "draw a grumpy cat in a wizard hat". ComfyUI on this PC draws it, and the picture shows up in the chat. Setup: README, "Images".</p>
           <label>ComfyUI address <input id="comfyUrl" placeholder="http://127.0.0.1:8000" /></label>
           <div class="row left"><button type="button" id="imagesTest">Test connection</button></div>
@@ -280,55 +286,98 @@
           </label>
           <label>Default length (seconds, 1-5) <input id="videoSeconds" type="number" min="1" max="5" /></label>
           <label class="check"><input type="checkbox" id="videoGif" /> Also make a .gif every time (480 px wide, for sharing)</label>
-        </div>
+        </details>
 
-        <div class="service">
-          <div class="service-head">
-            <strong>🖥️ System &amp; network</strong> <span class="badge ok">Ready</span>
-            <label class="switch"><input type="checkbox" id="svcSystem" /> On</label>
-          </div>
-          <p class="note">Ask "how hot is my GPU?", "what's filling my C drive?", "why is my PC slow?", "is my Wi-Fi OK?", "ping my router", "run a speed test". Look-only: nothing gets changed. For CPU temperatures, keep the free LibreHardwareMonitor running.</p>
-        </div>
+        <details class="service">
+          <summary class="service-head">
+            <strong>🧊 3D previews</strong>
+            <label class="switch"><input type="checkbox" id="svcPreview3d" /> On</label>
+          </summary>
+          <p class="note">The cat can open a 3D window you spin with the mouse: it builds a three.js scene from your idea ("show me a low-poly planet"), or opens a .glb .gltf .obj .stl .ply .fbx .3mf file from your allowed PC folders. You can also drop a 3D file onto the window. The window has no internet and no access to your PC.</p>
+          <label>Draw 3D with
+            <select id="preview3dGpu">
+              <option value="igpu">Built-in graphics (Radeon / Intel in the CPU): keeps NVIDIA memory for the model</option>
+              <option value="nvidia">NVIDIA graphics card (fastest, shares memory with the model)</option>
+            </select>
+          </label>
+          <p class="note">Restart the app after changing this. If the chip can't draw, the 3D window switches to the CPU by itself. Each 3D window shows which chip is drawing it (🎮 in its top bar).</p>
+        </details>
 
-        <div class="service">
-          <div class="service-head">
-            <strong>👀 Vision (pictures you attach)</strong> <span id="visionBadge" class="badge">…</span>
-          </div>
-          <p class="note"><b>Quick tip:</b> leave it on <code>auto</code>. If your chat model can see (👀 in the model list, like a Qwen-VL .gguf with its <code>mmproj-….gguf</code> in the same folder), pictures go straight to it. If it can't (gpt-oss), a model that can see looks first and tells it what's there (any 👀 model llama.cpp has; get one in <b>🦙 Models</b>). Leave empty to turn it off.</p>
-          <label>Vision model <input id="visionModel" list="visionModels" placeholder="auto" /></label>
-          <datalist id="visionModels"></datalist>
-        </div>
-
-        <div class="service">
-          <div class="service-head">
-            <strong>📓 Obsidian</strong> <span id="obsidianBadge" class="badge">…</span>
-            <label class="switch"><input type="checkbox" id="svcObsidian" /> On</label>
-          </div>
-          <p class="note">Search, read and write notes, and manage "- [ ]" to-dos in your vault.</p>
-          <p id="vaultPath" class="note path"></p>
+        <details class="service">
+          <summary class="service-head">
+            <strong>🧱 Blender</strong> <span id="blenderBadge" class="badge">…</span>
+            <label class="switch"><input type="checkbox" id="svcBlender" /> On</label>
+          </summary>
+          <p class="note"><b>Quick tip:</b> install Blender free from blender.org, turn this on, then ask "make a low-poly tree in Blender". Blender runs hidden (no Blender window) and the result opens in the cat's 3D viewer. Each script asks Yes/No first and shows the code.</p>
+          <label>Blender program (blender.exe)</label>
           <div class="row left">
-            <button type="button" id="chooseVault">Choose vault folder</button>
+            <input id="blenderExe" placeholder="found automatically" />
+            <button type="button" id="blenderFind">Check</button>
+            <button type="button" id="models3dFolderOpen">📁 Open 3D folder</button>
           </div>
-          <label>New to-dos go in <input id="tasksNote" placeholder="Tasks.md" /></label>
-        </div>
+          <p id="blenderStatus" class="note"></p>
+        </details>
 
-        <div class="service">
-          <div class="service-head">
+        <details class="service">
+          <summary class="service-head">
+            <strong>☁️ Meshy AI</strong> <span id="meshyBadge" class="badge">No key</span>
+            <label class="switch"><input type="checkbox" id="svcMeshy" /> On</label>
+          </summary>
+          <p class="note">Cloud service (off by default): turns words or a picture into a detailed 3D model in 1-5 minutes. Each model uses your Meshy credits and asks Yes/No first. Your prompt (or picture) is sent to Meshy. Get a key at meshy.ai → Developers → API keys; it is saved encrypted on this PC.</p>
+          <div class="row left">
+            <input id="meshyKey" type="password" autocomplete="off" placeholder="msy_…" />
+            <button type="button" id="meshySaveKey">Save key</button>
+            <button type="button" id="meshyForget">Forget</button>
+          </div>
+        </details>
+
+        <h3 class="group">This PC</h3>
+        <details class="service">
+          <summary class="service-head">
             <strong>💻 PC</strong> <span id="pcBadge" class="badge">…</span>
             <label class="switch"><input type="checkbox" id="svcPc" /> On</label>
-          </div>
+          </summary>
           <p class="note">Look in folders you allow: list, search and read files, open things (it asks first), and check memory, disk and battery. It can't delete files or run programs.</p>
           <ul id="pcFolders" class="folder-list"></ul>
           <div class="row left">
             <button type="button" id="addPcFolder">Add folder</button>
           </div>
-        </div>
+        </details>
 
-        <div class="service">
-          <div class="service-head">
+        <details class="service">
+          <summary class="service-head">
+            <strong>🖥️ System &amp; network</strong> <span class="badge ok">Ready</span>
+            <label class="switch"><input type="checkbox" id="svcSystem" /> On</label>
+          </summary>
+          <p class="note">Ask "how hot is my GPU?", "what's filling my C drive?", "why is my PC slow?", "is my Wi-Fi OK?", "ping my router", "run a speed test". Look-only: nothing gets changed. For CPU temperatures, keep the free LibreHardwareMonitor running.</p>
+        </details>
+
+        <details class="service">
+          <summary class="service-head">
+            <strong>👀 Desk</strong>
+            <label class="switch"><input type="checkbox" id="svcDesk" /> On</label>
+          </summary>
+          <p class="note">Look at your screen when you ask (the screenshot only goes to your local vision model), read or fill your clipboard, open apps (asks first), media keys and volume for any player, and ⏰ timers and reminders as Windows notifications.</p>
+        </details>
+
+        <details class="service">
+          <summary class="service-head">
+            <strong>🖱️ Computer control</strong>
+            <label class="switch"><input type="checkbox" id="svcControl" /> On</label>
+          </summary>
+          <p class="note"><strong>Quick tip:</strong> press <strong>Ctrl + Shift + Backspace</strong> any time to stop it at once.</p>
+          <p class="note">Lets the cat see your open apps, find their buttons and boxes, and (it asks Yes/No every time) click, type and press keys there. A red bar shows at the top of the screen while it acts. It never types passwords, never controls its own windows, and only works from this PC (not Discord or the browser). Windows only.</p>
+          <div class="row left">
+            <button type="button" id="controlOpenLog">Open the action log</button>
+          </div>
+        </details>
+
+        <h3 class="group">Code</h3>
+        <details class="service">
+          <summary class="service-head">
             <strong>🧑‍💻 Code</strong> <span id="codeBadge" class="badge">…</span>
             <label class="switch"><input type="checkbox" id="svcCode" /> On</label>
-          </div>
+          </summary>
           <p class="note">Create and edit files (HTML, CSS, JS, Python, notes…) in the PC folders above, open them in your editor, and run Python to test it. It asks before every change or run, and keeps a backup. It can't delete files.</p>
           <label>Code editor
             <select id="codeEditor">
@@ -348,13 +397,13 @@
               <option value="advanced">Advanced</option>
             </select>
           </label>
-        </div>
+        </details>
 
-        <div class="service">
-          <div class="service-head">
+        <details class="service">
+          <summary class="service-head">
             <strong>🐙 GitHub</strong> <span id="githubBadge" class="badge">…</span>
             <label class="switch"><input type="checkbox" id="svcGithub" /> On</label>
-          </div>
+          </summary>
           <p class="note">See your repos, issues and pull requests, read files, and (it asks first) open issues, comment, or open pull requests. It can't delete, merge or push.</p>
           <p class="note">Token: github.com → Settings → Developer settings → Fine-grained tokens. Allow Contents (read), Issues and Pull requests (read &amp; write). It's saved encrypted on this PC.</p>
           <div class="row left">
@@ -362,25 +411,30 @@
             <button type="button" id="githubSaveToken">Save token</button>
             <button type="button" id="githubForget">Forget</button>
           </div>
-        </div>
+        </details>
 
-        <div class="service">
-          <div class="service-head">
-            <strong>🖱️ Computer control</strong>
-            <label class="switch"><input type="checkbox" id="svcControl" /> On</label>
-          </div>
-          <p class="note"><strong>Quick tip:</strong> press <strong>Ctrl + Shift + Backspace</strong> any time to stop it at once.</p>
-          <p class="note">Lets the cat see your open apps, find their buttons and boxes, and (it asks Yes/No every time) click, type and press keys there. A red bar shows at the top of the screen while it acts. It never types passwords, never controls its own windows, and only works from this PC (not Discord or the browser). Windows only.</p>
-          <div class="row left">
-            <button type="button" id="controlOpenLog">Open the action log</button>
-          </div>
-        </div>
+        <h3 class="group">Extras</h3>
+        <details class="service">
+          <summary class="service-head">
+            <strong>⚡ Actions</strong>
+            <label class="switch"><input type="checkbox" id="svcActions" /> On</label>
+          </summary>
+          <p class="note">The cat can write "when this happens, do that" actions for you ("every morning at 8, greet me"), list them, and delete them. You see each file and click Yes first. Only from this PC's chat. Settings → General → ⚡ Actions lists them.</p>
+        </details>
 
-        <div class="service">
-          <div class="service-head">
+        <details class="service">
+          <summary class="service-head">
+            <strong>🤖 Helpers (sub-agents)</strong>
+            <label class="switch"><input type="checkbox" id="svcAgents" /> On</label>
+          </summary>
+          <p class="note">For big jobs the cat can send out up to 4 helpers at once ("compare these 3 laptops"). Each one gets its own fresh chat with the same tools, then reports back. They run on your Main model (fastest) or your ⇄ Second model, and still ask you Yes/No before changing anything.</p>
+        </details>
+
+        <details class="service">
+          <summary class="service-head">
             <strong>🧩 Outside tools (MCP)</strong> <span id="mcpBadge" class="badge">Off</span>
             <label class="switch"><input type="checkbox" id="svcMcp" /> On</label>
-          </div>
+          </summary>
           <p class="note"><strong>Quick tip:</strong> copy a server's setup from its README into mcp.json, save, then click Reconnect.</p>
           <p class="note">Plug in ready-made MCP tool servers (files, databases, notes apps…). Their tools ask Yes/No first unless the server marks them read-only. Add <code>"askEveryTime": true</code> to a server to always ask.</p>
           <div class="row left">
@@ -388,82 +442,7 @@
             <button type="button" id="mcpReload">Reconnect</button>
           </div>
           <ul id="mcpList" class="note"></ul>
-        </div>
-
-        <div class="service">
-          <div class="service-head">
-            <strong>👀 Desk</strong>
-            <label class="switch"><input type="checkbox" id="svcDesk" /> On</label>
-          </div>
-          <p class="note">Look at your screen when you ask (the screenshot only goes to your local vision model), read or fill your clipboard, open apps (asks first), media keys and volume for any player, and ⏰ timers and reminders as Windows notifications.</p>
-        </div>
-
-        <div class="service">
-          <div class="service-head">
-            <strong>🧮 Learn</strong>
-            <label class="switch"><input type="checkbox" id="svcLearn" /> On</label>
-          </div>
-          <p class="note">Exact calculator and unit/currency converter, a formula explainer (symbols in plain words, worked example, practice question), and spaced-repetition flashcards saved to Flashcards.md in your memory folder. Type /quiz to review.</p>
-        </div>
-
-        <div class="service">
-          <div class="service-head">
-            <strong>🤖 Helpers (sub-agents)</strong>
-            <label class="switch"><input type="checkbox" id="svcAgents" /> On</label>
-          </div>
-          <p class="note">For big jobs the cat can send out up to 4 helpers at once ("compare these 3 laptops"). Each one gets its own fresh chat with the same tools, then reports back. They run on your Main model (fastest) or your ⇄ Second model, and still ask you Yes/No before changing anything.</p>
-        </div>
-
-        <div class="service">
-          <div class="service-head">
-            <strong>⚡ Actions</strong>
-            <label class="switch"><input type="checkbox" id="svcActions" /> On</label>
-          </div>
-          <p class="note">The cat can write "when this happens, do that" actions for you ("every morning at 8, greet me"), list them, and delete them. You see each file and click Yes first. Only from this PC's chat. Settings → General → ⚡ Actions lists them.</p>
-        </div>
-
-        <div class="service">
-          <div class="service-head">
-            <strong>🧊 3D previews</strong>
-            <label class="switch"><input type="checkbox" id="svcPreview3d" /> On</label>
-          </div>
-          <p class="note">The cat can open a 3D window you spin with the mouse: it builds a three.js scene from your idea ("show me a low-poly planet"), or opens a .glb .gltf .obj .stl .ply .fbx .3mf file from your allowed PC folders. You can also drop a 3D file onto the window. The window has no internet and no access to your PC.</p>
-          <label>Draw 3D with
-            <select id="preview3dGpu">
-              <option value="igpu">Built-in graphics (Radeon / Intel in the CPU): keeps NVIDIA memory for the model</option>
-              <option value="nvidia">NVIDIA graphics card (fastest, shares memory with the model)</option>
-            </select>
-          </label>
-          <p class="note">Restart the app after changing this. If the chip can't draw, the 3D window switches to the CPU by itself. Each 3D window shows which chip is drawing it (🎮 in its top bar).</p>
-        </div>
-
-        <div class="service">
-          <div class="service-head">
-            <strong>🧱 Blender</strong> <span id="blenderBadge" class="badge">…</span>
-            <label class="switch"><input type="checkbox" id="svcBlender" /> On</label>
-          </div>
-          <p class="note"><b>Quick tip:</b> install Blender free from blender.org, turn this on, then ask "make a low-poly tree in Blender". Blender runs hidden (no Blender window) and the result opens in the cat's 3D viewer. Each script asks Yes/No first and shows the code.</p>
-          <label>Blender program (blender.exe)</label>
-          <div class="row left">
-            <input id="blenderExe" placeholder="found automatically" />
-            <button type="button" id="blenderFind">Check</button>
-            <button type="button" id="models3dFolderOpen">📁 Open 3D folder</button>
-          </div>
-          <p id="blenderStatus" class="note"></p>
-        </div>
-
-        <div class="service">
-          <div class="service-head">
-            <strong>☁️ Meshy AI</strong> <span id="meshyBadge" class="badge">No key</span>
-            <label class="switch"><input type="checkbox" id="svcMeshy" /> On</label>
-          </div>
-          <p class="note">Cloud service (off by default): turns words or a picture into a detailed 3D model in 1-5 minutes. Each model uses your Meshy credits and asks Yes/No first. Your prompt (or picture) is sent to Meshy. Get a key at meshy.ai → Developers → API keys; it is saved encrypted on this PC.</p>
-          <div class="row left">
-            <input id="meshyKey" type="password" autocomplete="off" placeholder="msy_…" />
-            <button type="button" id="meshySaveKey">Save key</button>
-            <button type="button" id="meshyForget">Forget</button>
-          </div>
-        </div>
+        </details>
       </section>
 
       <!-- ===== Theme editor ===== -->
@@ -479,8 +458,69 @@
         </fieldset>
 
         <fieldset>
+          <legend>🦙 llama.cpp <span id="localAiBadge" class="badge">…</span></legend>
+          <p id="llamaStatus" class="note"></p>
+          <div class="row left">
+            <button type="button" id="llamaRestart">Restart llama-server</button>
+            <button type="button" id="llamaLog">Open log</button>
+          </div>
+        </fieldset>
+
+        <fieldset>
           <legend>📦 Your models <span id="modelsBadge" class="badge">…</span></legend>
           <div id="haveList" class="model-list"></div>
+        </fieldset>
+
+        <fieldset>
+          <legend>🔀 Which model does what</legend>
+          <label>⇄ Second model (switch to it with the ⇄ button or /model; also used by itself if the main one fails to load)
+            <select id="fallbackModel"><option value="">Off</option></select>
+          </label>
+          <label>⚡ Quick model for short everyday messages
+            <select id="quickModel"><option value="">Off: always use the model at the top</option></select>
+          </label>
+          <label>👀 Vision model (looks at pictures you attach) <span id="visionBadge" class="badge">…</span>
+            <input id="visionModel" list="visionModels" placeholder="auto" /></label>
+          <datalist id="visionModels"></datalist>
+          <p class="note">Leave Vision on <code>auto</code>: a chat model marked 👀 sees pictures itself, any other gets help from one that can. Empty = off.</p>
+          <p class="note">Marks: 🔧 can use tools · 👀 can see pictures · 💭 thinks first · ⚠️ no tools · ☁️ cloud.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>⚡ Speed and memory</legend>
+          <p class="note"><b>Quick tip:</b> on Unsloth's Qwen4, try <b>Built-in helper</b> and Save. Nothing to download.</p>
+          <label>Speed-up
+            <select id="llamaDraft">
+              <option value="off">Off</option>
+              <option value="mtp">Built-in helper (Qwen4, experimental)</option>
+              <option value="guess">Guess from the chat (any model)</option>
+              <option value="model">Helper model (needs a small model)</option>
+            </select>
+          </label>
+          <div id="llamaDraftModelRow">
+            <label>Helper model: a .gguf file, or a Hugging Face name</label>
+            <div class="row left"><input id="llamaDraftModel" placeholder="D:\llama.cpp\models\small-helper.gguf" /> <button type="button" id="llamaPickDraft">Browse…</button></div>
+          </div>
+          <p class="note">How it works: something small <b>guesses</b> the next few words, and your big model only <b>checks</b> them, which is faster than writing word by word. A helper model must be the <b>same family</b> as your chat model. <b>Built-in helper</b> does nothing on models without one; if answers stop halfway with it on, switch it off. Saving restarts llama-server.</p>
+          <label>💤 Unload the model after it sits idle for
+            <select id="keepAlive">
+              <option value="1m">1 minute</option>
+              <option value="5m">5 minutes</option>
+              <option value="10m">10 minutes</option>
+              <option value="30m">30 minutes</option>
+              <option value="2h">2 hours</option>
+              <option value="-1">Never: keep it loaded (uses graphics memory)</option>
+            </select>
+          </label>
+          <div class="row left"><button type="button" id="unloadNow">💤 Unload models now</button> <span id="unloadNote" class="note"></span></div>
+          <p class="note">An unloaded model loads again by itself on your next message.</p>
+          <label>Run the chat model on
+            <select id="modelDevice">
+              <option value="auto">Graphics card (steps aside while pictures are drawn)</option>
+              <option value="ram">RAM only (CPU): slower, keeps the graphics card free</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" id="warmUp" /> Load the model when the app starts</label>
         </fieldset>
 
         <fieldset>
@@ -489,24 +529,6 @@
           <div id="getList" class="model-list"></div>
           <label>Any other model (Hugging Face name)</label>
           <div class="row left"><input id="customModel" placeholder="unsloth/Qwen3.5-9B-GGUF:UD-Q4_K_XL" /> <button type="button" id="customDownload">📥 Download</button></div>
-          <p id="modelsStatus" class="note"></p>
-        </fieldset>
-
-        <fieldset>
-          <legend>⚡ Speed-up (drafter)</legend>
-          <p class="note"><b>Quick tip:</b> pick <b>Guess from the chat</b> and Save. Nothing to download. It helps most when the cat edits code or repeats text.</p>
-          <label>Speed-up
-            <select id="llamaDraft">
-              <option value="off">Off</option>
-              <option value="guess">Guess from the chat (no download)</option>
-              <option value="model">Helper model (fastest, needs a small model)</option>
-            </select>
-          </label>
-          <div id="llamaDraftModelRow">
-            <label>Helper model: a .gguf file, or a Hugging Face name</label>
-            <div class="row left"><input id="llamaDraftModel" placeholder="D:\llama.cpp\models\small-helper.gguf" /> <button type="button" id="llamaPickDraft">Browse…</button></div>
-          </div>
-          <p class="note">How it works: something small <b>guesses</b> the next few words, and your big model only <b>checks</b> them. Checking is much faster than writing word by word. The helper must be the <b>same family</b> as your chat model (a small Qwen helps a big Qwen). Saving restarts llama-server.</p>
         </fieldset>
 
         <fieldset>
@@ -518,11 +540,52 @@
           <p class="note">It runs in its own small llama-server (port 9932), so it works next to any chat model. Changing it rebuilds the memory index once (a few minutes on a big vault).</p>
         </fieldset>
 
-        <fieldset>
-          <legend>📁 Download folder</legend>
-          <div class="row left"><input id="llamaCache" placeholder="llama.cpp's default" /> <button type="button" id="llamaPickCache">Browse…</button></div>
-          <p class="note">Where downloads are saved. A Hugging Face cache folder (one with a <code>hub</code> folder inside, like <code>D:\hf-cache</code>) works too. Save, and llama.cpp restarts with it.</p>
-        </fieldset>
+        <details class="service">
+          <summary class="service-head"><strong>🔧 llama-server setup</strong></summary>
+          <p class="note"><b>Quick tip:</b> install llama.cpp once in a terminal with <code>winget install llama.cpp</code>. The rest is optional.</p>
+          <div id="llamaBox">
+            <label class="check"><input type="checkbox" id="llamaManage" /> Start llama-server for me (it stops when the app closes)</label>
+            <label>llama-server.exe</label>
+            <div class="row left"><input id="llamaExe" placeholder="found automatically" /> <button type="button" id="llamaPickExe">Browse…</button></div>
+            <label>Download folder</label>
+            <div class="row left"><input id="llamaCache" placeholder="llama.cpp's default" /> <button type="button" id="llamaPickCache">Browse…</button></div>
+            <p class="note">A Hugging Face cache folder (one with a <code>hub</code> folder inside, like <code>D:\hf-cache</code>) works too.</p>
+            <label>Your own models folder (.gguf files, optional)</label>
+            <div class="row left"><input id="llamaModelsDir" placeholder="D:\AI\models" /> <button type="button" id="llamaPickModels">Browse…</button></div>
+            <p class="note">👀 A model that can see pictures goes in its own folder, next to its <code>mmproj-….gguf</code> file.</p>
+            <label>Context size (how much chat it reads at once, in tokens; more = more memory) <input id="llamaCtx" type="number" min="2048" max="262144" step="1024" /></label>
+            <label>Address <input id="llamaUrl" placeholder="http://127.0.0.1:9931" /></label>
+            <label>Extra llama-server flags (used for every model) <input id="llamaExtra" placeholder="--flash-attn on" /></label>
+          </div>
+        </details>
+
+        <details class="service">
+          <summary class="service-head"><strong>☁️ Other servers and Claude</strong> <span id="claudeBadge" class="badge">No key</span></summary>
+          <p class="note"><b>Quick tip:</b> the cat always starts on a model on this PC. Everything here is optional.</p>
+          <label class="check"><input type="checkbox" id="openaiOn" /> Also use an OpenAI-compatible server on this PC (LM Studio, llama.cpp, vLLM)</label>
+          <label>Server address <input id="openaiUrl" type="text" autocomplete="off" placeholder="http://127.0.0.1:1234/v1" /></label>
+          <div class="row left">
+            <input id="openaiKey" type="password" autocomplete="off" placeholder="API key (most local servers don't need one)" />
+            <button type="button" id="openaiSaveKey">Save key</button>
+            <button type="button" id="openaiForget">Forget</button>
+          </div>
+          <label class="check"><input type="checkbox" id="claudeOn" /> ☁️ Allow Claude (cloud) as an extra choice</label>
+          <p class="note">Off by default. When a Claude model answers, your message, the matching memories, tool results and picture descriptions are sent to Anthropic. The key is saved encrypted on this PC. Get one at platform.claude.com → API keys.</p>
+          <div class="row left">
+            <input id="claudeKey" type="password" autocomplete="off" placeholder="sk-ant-…" />
+            <button type="button" id="claudeSaveKey">Save key</button>
+            <button type="button" id="claudeForget">Forget</button>
+          </div>
+          <label>Claude effort (how hard it thinks)
+            <select id="claudeEffort">
+              <option value="low">Low: fastest, cheapest</option>
+              <option value="medium">Medium (recommended)</option>
+              <option value="high">High</option>
+              <option value="xhigh">Extra high</option>
+              <option value="max">Max: slowest, most careful</option>
+            </select>
+          </label>
+        </details>
       </section>
 
       <section class="panel" data-panel="theme" hidden>
@@ -708,8 +771,8 @@
           <label class="check"><input type="checkbox" id="memOn" /> Remember things about me between chats</label>
           <label class="check"><input type="checkbox" id="memRecall" /> Before each answer, look up matching memories and notes</label>
           <label class="check"><input type="checkbox" id="memVault" /> Search my whole Obsidian vault too (not just memories)</label>
-          <label>Embedding model <input id="memModel" placeholder="embeddinggemma" /></label>
-          <p class="note">Leave it on <code>embeddinggemma</code>: llama.cpp downloads it by itself the first time (~300 MB). Swap it in <b>🦙 Models → Memory search</b>.</p>
+          <input type="hidden" id="memModel" />
+          <p class="note">The model that searches your notes is in <b>🦙 Models → Memory search</b>.</p>
           <p id="memStatus" class="note"></p>
           <div class="row left">
             <button type="button" id="memReindex">Rebuild index</button>
@@ -720,81 +783,26 @@
         </fieldset>
 
         <fieldset>
-          <legend>⚡ Speed</legend>
-          <label>💤 Unload the model after it sits idle for
-            <select id="keepAlive">
-              <option value="1m">1 minute</option>
-              <option value="5m">5 minutes</option>
-              <option value="10m">10 minutes</option>
-              <option value="30m">30 minutes</option>
-              <option value="2h">2 hours</option>
-              <option value="-1">Never: keep it loaded (uses graphics memory)</option>
+          <legend>💬 Answers</legend>
+          <label>Thinking (also type /think or /nothink)
+            <select id="thinking">
+              <option value="off">Off: answers right away (fastest; gpt-oss uses Low)</option>
+              <option value="low">Low: quick thinking</option>
+              <option value="medium">Medium (Qwen4 has no Medium, so it uses High)</option>
+              <option value="high">High: slowest, most careful</option>
+              <option value="default">Model's default</option>
             </select>
           </label>
-          <div class="row left"><button type="button" id="unloadNow">💤 Unload models now</button> <span id="unloadNote" class="note"></span></div>
-          <p class="note">Unloaded models load again by themselves on your next message (a few seconds). Also in the tray menu, and the 💤 button under the chat header.</p>
-          <label>Reply style (shorter = faster answers; also type /short, /caveman or /normal in the chat)
+          <label>Reply style (shorter = faster; also type /short, /caveman or /normal)
             <select id="replyStyle">
               <option value="normal">Normal</option>
               <option value="short">Short: 1-3 sentences</option>
               <option value="caveman">Caveman: "Me fix bug. Bug gone."</option>
             </select>
           </label>
-          <label>Thinking (gpt-oss, Qwen and other models that think first; also type /think or /nothink)
-            <select id="thinking">
-              <option value="off">Off: answers right away (fastest; gpt-oss uses Low)</option>
-              <option value="low">Low: quick thinking</option>
-              <option value="medium">Medium</option>
-              <option value="high">High: slowest, most careful</option>
-              <option value="default">Model's default</option>
-            </select>
-          </label>
-          <label>Run the chat model on
-            <select id="modelDevice">
-              <option value="auto">Auto: graphics card, but RAM while drawing or animating (recommended)</option>
-              <option value="gpu">Graphics card only: fastest</option>
-              <option value="ram">RAM only (CPU): slower, keeps the graphics card free</option>
-            </select>
-          </label>
-          <label>Send only the newest <input id="historyLimit" type="number" min="6" max="200" step="2" /> messages of a long chat</label>
-          <label>⏱️ Stop an answer after <input id="answerMinutes" type="number" min="0" max="240" step="1" /> minutes (0 = never; time waiting for your Yes/No doesn't count)</label>
-          <label class="check"><input type="checkbox" id="warmUp" /> Load the model when the app starts</label>
+          <label>Messages of a long chat to send (only the newest) <input id="historyLimit" type="number" min="6" max="200" step="1" /></label>
+          <label>⏱️ Stop an answer after this many minutes (0 = never; waiting for your Yes/No doesn't count) <input id="answerMinutes" type="number" min="0" max="240" step="1" /></label>
           <label class="check" title="Faster answers on local models. The cat can still ask for the other tools when it needs them."><input type="checkbox" id="toolPicking" /> Send only the tools a message needs</label>
-        </fieldset>
-        <fieldset>
-          <legend>🧩 Models</legend>
-          <p class="note"><strong>Quick tip:</strong> the cat always starts on a model on this PC. Everything here is optional.</p>
-          <p class="note">The drop-down marks each model: 🔧 can use tools · 👀 can see pictures · 💭 thinks first · ⚠️ no tools · ☁️ cloud.</p>
-          <label>Quick model for short everyday messages
-            <select id="quickModel"><option value="">Off: always use the model at the top</option></select>
-          </label>
-          <label>⇄ Second model (switch to it with the ⇄ button or /model; also used by itself if the main one fails to load)
-            <select id="fallbackModel"><option value="">Off</option></select>
-          </label>
-          <label class="check"><input type="checkbox" id="openaiOn" /> Also use an OpenAI-compatible server on this PC (LM Studio, llama.cpp, vLLM)</label>
-          <label>Server address <input id="openaiUrl" type="text" autocomplete="off" placeholder="http://127.0.0.1:1234/v1" /></label>
-          <div class="row left">
-            <input id="openaiKey" type="password" autocomplete="off" placeholder="API key (most local servers don't need one)" />
-            <button type="button" id="openaiSaveKey">Save key</button>
-            <button type="button" id="openaiForget">Forget</button>
-          </div>
-          <label class="check"><input type="checkbox" id="claudeOn" /> ☁️ Allow Claude (cloud) as an extra choice</label>
-          <p class="note">Off by default. When a Claude model answers, your message, the matching memories, tool results and picture descriptions are sent to Anthropic. The key is saved encrypted on this PC. Get one at platform.claude.com → API keys.</p>
-          <div class="row left">
-            <input id="claudeKey" type="password" autocomplete="off" placeholder="sk-ant-…" />
-            <button type="button" id="claudeSaveKey">Save key</button>
-            <button type="button" id="claudeForget">Forget</button>
-            <span id="claudeBadge" class="badge">No key</span>
-          </div>
-          <label>Claude effort (how hard it thinks)
-            <select id="claudeEffort">
-              <option value="low">Low: fastest, cheapest</option>
-              <option value="medium">Medium (recommended)</option>
-              <option value="high">High</option>
-              <option value="xhigh">Extra high</option>
-              <option value="max">Max: slowest, most careful</option>
-            </select>
-          </label>
         </fieldset>
       </section>
 
@@ -873,10 +881,12 @@
         </div>
       </section>
 
-      <p id="settingsNote" class="note"></p>
-      <div class="row">
-        <button value="cancel" id="cancelSettings">Cancel</button>
-        <button id="saveSettings" value="save">Save</button>
+      <!-- Always in view at the bottom. Save comes first in the file so Enter in a box saves. -->
+      <div class="settings-foot">
+        <p id="modelsStatus" class="note" aria-live="polite"></p>
+        <p id="settingsNote" class="note" aria-live="polite"></p>
+        <button id="saveSettings" value="save" title="Ctrl+S">Save</button>
+        <button type="button" id="cancelSettings">Cancel</button>
       </div>
     </form>
   </dialog>

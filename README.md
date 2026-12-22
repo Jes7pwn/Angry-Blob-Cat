@@ -110,7 +110,7 @@ flowchart TB
 | 📊 | RAM / VRAM readout under the chat, in the tray and on the taskbar, plus 💤 unload | "Where did my VRAM go?" |
 | ⚡ | Short or caveman replies, thinking on/off | `/short` · `/caveman` · `/nothink` · `/think` |
 | 🧩 | Slash-command plugins: a **/** menu, side questions, your own plugins, and highlighted plugin and tool words as you type | `/btw what is VRAM?` · `/plugins` |
-| 🧩 | ⇄ Main + Second model, 🤖 helpers (sub-agents), quick model, other local servers, optional ☁️ Claude | ⇄ in the chat header · Settings → Memory & Speed → 🧩 Models |
+| 🧩 | ⇄ Main + Second model, 🤖 helpers (sub-agents), quick model, other local servers, optional ☁️ Claude | ⇄ in the chat header · Settings → 🦙 Models |
 
 ### 🧊 3D
 
@@ -176,7 +176,7 @@ flowchart TB
    ```powershell
    winget install llama.cpp
    ```
-2. **NVIDIA card?** For the fastest speed, download the Windows `cuda` zip from [llama.cpp releases](https://github.com/ggml-org/llama.cpp/releases), unzip it, and pick its `llama-server.exe` later with **Browse…** (Settings → Services → 🧠 Local AI).
+2. **NVIDIA card?** For the fastest speed, download the Windows `cuda` zip from [llama.cpp releases](https://github.com/ggml-org/llama.cpp/releases), unzip it, and pick its `llama-server.exe` later with **Browse…** (Settings → 🦙 Models → 🔧 llama-server setup).
 
 ### 2. Install the app
 
@@ -194,9 +194,9 @@ flowchart TB
 3. Wait for the bar under **📦 Your models**.
 4. Click **Use for chat**.
 
-<img src="docs/images/models-tab.png" width="560" alt="The Models tab: a download in progress with a bar, and Use for chat / Quick / Backup buttons on each model">
+<img src="docs/images/models-tab.png" width="560" alt="The Models tab: llama.cpp status, then your models with Use for chat, Quick and Second buttons">
 
-Already have `.gguf` files? **Settings → Services → 🧠 Local AI → Your own models folder → Browse…**. A model that can see goes **in its own folder** with its `mmproj-….gguf` file.
+Already have `.gguf` files? **Settings → 🦙 Models → 🔧 llama-server setup → Your own models folder → Browse…**. A model that can see goes **in its own folder** with its `mmproj-….gguf` file.
 
 ### 4. First-run checklist
 
@@ -271,14 +271,20 @@ Plugins are only extra instructions, so they work with **every model**: your loc
 - **Roaming:** when it's idle, the cat **scoots** around in little hops. Touching it makes it sit still for 30 seconds. Turn it off in **Settings → General**.
 - **Your own picture:** **Settings → Theme → Choose avatar image** (PNG, GIF, JPG, WEBP or SVG; animated GIFs work).
 
+### 💾 Your chat stays (v0.64)
+
+1. Close or update the app: the chat is back when it opens (newest 200 messages, saved only on this PC).
+2. **New** starts fresh. Changed your mind? Click **↩ Bring back the last chat**.
+3. An answer failed? Click **↻ Try again** under the error. Queued messages wait.
+
 ### 📊 RAM / VRAM readout and 💤 unload
 
 **Quick tip:** click **💤** when a game or ComfyUI needs the graphics card. The model loads again on your next message.
 
 1. Under the chat header: `🧠 RAM 41/128 GB · 🎮 VRAM 21.3/24 GB · 💬 the loaded model`, plus a bar while a model downloads.
 2. Hover the tray icon or the taskbar button to see the same numbers. The taskbar button turns into a progress bar while a model downloads.
-3. **💤** (next to the numbers, in the tray menu, or in Settings → Memory & Speed) unloads every model now.
-4. **Settings → Memory & Speed → ⚡ Speed → "💤 Unload the model after it sits idle for"** sets the automatic unload timer (1 minute to never).
+3. **💤** (next to the numbers, in the tray menu, or in Settings → 🦙 Models) unloads every model now.
+4. **Settings → 🦙 Models → ⚡ Speed and memory → "💤 Unload the model after it sits idle for"** sets the automatic unload timer (1 minute to never).
 
 ### Moods and reactions
 
@@ -458,14 +464,18 @@ Switching animals also switches colors, unless you made custom colors. Each char
 
 ## Settings at a glance
 
+**Quick tip:** type a word in **🔎 Find a setting…** at the top. Matching boxes from every tab show up. **Enter** or **Ctrl+S** saves, and closing with unsaved changes asks first.
+
+<img src="docs/images/services.png" width="520" alt="Settings, Services: a short list of cards with On switches, grouped by job, and Save always in view">
+
 | Tab | What's there |
 |-----|--------------|
 | **General** | Start with Windows, roaming, 😺 moods (focus mode, sleep time), the show/hide shortcut, and the base personality (system prompt) |
-| **🦙 Models** | Download, compare, switch and delete llama.cpp models. See [Local AI](#-local-ai-llamacpp-and-the-models-tab). |
-| **Services** | The **service linker**: llama.cpp status and folders, Google, Web, 🎵 YouTube Music, 🎨 Images, 👀 Vision, Obsidian, PC and Code. Each has an **On** switch. A service that's off can't be used at all. |
+| **🦙 Models** | Everything about the brain: download, compare, switch and delete llama.cpp models, Second / Quick / Vision model, speed, and the llama-server setup. See [Local AI](#-local-ai-llamacpp-and-the-models-tab). |
+| **Services** | The **service linker**: Google, Web, 🎵 YouTube Music, 🎨 Images, Obsidian, PC, Code and more. Each has an **On** switch; click its name to open its setup. A service that's off can't be used at all. |
 | **Theme** | Character, 11 color presets or your own colors, and ✨ **Look** (fonts, bubbles, glass, background). Live preview; **Cancel** undoes it. |
 | **Sounds & Voice** | Notifications, sounds, voice style, and 🎤 voice input |
-| **Memory & Speed** | Memory on/off, search by meaning, embedding model, index status, and speed options |
+| **Memory & Answers** | Memory on/off, search by meaning, index status, thinking, reply style and the time limit |
 | **Updates** | Your version, **Check for updates** and **Update now** |
 
 ---
@@ -483,8 +493,6 @@ Switching animals also switches colors, unless you made custom colors. Each char
 
 **llama.cpp is the only local backend.** Ollama was removed in v0.38 because llama.cpp is faster, and llama.cpp can download models itself, so nothing is lost.
 
-<img src="docs/images/services-local-ai.png" width="520" alt="Settings, Services, Local AI: Start llama-server for me, models folder, llama-server.exe, address, context size and extra flags">
-
 **What happens when the app opens**
 1. The cat checks whether llama.cpp answers at `http://127.0.0.1:9931` (llama.cpp's own default port).
 2. If nothing answers, it finds `llama-server.exe` (your Browse… pick, then PATH, then the usual install folders) and starts it in **router mode**: one server, many models, each loaded when a message needs it.
@@ -497,12 +505,13 @@ Switching animals also switches colors, unless you made custom colors. Each char
 | Part | What it does |
 |---|---|
 | 🔁 Your old Ollama models | Shows once after the update: each old Ollama pick and its llama.cpp twin, with **📥 Download** |
-| 📦 Your models | Everything llama.cpp has. **Use for chat / Quick / Backup**, ⏸️ pause a download, 🗑️ delete a download |
+| 📦 Your models | Everything llama.cpp has. **Use for chat / Quick / ⇄ Second**, ⏸️ pause a download, 🗑️ delete a download |
 | 📥 Get more models | Suggestions sized for a 24 GB card (below), plus a box for any Hugging Face name like `unsloth/Qwen3.5-9B-GGUF:UD-Q4_K_XL` |
 | 🧠 Memory search | Whether memory search is running, and **Use for memory search** to swap EmbeddingGemma. It runs in its own small llama-server on port 9932 (log: `llama-embed.log`) |
-| 📁 Download folder | Where downloads go. A Hugging Face cache folder (with `hub` inside, like `D:\hf-cache`) works |
+| 🔀 Which model does what | ⇄ Second, ⚡ Quick and 👀 Vision model |
+| ⚡ Speed and memory | Speed-up, idle unload, graphics card or RAM |
 
-**Suggested models (checked 2026-12-15)**
+**Suggested models (checked 2026-12-21)**
 
 | Job | Model | Download | Size | Fits 24 GB? | 👀 |
 |---|---|---|---|---|---|
@@ -520,15 +529,16 @@ The list lives in `src/local/model-catalog.js`.
 
 **📊 Memory use and 💤 unloading:** see [RAM / VRAM readout](#-ram--vram-readout-and--unload).
 
-**Settings (Services → 🧠 Local AI)**
+**🔧 llama-server setup (at the bottom of the Models tab)**
 
 | Setting | What it does |
 |---|---|
+| Download folder | Where downloads go. A Hugging Face cache folder (with `hub` inside, like `D:\hf-cache`) works |
 | Your own models folder | Optional `.gguf` files. A folder inside it = one model (a vision model + its `mmproj`, or a split model) |
 | llama-server.exe | Found by itself; **Browse…** to pick a CUDA build |
 | Context size | How much chat the model reads at once. More = more graphics memory |
-| Extra flags | Any other llama-server flag, for example `--flash-attn on` |
-| Restart llama-server / Open log | For when it won't start: the log says why |
+| Extra flags | Used for **every** model. Any other llama-server flag, for example `--flash-attn on` |
+| Restart llama-server / Open log (top of the tab) | For when it won't start: the log says why |
 
 **What happened to my Ollama settings?** (once, at the first start of v0.38)
 
@@ -546,7 +556,7 @@ Some local models (Qwen, for example) sometimes *write* a tool call as text, lik
 
 **⚡ Speed-up: the drafter (v0.45)**
 
-**Quick tip:** 🦙 Models → **⚡ Speed-up** → **Guess from the chat** → Save. Nothing to download.
+**Quick tip:** on Unsloth's Qwen4, pick 🦙 Models → **⚡ Speed-up** → **Built-in helper** → Save. On other models pick **Guess from the chat**. Nothing to download.
 
 Something small **guesses** the next few words, and your big model only **checks** them. Checking many words at once is much faster than writing them one by one. In a test with Qwen 4 35B in llama.cpp, a helper model took code from 55 to 86-104 words per second.
 
@@ -558,10 +568,19 @@ Neko ──▶ llama-server ──┬─ your chat model (checks the guesses)
 | Choice | What guesses | Download? | Best for |
 |---|---|---|---|
 | Off | nothing | no | the old behaviour |
+| **Built-in helper** (v0.64, experimental) | the helper inside Unsloth's Qwen4 files ("MTP") | no | Qwen4 |
 | **Guess from the chat** | text already in the chat (n-gram) | no | editing code, repeating notes |
 | **Helper model** | a small model of the **same family** (a small Qwen for a big Qwen), a `.gguf` file or a Hugging Face name | yes | the biggest speed-up |
 
-Behind the scenes it goes into `llama-presets.ini`: `spec-type = ngram-mod`, or `model-draft = …` in your chat model's section (`spec-type = draft-simple` for a plain small model; MTP, DFlash and EAGLE helpers are recognised by llama.cpp itself). Saving restarts llama-server. If it fails to start, set it back to Off and open the log.
+**Built-in helper** guesses only 1 word ahead: 2 or more can crash NVIDIA cards ([llama.cpp issue 33673](https://github.com/ggml-org/llama.cpp/issues/33673), open in December 2026). If answers stop halfway, switch it off. It needs a recent llama.cpp and is ignored for models without one.
+
+Behind the scenes it goes into `llama-presets.ini`: `spec-type = draft-mtp`, `spec-type = ngram-mod`, or `model-draft = …` in your chat model's section (`spec-type = draft-simple` for a plain small model; MTP, DFlash and EAGLE helpers are recognised by llama.cpp itself). Saving restarts llama-server. If it fails to start, set it back to Off and open the log.
+
+**🎲 Qwen4 settings the cat sets for you (v0.64)**
+
+1. **Sampling** as Qwen recommends, with a different set when thinking is off. Type your own `--temp` (or similar) in Extra flags and yours is used instead.
+2. **Its thoughts between tool steps** go back to the model, so it carries on instead of starting over.
+3. **Thinking levels:** Qwen4 knows Low and High. Medium becomes High, so pick **Low** for speed.
 
 ---
 
@@ -572,7 +591,7 @@ Behind the scenes it goes into `llama-presets.ini`: `spec-type = ngram-mod`, or 
 1. **Marks in the drop-down.** The app asks your Local AI what each model can do: 🔧 tools · 👀 pictures · 💭 thinks first · ⚠️ no tools · 🧠 memory only (can't be picked). A model without 🔧 still chats; it just can't use Gmail, files, search and the rest.
 2. **Fewer tools per message.** Only the tools a message is about are sent (words like "calendar", "song", "GPU" wake them). The cat can ask for the rest with `tools_enable`. Turn it off with **Send only the tools a message needs**.
 3. **Quick model.** A small fast model answers short everyday messages (no attachment, no special tools). Everything else goes to the model at the top.
-4. **⇄ Second model.** Pick one in **🧩 Models** (or the **⇄ Second** button in 🦙 Models). Then click **⇄** next to the model drop-down, or type `/model`, to swap Main and Second. `/model gemma` makes the model with "gemma" in its name Main. The old Main is unloaded first, so the new one gets the whole graphics card. If Main fails to load, Second finishes the answer by itself.
+4. **⇄ Second model.** Click **⇄ Second** next to a model in 🦙 Models. Then click **⇄** next to the model drop-down, or type `/model`, to swap Main and Second. `/model gemma` makes the model with "gemma" in its name Main. The old Main is unloaded first, so the new one gets the whole graphics card. If Main fails to load, Second finishes the answer by itself.
    - **Any model works:** everything in your models folder and in the download folder (for example `D:\hf-cache`) can go in either slot.
    - **When a model won't load,** the cat reads `llama-server.log` and says why in plain words: *needs a newer llama.cpp*, *download missing or unfinished*, *not a GGUF file*, or *didn't fit in memory*.
 5. **🤖 Helpers (sub-agents).** For big jobs ("compare these 3 laptops"), the cat can send out up to 4 helpers at once with `agent_run`. Each one gets a fresh chat with only its task, uses the same tools, and reports back. Then the cat writes you one answer. Helpers run on Main (fastest, because it's already loaded), your ⇄ Second model, or the Quick model. They still ask you Yes/No before changing anything, and **Stop** stops them too. Turn them off in **Settings → Services → 🤖 Helpers**.
@@ -593,7 +612,7 @@ Behind the scenes it goes into `llama-presets.ini`: `spec-type = ngram-mod`, or 
 
 **Quick tip:** nothing to install: llama.cpp downloads the memory model (EmbeddingGemma) by itself the first time. Then just talk: "remember that my dog is Biscuit".
 
-<img src="docs/images/memory-speed.png" width="520" alt="Settings, Memory and Speed: memory switches, embedding model, index status and the unload timer">
+<img src="docs/images/memory-answers.png" width="520" alt="Settings, Memory and Answers: memory switches, index status, thinking and reply style">
 
 A local model forgets everything when a chat ends. "Memory" means saving notes and pasting the useful ones back into the prompt:
 
@@ -629,7 +648,7 @@ every message the model gets ONE text:
    question  ──► its numbers ──► closest chunks ──► added to your message
    ```
    The index updates every 15 minutes (changed notes only). Without the embedding model, it falls back to word search.
-4. **Speed (Settings → Memory & Speed):** keep the model loaded (30 min), thinking **Low**, send only the newest 30 messages, and warm the model up at start.
+4. **Speed (Settings → 🦙 Models and Memory & Answers):** keep the model loaded (30 min), thinking **Low**, send only the newest 30 messages, and warm the model up at start.
    - **⏱️ Stop an answer after 15 minutes** (v0.45): a stuck model or tool can't hang the cat anymore. Time waiting for your Yes/No doesn't count. 0 = never. Tests of local models found the same small job can take 1 minute in one run and 21 in another, so a limit is a safety net.
 5. **💭 Thinking:** *Off*, *Low*, *Medium*, *High* or *Model's default*. Works with gpt-oss, Qwen (like `qwen3.8`), DeepSeek and other models that think before answering. **Off** answers right away and is the fastest. gpt-oss can't fully stop thinking, so it uses Low instead. Switch it quickly with **`/nothink`** and **`/think`**. `/think` goes back to your last level, and `/think high` picks a level. If a model doesn't understand levels (only on/off), or can't think at all, the app notices and adjusts by itself.
 
@@ -637,28 +656,14 @@ every message the model gets ONE text:
    /nothink ──► answers right away ⚡      /think ──► thinks first, then answers 💭
    ```
 6. **Reply style:** *Normal*, *Short* (1-3 sentences) or *Caveman* ("Me fix bug. Bug gone."). Fewer words means the answer finishes sooner, because the model writes one word at a time. Code, paths and numbers stay complete. Switch it quickly by typing **`/short`**, **`/caveman`** or **`/normal`** in the chat.
-7. **Run the chat model on:** where the chat model lives while it answers.
+7. **Run the chat model on** (in 🦙 Models): where the chat model lives while it answers.
 
    | Choice | Where | Speed with a 20B model (rough guess) | Good for |
    |--------|-------|--------------------------------------|----------|
-   | **Auto** (default) | Graphics card, but **RAM** while ComfyUI draws or renders a video | Fast normally, slower during renders | Chatting while a video renders |
-   | Graphics card only | GPU (24 GB VRAM) | ~80-120+ words/s | Fastest answers |
+   | **Graphics card** (default) | GPU; the model steps aside while ComfyUI draws or renders | ~80-120+ words/s | Fastest answers |
    | RAM only | System RAM, on the CPU | ~10-25 words/s | Keeping the GPU 100% free (games, ComfyUI) |
 
-   ```
-   you: /animate the cat waves
-      |
-      v
-   video starts rendering on the GPU (in the background, the chat stays free)
-      |
-      v
-   you keep chatting -> the chat model runs from RAM meanwhile ("Thinking (in RAM)…")
-      |
-      v
-   video pops into the chat -> next answer is back on the GPU
-   ```
-
-   Behind the scenes: **RAM** starts llama-server with 0 GPU layers (`n-gpu-layers = 0`). **Auto** keeps the GPU and unloads the models while ComfyUI draws; they load again for the next answer. "A3B"-style models (only ~3 billion parameters active per word) run fairly well on a CPU. With 128 GB of RAM, even bigger models fit in RAM (slowly).
+   Behind the scenes: **RAM** starts llama-server with 0 GPU layers (`n-gpu-layers = 0`). **Graphics card** unloads the models while ComfyUI draws; they load again for the next answer. "A3B"-style models (only ~3 billion parameters active per word) run fairly well on a CPU. With 128 GB of RAM, even bigger models fit in RAM (slowly).
 
 ---
 
@@ -691,7 +696,7 @@ Limits: 25 MB per file. Very long files are cut after about 40,000 characters (r
 Most suggested chat models can see (👀), so pictures go straight to them. If yours can't (gpt-oss), a small model that can see looks first and describes what's there.
 
 1. **⚙ Settings → 🦙 Models → 📥 Download** Qwen3.5 9B (6 GB, once).
-2. **⚙ Settings → Services → 👀 Vision**: leave it on `auto`; the badge should say **Ready**. Leave it empty to turn this off.
+2. **⚙ Settings → 🦙 Models → 👀 Vision model**: leave it on `auto`; the badge should say **Ready**. Leave it empty to turn this off.
 
 ### Make new versions of a picture
 
@@ -1514,11 +1519,11 @@ flowchart LR
 
 ## Troubleshooting
 
-**Quick tip:** most problems with the brain are explained in the log: **Settings → Services → 🧠 Local AI → Open log**.
+**Quick tip:** most problems with the brain are explained in the log: **Settings → 🦙 Models → Open log**.
 
 | Problem | Fix |
 |---------|-----|
-| "⏳ Waiting for llama.cpp…" | 1. Open **⚙ Settings → Services → 🧠 Local AI**. 2. If it says llama-server wasn't found, run `winget install llama.cpp` or click **Browse…**. 3. Click **↻** next to the model list. 4. Still stuck? **Open log**. |
+| "⏳ Waiting for llama.cpp…" | 1. Open **⚙ Settings → 🦙 Models**. 2. If it says llama-server wasn't found, run `winget install llama.cpp` or pick it in **🔧 llama-server setup**. 3. Click **↻** next to the model list. 4. Still stuck? **Open log**. |
 | No models in the drop-down | **⚙ Settings → 🦙 Models → 📥 Download** one, then **Use for chat**. |
 | Tools don't get used | Pick a model with 🔧 in the drop-down, and check the service is **On** in Settings → Services. |
 | The chat shows `<tool_call>` text | Update to v0.44 or newer: the cat now runs tool calls the model writes as text. |

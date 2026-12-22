@@ -6,7 +6,8 @@
   --muted: #9a9ab0;
   --accent: #7c5cff;
   --you: #2c2a45;
-  --code: color-mix(in srgb, var(--bg) 70%, black);
+  --soft: color-mix(in srgb, var(--muted) 70%, var(--text)); /* small grey text: readable in every theme */
+  --code: color-mix(in srgb, var(--bg) 94%, var(--text));
   --line: color-mix(in srgb, var(--text) 16%, transparent);
 }
 
@@ -127,7 +128,7 @@ main {
 
 /* "Copy" under a finished answer, shown on hover */
 .actions { display: flex; gap: 6px; margin-top: 3px; opacity: 0; transition: opacity 0.15s; }
-.row:hover .actions { opacity: 1; }
+.row:hover .actions, .row:focus-within .actions { opacity: 1; }
 .actions button {
   font-size: 11px;
   padding: 1px 8px;
@@ -153,7 +154,7 @@ footer textarea { flex: 1; resize: none; }
 
 button { cursor: pointer; }
 button:hover { border-color: var(--accent); }
-#send, #saveSettings { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+#send, #saveSettings { background: var(--accent); border-color: var(--accent); color: #000; font-weight: 600; }
 
 dialog {
   background: var(--panel);
@@ -165,11 +166,11 @@ dialog {
 dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 dialog label { display: block; margin-bottom: 10px; }
 dialog input, dialog textarea { display: block; width: 100%; margin-top: 4px; }
-.row { display: flex; justify-content: flex-end; gap: 8px; }
-.note { color: var(--muted); min-height: 1em; }
+dialog .row { display: flex; justify-content: flex-end; gap: 8px; } /* only in Settings: chat rows are above */
+.note { color: var(--soft); min-height: 1em; }
 
 fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 12px; }
-.row.left { justify-content: flex-start; flex-wrap: wrap; }
+.row.left, dialog .row.left { justify-content: flex-start; flex-wrap: wrap; }
 
 /* Buddy avatar spot at the top of the chat */
 #buddyBar {
@@ -180,7 +181,7 @@ fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 12px; 
   border-bottom: 1px solid var(--line);
 }
 #buddyBar #buddy { width: 64px; height: 64px; flex: none; }
-#buddyStatus { color: var(--muted); }
+#buddyStatus { color: var(--soft); }
 
 dialog label.check { display: flex; align-items: center; gap: 8px; }
 dialog label.check input { width: auto; display: inline; margin: 0; }
@@ -196,7 +197,7 @@ dialog label.check input { width: auto; display: inline; margin: 0; }
   border-bottom: 1px solid var(--accent);
 }
 #updateBanner[hidden] { display: none; }
-#updateBanner button { background: var(--accent); border-color: var(--accent); }
+#updateBanner button { background: var(--accent); border-color: var(--accent); color: #000; }
 
 /* ---------- Settings tabs ---------- */
 dialog { max-height: 90vh; overflow-y: auto; }
@@ -206,21 +207,31 @@ dialog { max-height: 90vh; overflow-y: auto; }
 
 /* ---------- Service linker cards ---------- */
 .service { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-bottom: 10px; }
-.service.disabled { opacity: 0.5; }
-.service .note { margin: 4px 0; }
+details.service { padding: 0; }
+details.service > summary { padding: 9px 10px; cursor: pointer; border-radius: 10px; list-style: none; }
+details.service > summary::-webkit-details-marker { display: none; }
+details.service > summary::before { content: '▸'; color: var(--soft); width: 10px; flex: none; }
+details.service[open] > summary::before { content: '▾'; }
+details.service > summary:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+details.service > summary .badge { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+details.service > summary strong { flex: none; }
+details.service > :not(summary) { margin-left: 10px; margin-right: 10px; }
+details.service > :last-child { margin-bottom: 10px; }
+h3.group { margin: 16px 0 6px; font-size: 1em; }
+.service .note { margin-block: 4px; }
 .service-head { display: flex; align-items: center; gap: 8px; }
 .service-head .switch { margin: 0 0 0 auto; display: flex; align-items: center; gap: 4px; }
 .service-head .switch input { width: auto; margin: 0; display: inline; }
-.badge { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--line); color: var(--muted); }
+.badge { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--line); color: var(--text); }
 .badge.ok { background: color-mix(in srgb, #3ddc97 25%, transparent); color: var(--text); }
 .badge.warn { background: color-mix(in srgb, #f5c542 30%, transparent); color: var(--text); }
 .badge.bad { background: color-mix(in srgb, #e5484d 30%, transparent); color: var(--text); }
 
 /* ---------- 📊 Memory chip under the header ---------- */
-#usageBar { display: flex; align-items: center; gap: 6px; padding: 2px 10px; font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--line); }
+#usageBar { display: flex; align-items: center; gap: 6px; padding: 2px 10px; font-size: 11px; color: var(--soft); border-bottom: 1px solid var(--line); }
 #usageText { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #usageDownload { width: 90px; height: 6px; accent-color: var(--accent); }
-#usageUnload { padding: 0 6px; font-size: 12px; border-radius: 8px; }
+#usageUnload { padding: 0 6px; font-size: 12px; border-radius: 8px; min-width: 28px; min-height: 26px; }
 
 /* ---------- 🦙 Models tab ---------- */
 .model-list h4 { margin: 10px 0 4px; }
@@ -229,7 +240,7 @@ dialog { max-height: 90vh; overflow-y: auto; }
 .model-row progress { width: 100%; height: 8px; margin: 4px 0; accent-color: var(--accent); }
 .model-row .row { gap: 6px; align-items: center; flex-wrap: wrap; }
 .model-row code { font-size: 11px; }
-.model-row a { color: var(--accent); }
+.model-row a { color: color-mix(in srgb, var(--accent) 40%, var(--text)); }
 
 /* ---------- Theme editor ---------- */
 .theme-top { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
@@ -269,7 +280,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); padding: 0; }
 .player .info { flex: 1; min-width: 0; line-height: 1.2; }
 .player .title { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .player .artist { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.player .warn { color: #f0b429; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: help; }
+.player .warn { color: color-mix(in srgb, #f0b429 40%, var(--text)); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: help; }
 .player button { padding: 2px 7px; font-size: 14px; line-height: 1.2; }
 .player.playing .art { box-shadow: 0 0 0 2px var(--accent); }
 
@@ -501,9 +512,9 @@ main { min-height: 0; min-width: 0; }
 .msg img, .msg table { max-width: 100%; }
 .msg table { display: block; overflow-x: auto; }
 
-/* Settings: fits small windows, tabs scroll sideways instead of wrapping */
+/* Settings: fits small windows, tabs wrap onto a second line */
 dialog { width: min(680px, 94vw); max-width: 94vw; max-height: 92vh; padding: 14px; }
-.tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: thin; }
+.tabs { flex-wrap: wrap; }
 .tab { flex: none; white-space: nowrap; }
 .look-grid, .row { flex-wrap: wrap; }
 
@@ -533,7 +544,7 @@ details.steps { margin: 8px 0 12px; padding: 8px 12px; border: 1px solid var(--l
 details.steps summary { cursor: pointer; font-weight: 600; }
 details.steps ol { margin: 8px 0 0; padding-left: 20px; }
 details.steps li { margin-bottom: 6px; }
-details.steps a, #settings .note a { color: var(--accent); }
+details.steps a, #settings .note a { color: color-mix(in srgb, var(--accent) 40%, var(--text)); }
 
 /* 🎞️ Character pack preview (Settings → Theme) */
 .pack-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; margin-top: 6px; }
@@ -574,9 +585,9 @@ details.steps a, #settings .note a { color: var(--accent); }
   border-top: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .input-hint[hidden], .slash-menu[hidden] { display: none; }
-.input-hint .hint-cmd { color: #b794ff; font-weight: 600; }
-.input-hint .hint-tool { color: #2ec4b6; }
-.input-hint .hint-bad { color: #ff7a8a; }
+.input-hint .hint-cmd { color: color-mix(in srgb, #b794ff 40%, var(--text)); font-weight: 600; }
+.input-hint .hint-tool { color: color-mix(in srgb, #2ec4b6 40%, var(--text)); }
+.input-hint .hint-bad { color: color-mix(in srgb, #ff7a8a 40%, var(--text)); }
 .slash-menu {
   max-height: 220px; overflow-y: auto; margin: 0 10px; padding: 4px;
   background: var(--panel); border: 1px solid var(--line); border-bottom: none; border-radius: 12px 12px 0 0;
@@ -584,12 +595,50 @@ details.steps a, #settings .note a { color: var(--accent); }
 }
 .slash-item { display: flex; gap: 10px; align-items: baseline; padding: 5px 8px; border-radius: 8px; cursor: pointer; }
 .slash-item.picked, .slash-item:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
-.slash-name { flex: none; font-weight: 600; color: #b794ff; }
+.slash-name { flex: none; font-weight: 600; color: color-mix(in srgb, #b794ff 40%, var(--text)); }
 .slash-args { font-weight: 400; color: var(--muted); }
-.slash-what { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slash-what { color: var(--soft); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .slash-yours, .slash-on { font-size: 10px; padding: 0 5px; border-radius: 6px; background: color-mix(in srgb, #a77bff 30%, transparent); color: var(--text); }
 .slash-on { background: color-mix(in srgb, #2ec4b6 40%, transparent); }
 /* 💬 /btw side questions and their answers: dashed and a little faded, so they read as "aside" */
 .row.aside .msg { border: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent); opacity: 0.92; }
 .row.aside .msg.user::before, .row.aside .msg.assistant::before { content: '💬 side question · not saved in the chat'; display: block; font-size: 11px; color: var(--muted); margin-bottom: 2px; }
 .row.aside .msg.assistant::before { content: '💬 side answer · not saved in the chat'; }
+
+/* =====================================================================
+   ⚙ SETTINGS WINDOW (v0.64)
+     top:    title + 🔎 find box      middle: the tab      bottom: Save, always in view
+   ===================================================================== */
+.settings-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.settings-top h2 { margin: 0; }
+#settings #settingsFind { width: min(260px, 60%); margin: 0; }
+.settings-foot {
+  position: sticky; bottom: -14px; z-index: 2; margin: 8px -14px -14px; padding: 10px 14px;
+  display: flex; flex-direction: row-reverse; flex-wrap: wrap; align-items: center; gap: 8px;
+  background: var(--panel); border-top: 1px solid var(--line);
+}
+.settings-foot .note { flex: 1 1 100%; margin: 0; }
+.settings-foot .note:empty { display: none; }
+dialog fieldset { min-width: 0; }
+dialog select { display: block; max-width: 100%; margin-top: 4px; }
+dialog label.check input[type="checkbox"], .service-head .switch input { width: 18px; height: 18px; flex: none; accent-color: var(--accent); }
+.service-head .switch { cursor: pointer; padding: 2px 0 2px 6px; }
+/* while finding: every matching box from every tab, under its tab's name */
+.finding .tabs, .finding h3.group, .no-match { display: none !important; }
+.finding .panel:not([hidden])::before { content: attr(data-title); display: block; font-weight: 700; margin: 12px 0 6px; }
+
+/* ----- chat: retry, setup card, undo ----- */
+.retry { margin-top: 8px; }
+.setup-card { align-self: center; max-width: 420px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.setup-card p { margin: 0 0 10px; }
+.empty button { margin-top: 12px; }
+
+/* ----- easier to see and to hit ----- */
+.actions button { min-width: 28px; min-height: 26px; color: var(--soft); }
+::placeholder { color: var(--soft); opacity: 1; }
+button:focus-visible, summary:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* Windows' "Animation effects: off" also stops ours */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

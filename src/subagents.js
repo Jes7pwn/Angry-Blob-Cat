@@ -52,7 +52,7 @@ function pickModel(s, which, current) {
   const w = String(which || 'main').toLowerCase();
   if (w === 'second') {
     const m = s.routing?.fallbackModel;
-    return m ? { spec: m } : { error: 'No Second model is set (Settings → Memory & Speed → 🧩 Models). Use model "main".' };
+    return m ? { spec: m } : { error: 'No Second model is set (Settings → 🦙 Models). Use model "main".' };
   }
   if (w === 'quick') {
     const m = s.routing?.quickModel;
@@ -82,7 +82,7 @@ async function runOne({ task, spec, chat, runTool, tools = [], maxRounds = 4, on
     const reply = await chat(spec, messages, last ? undefined : tools);
     const calls = (reply.toolCalls || []).filter((c) => c?.function?.name !== 'agent_run');
     if (last || !calls.length) return String(reply.content || '').trim() || '(the helper gave no answer)';
-    messages.push({ role: 'assistant', content: reply.content || '', tool_calls: calls });
+    messages.push({ role: 'assistant', content: reply.content || '', thinking: reply.thinking, tool_calls: calls });
     for (const call of calls) {
       onStep(call.function.name);
       const result = await runTool(call.function.name, call.function.arguments);

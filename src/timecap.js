@@ -11,7 +11,7 @@
 //                        ▼                                     it is waiting on)
 //            Yes/No pop-up open? ─► clock PAUSES (your thinking time doesn't count)
 //
-// Settings → Memory & Speed → "Stop an answer after N minutes" (0 = never).
+// Settings → Memory & Answers → "Stop an answer after N minutes" (0 = never).
 // ------------------------------------------------------------
 
 // create(minutes, onExpire) ─► { pause, resume, stop, whileWaiting, expired }
@@ -65,6 +65,6 @@ function raceSignal(promise, signal) {
 
 const capMessage = (minutes) =>
   `⏱️ I stopped this answer: it ran past the ${minutes}-minute time limit. ` +
-  'Anything I finished before that is done. Ask again with a smaller step, or raise the limit in Settings → Memory & Speed.';
+  'Anything I finished before that is done. Ask again with a smaller step, or raise the limit in Settings → Memory & Answers.';
 
 module.exports = { create, raceSignal, capMessage };

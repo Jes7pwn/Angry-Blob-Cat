@@ -84,7 +84,7 @@ async function memoryStatus(s = load()) {
   return { ready, starting: !ready && st.running, repo: s.llamacpp?.embedRepo || catalog.DEFAULT_EMBED, url: eurl, error: ready ? '' : st.error, log: st.log };
 }
 
-// 👀 Which model looks at pictures? Settings → Services → 👀 Vision:
+// 👀 Which model looks at pictures? Settings → 🦙 Models → Vision model:
 //   ''        off
 //   'auto'    the chat model if it can see (no second model to load), else any model that can
 //   a name    that model (the closest name)

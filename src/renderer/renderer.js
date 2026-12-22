@@ -8,7 +8,7 @@
 // Flow of one message:
 //   you press Enter
 //     -> add your bubble
-//     -> window.assistant.send(history)      (goes to main.js, then Ollama)
+//     -> window.assistant.send(history)      (goes to main.js, then llama.cpp)
 //     -> onToken(piece) fires many times     (reply grows on screen)
 //     -> send() finishes                     (save reply to history)
 // ------------------------------------------------------------
@@ -18,7 +18,7 @@ const messagesEl = $('messages');
 const inputEl = $('input');
 const modelEl = $('model');
 
-// The conversation so far. Ollama has no memory of its own,
+// The conversation so far. The model has no memory of its own,
 // so we send the whole list every time.
 let history = [];
 let busy = false;
@@ -36,9 +36,17 @@ let busy = false;
 
 let avatarImage = null; // your custom picture, if you chose one
 
+// Jump to the newest message. followBottom() does it only while you're already near the
+// bottom, so you can scroll up and read while an answer is still being written.
+let atBottom = true;
+messagesEl.addEventListener('scroll', () => {
+  atBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 60;
+});
 function scrollToBottom() {
-  messagesEl.scrollTop = messagesEl.scrollHeight;
+  atBottom = true;
+  messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior: 'instant' });
 }
+function followBottom() { if (atBottom) scrollToBottom(); }
 
 function addRow(role, text = '') {
   messagesEl.querySelector('.empty')?.remove();
@@ -118,14 +126,14 @@ function addPictures(row, { prompt, pics }) {
       img = document.createElement('video');
       Object.assign(img, { src: dataUrl, autoplay: true, loop: true, muted: true, controls: true, playsInline: true });
       img.title = prompt;
-      img.addEventListener('loadeddata', scrollToBottom);
+      img.addEventListener('loadeddata', followBottom);
     } else {
       img = document.createElement('img');
       img.src = dataUrl;
       img.alt = prompt;
       img.title = `${prompt}\n\nClick to open full size`;
       img.addEventListener('click', () => window.assistant.imageAction('open', file));
-      img.addEventListener('load', scrollToBottom);
+      img.addEventListener('load', followBottom);
     }
     const buttons = document.createElement('div');
     buttons.className = 'pic-buttons';
@@ -149,7 +157,7 @@ function addPictures(row, { prompt, pics }) {
   }
   const content = row.querySelector('.content');
   content.insertBefore(box, content.querySelector('.msg'));
-  scrollToBottom();
+  followBottom();
 }
 
 // 🎬 A video finished in the background: it arrives as its own message,
@@ -165,7 +173,7 @@ window.assistant.onMedia(({ prompt, pics, error, seconds }) => {
   addPictures(row, { prompt, pics });
   // Let the model know it finished (added after the current answer, if one is streaming).
   pendingNotes.push({ role: 'assistant', content: `(The video "${prompt}" finished rendering and is now shown in the chat.)` });
-  if (!busy) { history.push(...pendingNotes); pendingNotes = []; }
+  if (!busy) { history.push(...pendingNotes); pendingNotes = []; saveChat(); }
 });
 
 // Errors use the same row style as you, but in red.
@@ -176,6 +184,93 @@ function addBubble(role, text) {
 function showEmpty() {
   const name = (window.CHARACTERS[currentCharacter] || window.CHARACTERS.cat).name;
   messagesEl.innerHTML = `<p class="empty">Hi, I'm ${name}.<br>Press Ctrl+Shift+Space anytime to summon me.</p>`;
+  const old = readChat(OLD_CHAT);
+  if (old.length) {
+    const undo = document.createElement('button');
+    undo.type = 'button';
+    undo.id = 'undoNew';
+    undo.textContent = '↩ Bring back the last chat';
+    undo.addEventListener('click', () => { switchChat(old); localStorage.removeItem(OLD_CHAT); });
+    messagesEl.querySelector('.empty').append(document.createElement('br'), undo);
+  }
+  showSetupCard();
+}
+
+// ---------- 💾 The chat survives a restart ----------
+//
+//   answer finished ─► saved on this PC (the app's own data folder, newest 200 messages)
+//   app starts      ─► the chat is back
+//   New             ─► the old chat is set aside; "↩ Bring back the last chat" undoes it
+//
+// Attached files are remembered by name only.
+const CHAT = 'abc-chat';
+const OLD_CHAT = 'abc-chat-old';
+function readChat(key) {
+  try {
+    const list = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(list) ? list.filter((m) => m && typeof m.content === 'string' && ['user', 'assistant'].includes(m.role)) : [];
+  } catch { return []; }
+}
+function writeChat(key, list) {
+  const plain = list.slice(-200).map(({ role, content, attachments }) => ({
+    role, content: attachments?.length ? `${content}\n📎 ${attachments.map((a) => a.name).join(', ')}`.trim() : content
+  }));
+  try { localStorage.setItem(key, JSON.stringify(plain)); } catch { /* storage full: this chat just isn't saved */ }
+}
+const saveChat = () => writeChat(CHAT, history);
+
+function drawChat() {
+  if (!history.length) { showEmpty(); return; }
+  messagesEl.replaceChildren();
+  for (const m of history) {
+    const { row } = addRow(m.role, m.content);
+    if (m.role === 'assistant' && m.content) addActions(row, m.content);
+  }
+}
+// Put another chat (or an empty one) on screen. An answer still being written belongs to the
+// chat you left: it is stopped, and send() sees the new number and throws it away.
+let chatId = 0;
+function switchChat(next) {
+  chatId++;
+  if (busy) { window.assistant.stop(); window.voice.stopSpeaking(); }
+  history = next;
+  pendingNotes = [];
+  saveChat();
+  drawChat();
+}
+
+// ---------- 🩺 llama.cpp isn't running: say so, with the two buttons that fix it ----------
+let aiDown = false;
+let setupTimer = null;
+function onAiUpDown(up) {
+  aiDown = !up;
+  clearTimeout(setupTimer);
+  if (up) document.querySelector('.setup-card')?.remove();
+  else setupTimer = setTimeout(showSetupCard, 12000); // a normal start takes a few seconds
+}
+function showSetupCard() {
+  if (!aiDown || busy || history.length || document.querySelector('.setup-card')) return;
+  const card = document.createElement('div');
+  card.className = 'setup-card';
+  const text = document.createElement('p');
+  text.innerHTML = '<b>Quick tip:</b> llama.cpp isn\'t running, so I can\'t answer yet.';
+  const start = document.createElement('button');
+  start.type = 'button';
+  start.textContent = '▶ Start it';
+  start.addEventListener('click', async () => {
+    text.textContent = '⏳ Starting llama.cpp…';
+    const r = await window.assistant.localAiRestart();
+    text.textContent = r.ok ? '✅ Started.' : `❌ ${r.message}`;
+  });
+  const setup = document.createElement('button');
+  setup.type = 'button';
+  setup.textContent = '🦙 Open setup';
+  setup.addEventListener('click', async () => { await openSettings(); showTab('models'); });
+  const buttons = document.createElement('div');
+  buttons.className = 'row left';
+  buttons.append(start, setup);
+  card.append(text, buttons);
+  messagesEl.append(card);
 }
 
 // While Neko answers, the typing box stays open (see "Typing while Neko answers" below).
@@ -187,7 +282,7 @@ function setBusy(on) {
   $('stop').hidden = !on;
   inputEl.placeholder = on
     ? 'Type to ask next… (Ctrl+Enter = stop and ask now)'
-    : 'Ask me anything… Type / for plugins (Enter to send, Shift+Enter for a new line)';
+    : 'Ask me anything… (/ for commands)';
 }
 
 // ---------- ✍️ Typing while Neko answers ----------
@@ -215,7 +310,7 @@ function drawQueue() {
     label.title = q.text;
     const now = document.createElement('button');
     now.textContent = '⚡ Ask now';
-    now.title = 'Stop the current answer and ask this right away';
+    now.title = busy ? 'Stop the current answer and ask this right away' : 'Send this now';
     now.addEventListener('click', () => askNow(i));
     const drop = document.createElement('button');
     drop.textContent = '✕';
@@ -409,7 +504,7 @@ async function send(item) {
     if (up) await loadModels();
   }
   if (!modelEl.value) {
-    addBubble('error', 'I can\'t reach llama.cpp yet, or it has no models. Open ⚙ Settings → 🦙 Models to download one (or Services → Local AI to pick your models folder and llama-server.exe), then click ↻ at the top.');
+    addBubble('error', 'I can\'t reach llama.cpp yet, or it has no models. Open ⚙ Settings → 🦙 Models to download one (🔧 llama-server setup is there too), then click ↻ at the top.');
     return;
   }
 
@@ -426,6 +521,7 @@ async function send(item) {
   const convo = side ? [...history, userMsg] : history;
   if (!side) history.push(userMsg);
 
+  const myChat = chatId; // changes when you click New meanwhile
   const { row, bubble, tools } = addRow('assistant');
   if (side) row.classList.add('aside');
   showTyping(bubble);
@@ -441,7 +537,7 @@ async function send(item) {
     requestAnimationFrame(() => {
       drawPending = false;
       window.renderMarkdown(bubble, reply, { streaming: true });
-      scrollToBottom();
+      followBottom();
     });
   };
 
@@ -461,7 +557,7 @@ async function send(item) {
     tools.appendChild(chip);
     reply = '';
     showTyping(bubble);
-    scrollToBottom();
+    followBottom();
   });
 
   // 🎨 A picture finished drawing: show it in this answer.
@@ -474,6 +570,13 @@ async function send(item) {
   setBusy(false);
   tools.querySelectorAll('.chip.running').forEach((c) => c.classList.replace('running', 'done'));
 
+  // You clicked New (or brought an old chat back) while this was being answered: it isn't part of this chat.
+  if (myChat !== chatId) {
+    skipQueue = false;
+    nextFromQueue();
+    return;
+  }
+
   if (result.ok) {
     // The final text from main.js is the source of truth. (The last streamed
     // pieces can arrive a moment after the result, so we don't rely on them.)
@@ -483,19 +586,41 @@ async function send(item) {
     if (reply && !result.stopped) window.voice.speak(reply); // only if "Read answers aloud" is on
     if (!side) history.push({ role: 'assistant', content: reply });
     if (pendingNotes.length) { history.push(...pendingNotes); pendingNotes = []; }
+    saveChat();
   } else {
-    row.remove();
-    if (!side) history.pop(); // forget the message that failed, so you can retry
-    addBubble('error', friendlyError(result.error));
+    // What it wrote before it broke stays readable. The question stays too, with a Retry button.
+    if (reply) {
+      window.renderMarkdown(bubble, `${reply}\n\n_(cut off here)_`);
+      addActions(row, reply);
+    } else row.remove();
+    if (!side) history.pop(); // not part of the chat until it's answered
+    addRetry(friendlyError(result.error), { text, files }, [userRow.row, row]);
   }
-  scrollToBottom();
+  followBottom();
   inputEl.focus();
-  nextFromQueue(); // ✍️ anything typed during the answer goes next
+  // ✍️ Anything typed during the answer goes next. After an error it waits
+  // (⚡ Ask now sends it), so a crashed server doesn't eat the whole queue.
+  if (result.ok) nextFromQueue();
+  else { skipQueue = false; drawQueue(); }
+}
+
+// ❌ The error, plus "↻ Try again": takes the failed try off the screen and sends the same message again.
+function addRetry(message, item, rows) {
+  const { row, bubble } = addRow('error', message);
+  const again = document.createElement('button');
+  again.type = 'button';
+  again.className = 'retry';
+  again.textContent = '↻ Try again';
+  again.addEventListener('click', () => {
+    for (const x of [...rows, row]) x.remove();
+    send(item);
+  });
+  bubble.append(document.createElement('br'), again);
 }
 
 function friendlyError(message) {
   if (/fetch failed|ECONNREFUSED/i.test(message)) {
-    return 'I can\'t reach llama.cpp. Check ⚙ Settings → Services → Local AI (click "Open log" to see why it stopped), then try again.';
+    return 'I can\'t reach llama.cpp. Open ⚙ Settings → 🦙 Models and click "Restart llama-server" ("Open log" shows why it stopped), then try again.';
   }
   if (/does not support tools/i.test(message)) {
     return 'This model can\'t use tools (Gmail, Calendar, Drive). Pick a model marked 🔧 at the top, or disconnect Google in ⚙ Settings.';
@@ -519,11 +644,14 @@ let modelCaps = {}; // id -> capabilities (or null)
 const localAiName = 'llama.cpp';
 let modelInfos = []; // everything the drop-down lists (also fills the quick/backup model pickers)
 
+let modelsRun = 0; // two reloads at once (⇄ does that): only the newest one fills the list
 async function loadModels() {
+  const run = ++modelsRun;
   const s = await window.assistant.getSettings();
-  modelEl.replaceChildren();
   try {
     const infos = await window.assistant.modelInfo();
+    if (run !== modelsRun) return;
+    modelEl.replaceChildren();
     if (infos.length === 0) {
       modelEl.add(new Option('No models yet: download one in ⚙ Settings → 🦙 Models', ''));
       return;
@@ -550,7 +678,7 @@ async function loadModels() {
   } catch (err) {
     // Not an error bubble: llama-server is often just still starting. main.js keeps
     // checking and tells us the moment it answers (onLocalAiStatus below).
-    modelEl.add(new Option(`⏳ Waiting for ${localAiName}…`, ''));
+    if (run === modelsRun) modelEl.replaceChildren(new Option(`⏳ Waiting for ${localAiName}…`, ''));
   }
 }
 
@@ -586,6 +714,7 @@ function showModelWarning() {
 
 // main.js keeps checking llama.cpp and tells us when it comes up or goes away.
 window.assistant.onLocalAiStatus(({ up }) => {
+  onAiUpDown(up);
   if (up) loadModels();
   else { modelEl.replaceChildren(new Option(`⏳ Waiting for ${localAiName}…`, '')); }
 });
@@ -603,11 +732,44 @@ $('refreshModels').addEventListener('click', async () => {
 // ---------- Settings panel ----------
 
 // Tabs: show the panel whose data-panel matches the clicked tab.
+let lastTab = 'general'; // ⚙ opens where you left off
 function showTab(name) {
+  lastTab = name;
+  if ($('settingsFind').value) { $('settingsFind').value = ''; findSetting(''); }
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
   document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.dataset.panel !== name; });
+  if (name === 'models') refreshModelsTab();
 }
 document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab)));
+
+// 🔎 "Find a setting": shows every box, on any tab, that has all the words you typed.
+//    Closed cards that match open by themselves; clearing the box puts everything back.
+function findSetting(query) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const dialog = $('settings');
+  dialog.classList.toggle('finding', !!words.length);
+  let found = 0;
+  for (const panel of document.querySelectorAll('.panel')) {
+    const tab = document.querySelector(`.tab[data-tab="${panel.dataset.panel}"]`).textContent;
+    panel.dataset.title = tab;
+    let hits = 0;
+    for (const block of panel.children) {
+      const hints = [...block.querySelectorAll('[placeholder], [title]')].map((x) => `${x.placeholder || ''} ${x.title || ''}`).join(' ');
+      const text = `${tab} ${block.textContent} ${hints}`.toLowerCase();
+      const hit = !words.length || (!block.matches('h3.group') && words.every((w) => text.includes(w)));
+      block.classList.toggle('no-match', !hit);
+      if (block.matches('details')) {
+        if (words.length && hit && !block.open) { block.open = true; block.dataset.found = '1'; }
+        if ((!words.length || !hit) && block.dataset.found) { block.open = false; delete block.dataset.found; }
+      }
+      if (hit) hits++;
+    }
+    panel.hidden = words.length ? !hits : panel.dataset.panel !== lastTab;
+    found += hits;
+  }
+  $('settingsNone').hidden = !words.length || found > 0;
+}
+$('settingsFind').addEventListener('input', () => findSetting($('settingsFind').value));
 
 // While Settings is open we keep the edited theme here, and the saved one
 // in savedTheme, so "Cancel" can put the old colors back.
@@ -723,10 +885,51 @@ async function openSettings() {
   fillDiscordTab(s);
   fillLookEditor(s);
 
-  showTab('general');
+  setModelsStatus('');
+  showTab(lastTab);
+  setDirty(false);
   $('settings').returnValue = ''; // so closing with Cancel/Esc puts the saved look back
   $('settings').showModal();
 }
+
+// ---------- Unsaved changes ----------
+//   Cancel or Esc with nothing changed ─► closes
+//   ...with changes                    ─► stays open once: "Discard changes" or Save
+let dirty = false;
+let askedDiscard = false;
+function setDirty(on) {
+  dirty = on;
+  askedDiscard = false;
+  $('cancelSettings').textContent = 'Cancel';
+  if (on) $('settingsNote').textContent = '';
+}
+// Not settings: the find box, and boxes with their own button (keys, tokens, a download name).
+const NOT_SAVED = '#settingsFind, #customModel, #githubToken, #claudeKey, #openaiKey, #meshyKey, #discordToken';
+for (const type of ['input', 'change']) {
+  $('settings').addEventListener(type, (e) => { if (e.isTrusted && !e.target.matches(NOT_SAVED)) setDirty(true); });
+}
+const hasChanges = () => dirty || JSON.stringify([editedTheme, editedLook]) !== JSON.stringify([savedTheme, savedLook]);
+// true = OK to close now
+function mayClose() {
+  if (askedDiscard || !hasChanges()) return true;
+  $('saveSettings').focus(); // first: leaving a box fires "change", which resets the next lines
+  askedDiscard = true;
+  $('settingsNote').textContent = '⚠️ You have changes that aren\'t saved.';
+  $('cancelSettings').textContent = 'Discard changes';
+  return false;
+}
+$('cancelSettings').addEventListener('click', () => { if (mayClose()) $('settings').close('cancel'); });
+$('settings').addEventListener('cancel', (e) => { if (e.target === $('settings') && !mayClose()) e.preventDefault(); });
+// On the whole page: a clicked button that got redrawn takes the keyboard focus out of the window.
+document.addEventListener('keydown', (e) => {
+  if ($('settings').open && e.ctrlKey && e.key.toLowerCase() === 's') { e.preventDefault(); $('saveSettings').click(); }
+});
+$('settings').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  // Enter in a box with its own button presses that button. Anywhere else in a box, Enter = Save.
+  const own = { customModel: 'customDownload', githubToken: 'githubSaveToken', claudeKey: 'claudeSaveKey', openaiKey: 'openaiSaveKey', meshyKey: 'meshySaveKey', discordToken: 'discordSaveToken' }[e.target.id];
+  if (own) { e.preventDefault(); $(own).click(); } else if (e.target.id === 'settingsFind') e.preventDefault();
+});
 
 // Cancel (or Esc): put the saved colors back.
 $('settings').addEventListener('close', () => {
@@ -764,7 +967,7 @@ function showPcFolders(folders) {
 }
 $('addPcFolder').addEventListener('click', async () => showPcFolders(await window.assistant.addPcFolder()));
 
-// Is llama.cpp answering? Shown as a badge in Services.
+// Is llama.cpp answering? Shown as a badge in 🦙 Models.
 async function checkLocalAiBadge() {
   const badge = $('localAiBadge');
   try {
@@ -789,7 +992,7 @@ function showLocalAiSettings(s) {
   $('llamaExtra').value = l.extraArgs || '';
   $('llamaCache').value = l.cacheDir || '';
   // ⚡ Speed-up (drafter), in the 🦙 Models tab
-  $('llamaDraft').value = ['guess', 'model'].includes(l.draft?.mode) ? l.draft.mode : 'off';
+  $('llamaDraft').value = ['mtp', 'guess', 'model'].includes(l.draft?.mode) ? l.draft.mode : 'off';
   $('llamaDraftModel').value = l.draft?.model || '';
   showDraftRow();
   // The full list arrives when the 🦙 Models tab opens; until then keep the saved choice.
@@ -798,7 +1001,7 @@ function showLocalAiSettings(s) {
 async function showLlamaStatus() {
   const st = await window.assistant.localAiStatus();
   const lines = [];
-  lines.push(st.exe ? `✅ llama-server: ${st.exe}` : '⚠️ llama-server not found. In a terminal run: winget install llama.cpp (or click Browse…).');
+  lines.push(st.exe ? `✅ llama-server: ${st.exe}` : '⚠️ llama-server not found. In a terminal run: winget install llama.cpp (or pick it in 🔧 llama-server setup below).');
   if ($('llamaModelsDir').value) lines.push(`📁 ${st.models} model${st.models === 1 ? '' : 's'} in the folder`);
   if (st.server.running) lines.push(`▶️ Started by the app (process ${st.server.pid})`);
   else if (st.up) lines.push('▶️ Running (started outside the app)');
@@ -807,18 +1010,18 @@ async function showLlamaStatus() {
 }
 $('llamaPickModels').addEventListener('click', async () => {
   const dir = await window.assistant.localAiPickModels();
-  if (dir) $('llamaModelsDir').value = dir;
+  if (dir) { $('llamaModelsDir').value = dir; setDirty(true); }
 });
 // The helper-model box only matters for "Helper model".
 function showDraftRow() { $('llamaDraftModelRow').hidden = $('llamaDraft').value !== 'model'; }
 $('llamaDraft').addEventListener('change', showDraftRow);
 $('llamaPickDraft').addEventListener('click', async () => {
   const file = await window.assistant.localAiPickDraft();
-  if (file) $('llamaDraftModel').value = file;
+  if (file) { $('llamaDraftModel').value = file; setDirty(true); }
 });
 $('llamaPickExe').addEventListener('click', async () => {
   const exe = await window.assistant.localAiPickExe();
-  if (exe) $('llamaExe').value = exe;
+  if (exe) { $('llamaExe').value = exe; setDirty(true); }
 });
 $('llamaLog').addEventListener('click', () => window.assistant.localAiOpenLog());
 $('llamaRestart').addEventListener('click', async () => {
@@ -851,6 +1054,7 @@ function progressBar(m) {
   if (m.status !== 'downloading' || !m.progress?.total) return null;
   return el('progress', { max: m.progress.total, value: m.progress.done });
 }
+// Next to Save, so you see it wherever you scrolled to.
 function setModelsStatus(text) { $('modelsStatus').textContent = text || ''; }
 
 async function startDownload(id) {
@@ -868,8 +1072,12 @@ async function useModel(id, job) {
     const key = job === 'quick' ? 'quickModel' : 'fallbackModel';
     await window.assistant.saveSettings({ routing: { ...s.routing, [key]: id } });
     if (job === 'backup') showSwapButton({ ...s, routing: { ...s.routing, [key]: id } });
+    // Same choice in the drop-down, or the next Save would put the old one back.
+    if (job === 'backup') fillModelPicker($('fallbackModel'), id, 'Off');
+    else fillModelPicker($('quickModel'), id, 'Off: always use the model at the top');
   }
   setModelsStatus(`✅ ${id} is now your ${JOB_LABEL[job] || job} model.`);
+  refreshModelsTab();
 }
 
 $('unloadNow').addEventListener('click', async () => {
@@ -940,7 +1148,7 @@ async function refreshModelsTab() {
     rows.push(row);
   }
   $('haveList').replaceChildren(...(rows.length ? rows : [el('p', { className: 'note', textContent: info.up
-    ? 'No models yet. Download one below.' : 'llama.cpp is not running. Check Services → Local AI (Open log shows why).' })]));
+    ? 'No models yet. Download one below.' : 'llama.cpp is not running. Click "Restart llama-server" above ("Open log" shows why it stopped).' })]));
 
   // 📥 Get more models, grouped by job (a model can show under two jobs)
   const groups = ['chat', 'quick', 'vision', 'embed'];
@@ -959,7 +1167,7 @@ async function refreshModelsTab() {
         progressBar(c),
         el('div', { className: 'row left' },
           c.status === 'not downloaded' || c.status === 'incomplete'
-            ? el('button', { type: 'button', textContent: c.status === 'incomplete' ? '▶️ Resume' : '📥 Download', onclick: () => startDownload(c.id) })
+            ? el('button', { type: 'button', disabled: !info.up, title: info.up ? '' : 'llama.cpp has to be running to download', textContent: c.status === 'incomplete' ? '▶️ Resume' : '📥 Download', onclick: () => startDownload(c.id) })
             : null,
           el('a', { href: c.page, target: '_blank', textContent: 'Model page ↗' }),
           el('code', { className: 'note', textContent: c.id })));
@@ -967,11 +1175,14 @@ async function refreshModelsTab() {
     }
   }
   $('getList').replaceChildren(...getRows);
+  $('customDownload').disabled = !info.up;
 
   // 🧠 Memory-search choices
   const embeds = info.suggestions.filter((c) => c.job === 'embed');
   const sel = $('embedRepo');
-  const cur = info.embedRepo;
+  // Keep a choice you made but haven't saved yet (this list refreshes by itself).
+  const cur = sel.dataset.saved === info.embedRepo && sel.value ? sel.value : info.embedRepo;
+  sel.dataset.saved = info.embedRepo;
   sel.replaceChildren(...embeds.map((c) => new Option(`${c.name} (${c.gb} GB)`, c.id)),
     ...(embeds.some((c) => c.id === cur) ? [] : [new Option(cur, cur)]));
   sel.value = cur;
@@ -1004,13 +1215,12 @@ $('customDownload').addEventListener('click', () => {
 });
 $('llamaPickCache').addEventListener('click', async () => {
   const dir = await window.assistant.localAiPickCache();
-  if (dir) $('llamaCache').value = dir;
+  if (dir) { $('llamaCache').value = dir; setDirty(true); }
 });
 $('migrateDone').addEventListener('click', async () => {
   await window.assistant.saveSettings({ ollamaMigration: null });
   $('migrateBox').hidden = true;
 });
-document.querySelector('.tab[data-tab="models"]').addEventListener('click', () => refreshModelsTab());
 
 // ---------- 🎨 Images (ComfyUI) ----------
 
@@ -1081,10 +1291,34 @@ $('googleDisconnect').addEventListener('click', async () => {
   showGoogleStatus(await window.assistant.googleDisconnect());
 });
 
+// "127.0.0.1:9931/" ─► "http://127.0.0.1:9931". '' when it can't be an address.
+function cleanAddress(text) {
+  const t = text.trim().replace(/\/+$/, '');
+  try {
+    const u = new URL(/^https?:\/\//i.test(t) ? t : `http://${t}`);
+    return /^(localhost|\[.+\]|[\w-]+(\.[\w-]+)+)$/i.test(u.hostname) ? u.href.replace(/\/+$/, '') : '';
+  } catch { return ''; }
+}
+// Something can't be saved: keep Settings open, go to that box and say why.
+function showProblem(id, tab, message) {
+  showTab(tab);
+  const box = $(id);
+  const card = box.closest('details');
+  if (card) card.open = true;
+  box.focus();
+  $('settingsNote').textContent = `⚠️ ${message}`;
+}
+const limit = (id, min, max, fallback) => Math.min(max, Math.max(min, Math.round(Number($(id).value) || fallback)));
+
 async function saveSettings(event) {
   event.preventDefault();
+  for (const [id, tab, fallback] of [['llamaUrl', 'models', 'http://127.0.0.1:9931'], ['comfyUrl', 'services', 'http://127.0.0.1:8000']]) {
+    const url = cleanAddress($(id).value || fallback);
+    if (!url) { showProblem(id, tab, `Not saved yet: "${$(id).value}" isn't an address. It looks like ${fallback}`); return; }
+    $(id).value = url;
+  }
   setTimeout(() => window.slash?.refresh(), 500); // switched services change which words light up
-  const { hotkeyOk } = await window.assistant.saveSettings({
+  const { hotkeyOk, settings: saved } = await window.assistant.saveSettings({
     hotkey: $('hotkey').value.trim(),
     startWithWindows: $('startWithWindows').checked,
     llamacpp: {
@@ -1094,8 +1328,8 @@ async function saveSettings(event) {
       cacheDir: $('llamaCache').value.trim(),
       ...($('embedRepo').value ? { embedRepo: $('embedRepo').value } : {}),
       exePath: $('llamaExe').value.trim(),
-      url: $('llamaUrl').value.trim().replace(/\/$/, '') || 'http://127.0.0.1:9931',
-      contextSize: Number($('llamaCtx').value) || 16384,
+      url: $('llamaUrl').value,
+      contextSize: limit('llamaCtx', 2048, 262144, 16384),
       extraArgs: $('llamaExtra').value.trim(),
       draft: { mode: $('llamaDraft').value, model: $('llamaDraftModel').value.trim() }
     },
@@ -1133,7 +1367,7 @@ async function saveSettings(event) {
       timeout: Math.min(120, Math.max(1, Number($('coachTimeout').value) || 30)),
       level: $('coachLevel').value
     },
-    images: { ...(({ folder, ...kept }) => kept)(await window.assistant.imagesInfo()), comfyUrl: $('comfyUrl').value.trim() || 'http://127.0.0.1:8000', freeVram: $('imagesFreeVram').checked },
+    images: { ...(({ folder, ...kept }) => kept)(await window.assistant.imagesInfo()), comfyUrl: $('comfyUrl').value, freeVram: $('imagesFreeVram').checked },
     video: { ...(await window.assistant.getSettings()).video, enabled: $('videoEnabled').checked, quality: $('videoQuality').value,
       seconds: Math.min(5, Math.max(1, Number($('videoSeconds').value) || 4)), gif: $('videoGif').checked },
     codeEditor: $('codeEditor').value,
@@ -1156,12 +1390,17 @@ async function saveSettings(event) {
   applyVoiceButtons();
   savedTheme = editedTheme;
   $('settings').returnValue = 'save';
+  setDirty(false);
   if (!hotkeyOk) {
-    $('settingsNote').textContent = 'Saved, but that shortcut didn\'t work. Try another, like Control+Alt+A.';
+    savedLook = editedLook;
+    showProblem('hotkey', 'general', `Everything else is saved. "${$('hotkey').value}" doesn't work as a shortcut (or another app uses it), so it stays ${saved.hotkey}. Try one like Control+Alt+A.`);
     return;
   }
-  $('settings').close();
+  $('settings').close('save');
   loadModels();
+  statusNote = '✅ Settings saved.';
+  $('buddyStatus').textContent = statusNote;
+  setTimeout(() => { statusNote = ''; if (!busy) $('buddyStatus').textContent = greeting(); }, 2500);
 }
 
 // ---------- Wire up buttons and keys ----------
@@ -1171,8 +1410,8 @@ $('stop').addEventListener('click', stopAnswer);
 $('newChat').addEventListener('click', () => {
   queue = [];
   drawQueue();
-  history = [];
-  showEmpty();
+  if (history.length) writeChat(OLD_CHAT, history); // ↩ can bring it back
+  switchChat([]);
   window.assistant.chatCleared(); // the mini box forgets the old answer too
   inputEl.focus();
 });
@@ -1273,7 +1512,8 @@ window.assistant.onMiniAsk(({ text, files }) => send({ text: text || '', files: 
 
 let buddy;
 let currentCharacter = 'cat';
-const greeting = () => (window.CHARACTERS[currentCharacter] || window.CHARACTERS.cat).greeting;
+let statusNote = ''; // a short note shown instead of the greeting for a moment
+const greeting = () => statusNote || (window.CHARACTERS[currentCharacter] || window.CHARACTERS.cat).greeting;
 
 async function loadBuddy() {
   const s = await window.assistant.getSettings();
@@ -1290,7 +1530,13 @@ async function loadBuddy() {
 }
 let moods = null;
 window.assistant.onBuddyReact((name) => moods?.react(name));
-window.assistant.onBuddyConfig((cfg) => moods?.configure(cfg));
+window.assistant.onBuddyConfig((cfg) => {
+  moods?.configure(cfg);
+  // Resized (Ctrl + wheel) or /focus while Settings is open: show it, or Save would undo it.
+  $('buddyFocus').checked = !!cfg.focus;
+  $('buddySize').value = String(cfg.size || 1);
+  $('buddySizeLabel').textContent = `${Math.round((cfg.size || 1) * 100)}%`;
+});
 inputEl.addEventListener('input', () => moods?.poke()); // typing wakes him up
 window.assistant.onBuddyState(({ state, label, tool }) => {
   buddy?.setState(state);
@@ -1404,7 +1650,9 @@ window.assistant.updateStatus().then(showUpdate);
 
 window.assistant.getSettings().then((s) => window.applyTheme(s.theme));
 loadModels();
-loadBuddy().then(() => { if (!history.length) showEmpty(); });
+history = readChat(CHAT); // 💾 carry on where you left off
+loadBuddy().then(() => { if (!messagesEl.children.length) drawChat(); });
+window.assistant.localAiStatus().then(({ up }) => onAiUpDown(up)).catch(() => {});
 // ⚡ An "event start" action runs when the app opens; with none, 🐱 voice-lines\greet says hi.
 setTimeout(async () => { if (!(await window.assistant.fireAction('event', 'start'))) window.voice.moodCue('greet'); }, 1200);
 inputEl.focus();
@@ -1807,7 +2055,7 @@ $('musicOpen').addEventListener('click', () => window.assistant.musicShow());
 $('musicSignIn').addEventListener('click', () => window.assistant.musicShow());
 
 
-// ---------- Settings → Memory & Speed ----------
+// ---------- Settings → Memory & Answers ----------
 function describeMemory(st) {
   const parts = [];
   if (st.state === 'ready') parts.push(`✅ Index ready: ${st.chunks} pieces from ${st.notes} notes.`);
@@ -1972,7 +2220,7 @@ function fillMemoryTab(s) {
   $('warmUp').checked = s.speed.warmUp;
   $('toolPicking').checked = s.speed.toolPicking !== false;
   fillModelsTab(s);
-  $('modelDevice').value = s.speed.device || 'auto';
+  $('modelDevice').value = s.speed.device === 'ram' ? 'ram' : 'auto'; // an old 'gpu' works the same as 'auto'
   showMemoryStatus();
 }
 
@@ -2054,20 +2302,18 @@ function readMemoryTab() {
       openai: { enabled: $('openaiOn').checked, baseUrl: $('openaiUrl').value.trim() || 'http://127.0.0.1:1234/v1' },
       claude: { enabled: $('claudeOn').checked, effort: $('claudeEffort').value }
     },
-    routing: { quickModel: $('quickModel').value, fallbackModel: $('fallbackModel').value, quickMaxChars: 160 },
+    routing: { quickModel: $('quickModel').value, fallbackModel: $('fallbackModel').value },
     memory: {
       enabled: $('memOn').checked,
       autoRecall: $('memRecall').checked,
       indexVault: $('memVault').checked,
-      embedModel: $('memModel').value.trim() || 'embeddinggemma',
-      folder: 'Angry Blob Cat',
-      minScore: 0.4
+      embedModel: $('memModel').value.trim() || 'embeddinggemma'
     },
     speed: {
       keepAlive: $('keepAlive').value === '-1' ? -1 : $('keepAlive').value,
       thinking: $('thinking').value,
       style: $('replyStyle').value,
-      historyLimit: Math.max(6, Number($('historyLimit').value) || 30),
+      historyLimit: limit('historyLimit', 6, 200, 30),
       answerMinutes: $('answerMinutes').value === '' ? 15 : Math.max(0, Math.min(240, Number($('answerMinutes').value) || 0)),
       warmUp: $('warmUp').checked,
       toolPicking: $('toolPicking').checked,

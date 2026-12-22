@@ -15,7 +15,7 @@
 
 .md strong { color: var(--text); font-weight: 650; }
 .md em { color: color-mix(in srgb, var(--text) 85%, var(--accent)); }
-.md a { color: var(--accent); text-decoration: none; border-bottom: 1px dotted var(--accent); }
+.md a { color: color-mix(in srgb, var(--accent) 40%, var(--text)); text-decoration: none; border-bottom: 1px dotted var(--accent); }
 .md a:hover { border-bottom-style: solid; }
 
 .md ul, .md ol { margin: 0.2em 0 0.7em; padding-left: 1.4em; }
@@ -59,13 +59,14 @@
   align-items: center;
   padding: 3px 6px 3px 10px;
   font-size: 11px;
-  color: var(--muted);
+  color: color-mix(in srgb, var(--muted) 70%, var(--text));
   background: color-mix(in srgb, var(--text) 6%, transparent);
   text-transform: lowercase;
 }
 .md .code-head .copy {
   font: inherit;
-  color: var(--muted);
+  min-height: 26px;
+  color: color-mix(in srgb, var(--muted) 70%, var(--text));
   background: transparent;
   border: 1px solid transparent;
   border-radius: 6px;
@@ -101,14 +102,15 @@
 .md th { background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 650; }
 .md tr:nth-child(even) td { background: color-mix(in srgb, var(--text) 3%, transparent); }
 
-/* ---------- code colors (highlight.js), built from the theme ---------- */
-.hljs-comment, .hljs-quote { color: var(--muted); font-style: italic; }
-.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-built_in, .hljs-type { color: var(--accent); }
-.hljs-string, .hljs-regexp, .hljs-addition, .hljs-attribute, .hljs-template-tag { color: color-mix(in srgb, #3ddc97 75%, var(--text)); }
-.hljs-number, .hljs-symbol, .hljs-bullet, .hljs-variable, .hljs-template-variable { color: color-mix(in srgb, #ffb86b 80%, var(--text)); }
-.hljs-title, .hljs-section, .hljs-function .hljs-title, .hljs-title.function_ { color: color-mix(in srgb, #6cb6ff 80%, var(--text)); }
-.hljs-attr, .hljs-property, .hljs-params { color: color-mix(in srgb, var(--buddy-inner, #ff8fb8) 80%, var(--text)); }
-.hljs-meta, .hljs-tag, .hljs-name { color: var(--muted); }
-.hljs-deletion { color: #ff6b6b; }
+/* ---------- code colors (highlight.js), built from the theme ----------
+   (mixed with the text color, so they stay readable on light themes too) */
+.hljs-comment, .hljs-quote { color: color-mix(in srgb, var(--muted) 70%, var(--text)); font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-built_in, .hljs-type { color: color-mix(in srgb, var(--accent) 40%, var(--text)); }
+.hljs-string, .hljs-regexp, .hljs-addition, .hljs-attribute, .hljs-template-tag { color: color-mix(in srgb, #3ddc97 40%, var(--text)); }
+.hljs-number, .hljs-symbol, .hljs-bullet, .hljs-variable, .hljs-template-variable { color: color-mix(in srgb, #ffb86b 38%, var(--text)); }
+.hljs-title, .hljs-section, .hljs-function .hljs-title, .hljs-title.function_ { color: color-mix(in srgb, #6cb6ff 40%, var(--text)); }
+.hljs-attr, .hljs-property, .hljs-params { color: color-mix(in srgb, #ff8fb8 38%, var(--text)); }
+.hljs-meta, .hljs-tag, .hljs-name { color: color-mix(in srgb, var(--muted) 70%, var(--text)); }
+.hljs-deletion { color: color-mix(in srgb, #ff6b6b 40%, var(--text)); }
 .hljs-emphasis { font-style: italic; }
 .hljs-strong { font-weight: bold; }
