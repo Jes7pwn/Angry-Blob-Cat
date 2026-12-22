@@ -114,6 +114,19 @@ function thinkFields(think) {
   return { reasoning_effort: think };
 }
 
+// ---------- 🎲 Sampling (how adventurous the next word may be) ----------
+// Qwen's own advice for Qwen4 and Qwen3.8. It differs with thinking on or off, and thinking can
+// change per message, so it goes with each request instead of in llama-presets.ini.
+// (Without it llama.cpp uses its general defaults: temperature 0.8, top_k 40, min_p 0.05.)
+// Other models get nothing. Flags you typed yourself in "Extra llama-server flags" win.
+const SAMPLING_FLAG = /(^|\s)--(temp|temperature|top-p|top-k|min-p|presence-penalty)(?=[\s=]|$)/;
+function samplingFields(name, think, extraArgs = '') {
+  if (!/qwen-?(4|3\.8)(?![\d.])/i.test(String(name)) || SAMPLING_FLAG.test(String(extraArgs || ''))) return {};
+  return think === 'off'
+    ? { temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0, presence_penalty: 1.5 }
+    : { temperature: 1, top_p: 0.95, top_k: 20, min_p: 0, presence_penalty: 0 };
+}
+
 // ---------- 🧠 Memory search ----------
 async function embed(baseUrl, model, texts) {
   const res = await fetch(`${trim(baseUrl)}/v1/embeddings`, {
@@ -191,4 +204,4 @@ async function remove(baseUrl, model) {
   return true;
 }
 
-module.exports = { health, listModels, listModelInfo, pickModel, resolveModel, thinkFields, embed, load, unloadAll, capsOf, download, pause, remove, usable };
+module.exports = { health, listModels, listModelInfo, pickModel, resolveModel, thinkFields, samplingFields, embed, load, unloadAll, capsOf, download, pause, remove, usable };

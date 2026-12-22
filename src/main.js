@@ -27,6 +27,7 @@ app.setAppUserModelId('com.jes7pwn.desktopassistant'); // groups the taskbar ico
 
 const settings = require('./settings');
 const localAi = require('./localai');
+const llamacpp = require('./llamacpp');
 const llamaServer = require('./local/llama-server');
 const modelErrors = require('./local/model-errors'); // 🩺 "needs a newer llama.cpp" instead of "answered 500"
 const modelSlots = require('./model-slots'); // ⇄ Main + Second model, switch any time
@@ -86,11 +87,11 @@ code.configure(() => settings.load().codeEditor);
 
 // 🎨 Images: before drawing, ask llama.cpp to unload every model on the graphics
 // card. A chat model (~12-22 GB) + Z-Image (~12-19 GB) don't fit in 24 GB together. The model loads again by itself for the next answer.
-// 🧠 Where the chat model runs (Settings → Memory & Speed → "Run the chat model on"):
+// 🧠 Where the chat model runs (Settings → 🦙 Models → "Run the chat model on"):
 //
-//   gpu   graphics card only      fastest
-//   ram   system RAM, on the CPU  slower, the graphics card stays 100% free
-//   auto  graphics card, but RAM while ComfyUI is drawing/animating
+//   auto  graphics card, and the models step aside while ComfyUI draws/animates
+//   ram   system RAM, on the CPU: slower, the graphics card stays 100% free
+//   (gpu  saved by versions before v0.64: works the same as auto)
 //
 // llama.cpp can't switch per answer: RAM mode starts llama-server with 0 GPU layers
 // (src/local/llama-server.js), and "auto" unloads the models while ComfyUI draws.
@@ -528,6 +529,7 @@ ipcMain.handle('models:swap', async (_event, { pick } = {}) => {
   if (!r.ok) return r;
   settings.save(r.changes);
   if (providers.isLocal(s.model)) await localAi.unloadAll(settings.load(), { force: true }).catch(() => {});
+  applyLlamaSettings(s, settings.load()); // ⚡ a speed-up can belong to one chat model only
   for (const w of [win, buddyWin]) w?.webContents.send('models:changed', { main: r.main, second: r.second });
   setTimeout(refreshUsage, 1500);
   return r;
@@ -614,6 +616,13 @@ function hideControlBanner() { if (controlBanner && !controlBanner.isDestroyed()
 // ---------- IPC: requests coming from the chat window ----------
 ipcMain.handle('settings:get', () => settings.load());
 
+// 🦙 llama.cpp settings changed (its folders, memory model, RAM mode, or the chat model a speed-up
+// belongs to): restart llama-server if needed, then check again so the model list follows.
+function applyLlamaSettings(before, next) {
+  if (llamaServer.configKey(before) === llamaServer.configKey(next)) return;
+  llamaServer.applySettings(next).catch(() => {}).finally(() => { aiUp = null; checkAiNow(); });
+}
+
 ipcMain.handle('settings:save', (_event, changes) => {
   const before = settings.load();
   const next = settings.save(changes);
@@ -646,21 +655,20 @@ ipcMain.handle('settings:save', (_event, changes) => {
   }
   // 🖱️ Computer control switched on or off: the Stop hotkey and tray item follow.
   if ('services' in changes && before.services.control !== next.services.control) createTray.refresh?.();
-  // 🦙 llama.cpp settings changed (its folders, memory model, RAM mode…): restart llama-server
-  // if needed, then check again so the model list follows.
-  if ('llamacpp' in changes || 'speed' in changes) {
-    const key = (x) => JSON.stringify([x.llamacpp, x.speed.device === 'ram', x.speed.keepAlive]);
-    if (key(before) !== key(next)) {
-      llamaServer.applySettings(next).catch(() => {}).finally(() => { aiUp = null; checkAiNow(); });
-    }
-  }
+  applyLlamaSettings(before, next);
   // 🧩 Connect or disconnect the MCP tool servers when their switch changes.
   if ('services' in changes && before.services.mcp !== next.services.mcp) {
     if (next.services.mcp) mcp.start().catch(() => {});
     else mcp.stop().then(() => tools.setExternal({}));
   }
-  const ok = registerHotkey(next.hotkey);
-  return { settings: next, hotkeyOk: ok };
+  let ok = registerHotkey(next.hotkey);
+  let saved = next;
+  // A new shortcut that doesn't work: go back to the one that did, instead of having none.
+  if (!ok && next.hotkey !== before.hotkey) {
+    saved = settings.save({ hotkey: before.hotkey });
+    registerHotkey(before.hotkey);
+  } else if (!('hotkey' in changes)) ok = true;
+  return { settings: saved, hotkeyOk: ok };
 });
 
 // ---------- Waiting for llama.cpp ----------
@@ -836,7 +844,7 @@ async function runChat(history, io) {
     actionPrompts = [];
   }
   // ⚡ Only send the services this message is about (src/toolpick.js). The model can ask
-  // for the rest with tools_enable. Settings → Memory & Speed can turn this off.
+  // for the rest with tools_enable. Settings → Memory & Answers can turn this off.
   const active = plug.side ? {}
     : s.speed.toolPicking === false
       ? { ...enabled }
@@ -968,7 +976,7 @@ async function runChat(history, io) {
     }
     return result;
   };
-  // 🔁 Backup model (Settings → Memory & Speed → Models): if the model fails
+  // 🔁 Backup model (Settings → 🦙 Models → Second model): if the model fails
   // (missing, crashed, server off), try the backup once for the rest of this answer.
   // Returns the new spec, or null when there's no (different) backup.
   const switchToBackup = async (err) => {
@@ -1002,7 +1010,7 @@ async function runChat(history, io) {
           if (!next) return null;
           const req = await providers.llamaRequest({ s, spec: next, messages, think: s.speed.thinking });
           if (!req) return null; // a cloud backup: not from the Rust loop
-          return { model: req.body.model, tools: anyTools, stripImages: messages.some((m) => m.images) && !(await providers.canSee(s, next)) };
+          return { model: req.body.model, sampling: llamacpp.samplingFields(req.body.model, s.speed.thinking, s.llamacpp?.extraArgs), tools: anyTools, stripImages: messages.some((m) => m.images) && !(await providers.canSee(s, next)) };
         }
       });
       if (out.finished) return finished(out.content || emptyAnswer(out.strayTool));
@@ -1832,7 +1840,7 @@ async function dashboardStatus() {
     version: app.getVersion(),
     model: s.model,
     localAi: { online, name: localAi.name(s) },
-    device: { gpu: 'Graphics card (GPU)', ram: 'Memory (RAM)', auto: 'Auto' }[s.speed.device] || s.speed.device,
+    device: { gpu: 'Graphics card (GPU)', ram: 'Memory (RAM)', auto: 'Graphics card (GPU)' }[s.speed.device] || s.speed.device,
     busy,
     services: Object.keys(SERVICE_LABELS).filter((k) => k in enabled).map((k) => ({ key: k, label: SERVICE_LABELS[k], on: !!enabled[k] })),
     connections: [

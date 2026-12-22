@@ -14,7 +14,7 @@
 // Sizes are the download in GB. "fits" = fits a 24 GB graphics card with room
 // for chat. A model bigger than your card still works: llama.cpp puts the rest
 // in RAM, it's just slower.
-// Checked on Hugging Face 2026-12-15. Unsloth "UD" quants = their Dynamic quants.
+// Checked on Hugging Face 2026-12-21 (Qwen4-35B-A3B is still the only Qwen4 you can download). Unsloth "UD" quants = their Dynamic quants.
 // ------------------------------------------------------------
 
 const CATALOG = [
@@ -26,7 +26,7 @@ const CATALOG = [
   { id: 'unsloth/gemma-4-26B-A4B-it-GGUF:UD-Q4_K_XL', job: 'chat', name: 'Gemma 4 26B-A4B', gb: 17.0, sees: true, fits: true,
     note: 'Fast, friendly writing, built-in function calling.' },
   { id: 'unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS', job: 'chat', name: 'Qwen4 35B-A3B', gb: 32.0, sees: true, fits: false,
-    note: 'Newest Qwen. Bigger than 24 GB, so part runs in RAM. You already have this one.' },
+    note: 'Newest Qwen, best at tools. Bigger than 24 GB, so part runs in RAM. Has a built-in speed-up (see ⚡ Speed-up). Needs a recent llama.cpp.' },
 
   // ---------- ⚡ Quick (short messages) ----------
   { id: 'unsloth/Qwen3.5-4B-GGUF:UD-Q4_K_XL', job: 'quick', name: 'Qwen3.5 4B', gb: 2.9, sees: true, fits: true,

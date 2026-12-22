@@ -211,7 +211,7 @@ async function describeImage(a, question) {
   if (looked.has(a.id)) return looked.get(a.id);
   const s = ctx.settings.load();
   const model = s.vision.model;
-  if (!model) return '(No vision model is set, so I can\'t see this picture. Pick one in Settings → Services → 👀 Vision.)';
+  if (!model) return '(No vision model is set, so I can\'t see this picture. Pick one in Settings → 🦙 Models → Vision model.)';
   const prompt = 'Describe this picture in detail for an assistant who cannot see it: the subject, setting, style ' +
     '(photo, drawing, 3D, pixel art...), colors, mood, composition, and copy out any text in it exactly. ' +
     'If it is a screenshot of code or an error, copy the code/error text exactly. ' +

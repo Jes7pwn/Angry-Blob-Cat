@@ -25,7 +25,7 @@ const DEFAULTS = {
   //   contextSize how much chat the model reads at once (tokens). More = more memory.
   //   modelsMax   how many models may be loaded together (chat + vision + memory search)
   //   extraArgs   more llama-server flags, e.g. "--flash-attn on"
-  //   draft       ⚡ speed-up: mode 'off' | 'guess' (no download) | 'model' (a small helper .gguf
+  //   draft       ⚡ speed-up: mode 'off' | 'mtp' (built into Qwen4) | 'guess' (no download) | 'model' (a small helper .gguf
   //               or Hugging Face name in `model`). See src/local/llama-server.js
   llamacpp: { url: 'http://127.0.0.1:9931', manage: true, exePath: '', modelsDir: '', cacheDir: '', embedRepo: 'unsloth/embeddinggemma-2-GGUF:Q8_0', contextSize: 16384, modelsMax: 3, extraArgs: '', draft: { mode: 'off', model: '' } },
   model: '',                            // empty = pick the first model llama.cpp has
@@ -53,8 +53,8 @@ const DEFAULTS = {
   //   warmUp       load the model when the app starts
   //   answerMinutes ⏱️ stop an answer that runs longer than this (0 = never; Yes/No time doesn't count). src/timecap.js
   speed: { keepAlive: '30m', thinking: 'low', lastThinking: 'low', historyLimit: 30, answerMinutes: 15, warmUp: true, style: 'normal', device: 'auto', toolPicking: true }, // style: normal | short | caveman; toolPicking: send only the tools a message needs (src/toolpick.js)
-  // device: where the chat model runs. gpu = graphics card (fastest), ram = system RAM on the CPU (slower,
-  // leaves the graphics card free), auto = graphics card, but RAM while ComfyUI is drawing or animating.
+  // device: where the chat model runs. auto = graphics card (steps aside while ComfyUI draws),
+  // ram = system RAM on the CPU (slower, leaves the graphics card free). An old 'gpu' = auto.
   // 🧩 Models (src/providers.js). The default is ALWAYS a local model (llama.cpp).
   //   openai  another OpenAI-compatible server (LM Studio :1234, vLLM :8000)
   //   claude  ☁️ optional cloud model; off until you turn it on and save a key (encrypted in claude-key.bin)
@@ -196,10 +196,28 @@ function settingsPath() {
   return path.join(app.getPath('userData'), 'settings.json');
 }
 
-// Read settings from disk. If the file is missing or broken, use the defaults.
+// ---------- 🛟 A settings file that can't be lost ----------
+//   save ─► the good file is copied to settings.json.bak
+//        ─► the new one is written to settings.json.tmp, then renamed (all or nothing)
+//   load ─► settings.json ─ broken or missing? ─► settings.json.bak ─ also? ─► defaults
+const readJson = (file) => { try { const v = JSON.parse(fs.readFileSync(file, 'utf8')); return isGroup(v) ? v : null; } catch { return null; } };
+const isGroup = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+function write(next) {
+  const file = settingsPath();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  if (readJson(file)) { try { fs.copyFileSync(file, `${file}.bak`); } catch { /* no backup this time */ } }
+  const text = JSON.stringify(next, null, 2);
+  try {
+    fs.writeFileSync(`${file}.tmp`, text);
+    fs.renameSync(`${file}.tmp`, file);
+  } catch { fs.writeFileSync(file, text); } // another program holds the file (virus scanner): write it directly
+}
+
+// Read settings from disk. If the file is missing or broken, use the backup, then the defaults.
 function load() {
   try {
-    const saved = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
+    const saved = readJson(settingsPath()) || readJson(`${settingsPath()}.bak`);
+    if (!saved) return { ...DEFAULTS };
     // "localhost" can mean the IPv6 address ::1 in Node.js, but llama-server listens on
     // 127.0.0.1 by default, so "localhost" can fail even while it runs. Use the number.
     if (saved.llamacpp?.url) saved.llamacpp.url = String(saved.llamacpp.url).replace(/\/\/localhost(?=[:/]|$)/i, '//127.0.0.1');
@@ -210,7 +228,7 @@ function load() {
     if (saved.preview3dGpu !== undefined && !['igpu', 'nvidia'].includes(saved.preview3dGpu)) saved.preview3dGpu = 'igpu';
     // 🔁 Ollama is gone: clean up its names once and save, so this only happens one time.
     if (migrateFromOllama(saved)) {
-      try { fs.writeFileSync(settingsPath(), JSON.stringify(saved, null, 2)); } catch { /* read-only: clean up again next time */ }
+      try { write(saved); } catch { /* read-only: clean up again next time */ }
     }
     // saved values win over defaults; services are merged so new ones get their default
     return { ...DEFAULTS, ...saved, services: { ...DEFAULTS.services, ...(saved.services || {}) },
@@ -247,16 +265,21 @@ function load() {
 }
 
 // Merge new values into the current settings and write them to disk.
+// A group ({ speed: { thinking } }) is merged too, so saving one value never drops its neighbors.
+// Colors and look are whole sets: those are replaced.
+const WHOLE = ['theme', 'look'];
 function save(changes) {
   const before = load();
   const next = { ...before, ...changes };
+  for (const [k, v] of Object.entries(changes)) {
+    if (!WHOLE.includes(k) && isGroup(v) && isGroup(before[k])) next[k] = { ...before[k], ...v };
+  }
   // 💭 Remember the last real thinking level, so /think can go back to it after /nothink.
   if (changes.speed) {
     const t = next.speed.thinking;
     next.speed = { ...next.speed, lastThinking: t && t !== 'off' ? t : (changes.speed.lastThinking || before.speed.lastThinking || 'low') };
   }
-  fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
-  fs.writeFileSync(settingsPath(), JSON.stringify(next, null, 2));
+  write(next);
   return next;
 }
 

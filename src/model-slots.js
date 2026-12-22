@@ -47,7 +47,7 @@ function swap(s, { pick, names = [] } = {}) {
     if (r.error) return { ok: false, error: r.error };
     nextMain = r.id;
   } else {
-    if (!second) return { ok: false, error: 'No Second model yet. Pick one in ⚙ Settings → Memory & Speed → 🧩 Models (or use the "Second" button in 🦙 Models).' };
+    if (!second) return { ok: false, error: 'No Second model yet. Pick one in ⚙ Settings → 🦙 Models ("⇄ Second" next to a model).' };
     nextMain = second;
   }
   if (nextMain === main) return { ok: false, error: `${short(main)} is already your Main model.` };

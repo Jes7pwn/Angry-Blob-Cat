@@ -183,14 +183,16 @@ function imageUrl(b64) {
   const mime = b64.startsWith('/9j/') ? 'jpeg' : b64.startsWith('UklGR') ? 'webp' : b64.startsWith('R0lGOD') ? 'gif' : 'png';
   return `data:image/${mime};base64,${b64}`;
 }
-function toOpenAI(messages) {
+// reasoning: also send back what the model thought before each tool call (llama.cpp only).
+// Qwen4 uses it to carry on where it was, instead of thinking everything through again.
+function toOpenAI(messages, { reasoning = false } = {}) {
   return withIds(messages).map((m) => {
     if (m.images?.length) {
       return { role: m.role, content: [{ type: 'text', text: String(m.content ?? '') },
         ...m.images.map((b64) => ({ type: 'image_url', image_url: { url: imageUrl(String(b64)) } }))] };
     }
     if (m.role === 'assistant' && m.tool_calls?.length) {
-      return { role: 'assistant', content: m.content || '', tool_calls: m.tool_calls.map((c) => ({
+      return { role: 'assistant', content: m.content || '', ...(reasoning && m.thinking ? { reasoning_content: m.thinking } : {}), tool_calls: m.tool_calls.map((c) => ({
         id: c.id, type: 'function', function: { name: c.function.name, arguments: JSON.stringify(argsObject(c.function.arguments)) }
       })) };
     }
@@ -222,6 +224,8 @@ const effortFix = new Map();
 // "reasoning_effort "medium" is not supported by the chat template, supported levels: low, high, xhigh"
 // → the closest level it does take (medium → high, else low), or '' to send none.
 function closestEffort(wanted, errorText) {
+  // Thinking off: never swap it for a real level (enable_thinking: false still goes along).
+  if (String(wanted).toLowerCase() === 'none') return '';
   const m = /supported levels?:\s*([a-z, ]+)/i.exec(String(errorText));
   if (!m) return '';
   const ok = m[1].split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
@@ -235,12 +239,18 @@ function closestEffort(wanted, errorText) {
   return '';
 }
 
+// The request both the Node and the Rust chat loop send, before tools are added.
+const llamaBody = (s, name, messages, think) => ({
+  model: name, messages: toOpenAI(messages, { reasoning: true }), stream: true,
+  ...llamacpp.samplingFields(name, think, s.llamacpp?.extraArgs), ...llamacpp.thinkFields(think)
+});
+
 async function chatLlamaCpp({ s, name, messages, tools, knownTools, onToken, signal, think }) {
-  const body = { model: name, messages: toOpenAI(messages), stream: true, ...llamacpp.thinkFields(think) };
+  const body = llamaBody(s, name, messages, think);
   const fixKey = `${name}|${body.reasoning_effort || ''}`;
   if (effortFix.has(fixKey)) {
     const level = effortFix.get(fixKey);
-    if (level) body.reasoning_effort = level; else { delete body.reasoning_effort; delete body.chat_template_kwargs; }
+    if (level) body.reasoning_effort = level; else delete body.reasoning_effort;
   }
   if (tools?.length) body.tools = tools;
   // 🦀 Tauri preview: Rust posts, reads the stream, hides/rescues written tool calls
@@ -258,7 +268,7 @@ async function chatLlamaCpp({ s, name, messages, tools, knownTools, onToken, sig
     if (!/reason|think|template/i.test(text)) throw new Error(`llama.cpp answered ${res.status}: ${text}`);
     const level = closestEffort(body.reasoning_effort, text);
     effortFix.set(fixKey, level); // remembered until the app restarts: no more failed first tries
-    if (level) body.reasoning_effort = level; else { delete body.reasoning_effort; delete body.chat_template_kwargs; }
+    if (level) body.reasoning_effort = level; else delete body.reasoning_effort;
     res = await post();
   }
   if (!res.ok) throw new Error(`llama.cpp answered ${res.status}: ${await res.text()}`);
@@ -270,7 +280,7 @@ async function chatLlamaCpp({ s, name, messages, tools, knownTools, onToken, sig
 async function llamaRequest({ s, spec, messages, think }) {
   const { provider, name } = parseSpec(await routeSpec(s, spec));
   if (provider !== 'llamacpp') return null;
-  return { url: llamaUrl(s), body: { model: name, messages: toOpenAI(messages), stream: true, ...llamacpp.thinkFields(think) } };
+  return { url: llamaUrl(s), body: llamaBody(s, name, messages, think) };
 }
 
 // ---------- 🛟 Tool calls written as plain text ----------
@@ -440,7 +450,7 @@ const hasServerFallback = (name) => /^claude-(fable-5|opus-5|sonnet-5-5)/.test(n
 let AnthropicSDK = null;
 async function chatClaude({ s, name, messages, tools, onToken, signal }) {
   const key = readKey('claude');
-  if (!key) throw new Error('No Claude API key is saved. Add one in Settings → Memory & Speed → Models.');
+  if (!key) throw new Error('No Claude API key is saved. Add one in Settings → 🦙 Models → Other servers and Claude.');
   AnthropicSDK = AnthropicSDK || require('@anthropic-ai/sdk').default;
   const client = new AnthropicSDK({ apiKey: key });
   const { system, messages: msgs } = toClaude(messages);

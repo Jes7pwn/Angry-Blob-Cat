@@ -136,6 +136,7 @@ pub async fn run(chats: &Chats, h: &SharedHost, a: Value) -> R {
                     return Err(e);
                 }
                 body["model"] = pick["model"].clone();
+                set_sampling(&mut body, &pick["sampling"]);
                 if pick["stripImages"].as_bool() == Some(true) {
                     strip_images(&mut body);
                 }
@@ -161,7 +162,12 @@ pub async fn run(chats: &Chats, h: &SharedHost, a: Value) -> R {
                 json!({ "id": cid, "type": "function", "function": { "name": c["function"]["name"], "arguments": args_text(&c["function"]["arguments"]) } })
             })
             .collect();
-        push(&mut body, json!({ "role": "assistant", "content": reply["content"].as_str().unwrap_or(""), "tool_calls": calls }));
+        let mut said = json!({ "role": "assistant", "content": reply["content"].as_str().unwrap_or(""), "tool_calls": calls });
+        // What it thought before the call goes back too, so Qwen4 carries on where it was.
+        if let Some(t) = reply["thinking"].as_str().filter(|t| !t.is_empty()) {
+            said["reasoning_content"] = json!(t);
+        }
+        push(&mut body, said);
         for call in &calls {
             let ask = h.ask("chat-tool", json!({ "id": id, "call": { "id": call["id"], "name": call["function"]["name"], "arguments": args_object(&json!(call["function"]["arguments"])) } }));
             let result = tokio::select! { r = ask => r?, _ = stopped(&mut rx) => return Err(ABORTED.into()) };
@@ -300,11 +306,21 @@ impl Drop for Finally {
     }
 }
 
+/// The backup model gets its own sampling, not the first model's (src/llamacpp.js samplingFields).
+fn set_sampling(body: &mut Value, sampling: &Value) {
+    let Some(obj) = body.as_object_mut() else { return };
+    for k in ["temperature", "top_p", "top_k", "min_p", "presence_penalty"] {
+        match sampling.get(k) {
+            Some(v) if !v.is_null() => obj.insert(k.into(), v.clone()),
+            _ => obj.remove(k),
+        };
+    }
+}
+
 fn set_effort(body: &mut Value, level: &str) {
     if let Some(obj) = body.as_object_mut() {
         if level.is_empty() {
-            obj.remove("reasoning_effort");
-            obj.remove("chat_template_kwargs");
+            obj.remove("reasoning_effort"); // "enable_thinking": false stays, so Off stays off
         } else {
             obj.insert("reasoning_effort".into(), json!(level));
         }
@@ -313,6 +329,9 @@ fn set_effort(body: &mut Value, level: &str) {
 
 /// "…supported levels: low, high, xhigh" → the closest level it does take (one up first), or "".
 pub fn closest_effort(wanted: &str, error_text: &str) -> String {
+    if wanted.eq_ignore_ascii_case("none") {
+        return String::new(); // thinking off is never swapped for a real level
+    }
     let low = error_text.to_lowercase();
     let Some(at) = low.find("supported level") else { return String::new() };
     let rest = &low[at..];
@@ -712,10 +731,24 @@ mod tests {
     }
 
     #[test]
+    fn off_stays_off_and_backup_gets_its_own_sampling() {
+        let mut body = json!({ "reasoning_effort": "none", "chat_template_kwargs": { "enable_thinking": false }, "temperature": 0.7, "presence_penalty": 1.5 });
+        set_effort(&mut body, "");
+        assert!(body.get("reasoning_effort").is_none());
+        assert_eq!(body["chat_template_kwargs"]["enable_thinking"], false);
+        set_sampling(&mut body, &json!({ "temperature": 1 }));
+        assert_eq!(body["temperature"], 1);
+        assert!(body.get("presence_penalty").is_none());
+        set_sampling(&mut body, &json!({}));
+        assert!(body.get("temperature").is_none());
+    }
+
+    #[test]
     fn closest_effort_matches_node() {
         let t = "reasoning_effort \"medium\" is not supported by the chat template, supported levels: low, high, xhigh";
         assert_eq!(closest_effort("medium", t), "high");
         assert_eq!(closest_effort("max", t), "xhigh");
+        assert_eq!(closest_effort("none", t), "");
         assert_eq!(closest_effort("minimal", t), "low");
         assert_eq!(closest_effort("medium", "template error without a list"), "");
     }

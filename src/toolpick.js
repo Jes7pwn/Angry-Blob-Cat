@@ -17,7 +17,7 @@
 //        the model can call  tools_enable { service: "github" }
 //        and gets those tools in the next round.
 //
-// Turn it off in Settings → Memory & Speed → "Send only the tools a message needs".
+// Turn it off in Settings → Memory & Answers → "Send only the tools a message needs".
 // ------------------------------------------------------------
 
 // Always offered (when switched on): small, and useful for almost any question.
