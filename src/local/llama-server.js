@@ -189,6 +189,45 @@ function cacheEnv(cfg = {}) {
   return { LLAMA_CACHE: fs.existsSync(hub) ? hub : dir };
 }
 
+// ---------- 🩹 Repair a blank refs\main ----------
+// Each download has a tiny text file that says which folder the model is in:
+//
+//   models--unsloth--Qwen4…\refs\main            "3260a77d6f04…"  (40 letters and digits)
+//   models--unsloth--Qwen4…\snapshots\3260a77…\  the .gguf files
+//
+// If the PC crashes while that file is being saved, it can end up full of zero bytes.
+// llama.cpp then skips the model, although its big files are fine. The folder's name IS
+// the missing text, so we write it back. Only when it's certain:
+//   refs\main is there but blank  AND  exactly one snapshot folder has a .gguf in it.
+const COMMIT = /^[0-9a-f]{40}$/i;
+function hasGguf(dir, depth = 3) {
+  return fs.readdirSync(dir, { withFileTypes: true }).some((e) => {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) return depth > 0 && hasGguf(p, depth - 1);
+    return /\.gguf$/i.test(e.name) && !/^mmproj/i.test(e.name) && fs.statSync(p).size > 0;
+  });
+}
+// Returns the repaired model folders' names.
+function repairRefs(cfg = {}) {
+  const cache = cacheEnv(cfg).LLAMA_CACHE;
+  const fixed = [];
+  let names = [];
+  try { names = cache ? fs.readdirSync(cache).filter((n) => n.startsWith('models--')) : []; } catch { /* no such folder */ }
+  for (const name of names) {
+    try {
+      const ref = path.join(cache, name, 'refs', 'main');
+      if (/[^\0\s]/.test(fs.readFileSync(ref, 'utf8'))) continue; // has text: not ours to touch
+      const snaps = path.join(cache, name, 'snapshots');
+      const good = fs.readdirSync(snaps).filter((c) => COMMIT.test(c) && hasGguf(path.join(snaps, c)));
+      if (good.length !== 1) continue;
+      fs.writeFileSync(ref, good[0], { flush: true }); // flush: on the disk before we go on
+      fixed.push(name);
+    } catch { /* no refs\main, or a folder we can't read or write: leave it */ }
+  }
+  if (fixed.length) console.log(`[llama] repaired a blank refs/main: ${fixed.join(', ')}`);
+  return fixed;
+}
+
 function args(s, presetFile) {
   const cfg = s.llamacpp || {};
   const u = new URL(cfg.url || DEFAULT_URL);
@@ -298,6 +337,7 @@ async function startChat(s) {
     lastError = 'llama-server was not found. Install llama.cpp (in a terminal: winget install llama.cpp) or pick llama-server.exe in Settings → 🦙 Models → llama-server setup.';
     return { ok: false, ours: false, message: lastError };
   }
+  repairRefs(cfg); // before the start: llama-server reads its download folder only once
   const presetFile = path.join(userDataDir, 'llama-presets.ini');
   fs.mkdirSync(userDataDir, { recursive: true });
   fs.writeFileSync(presetFile, presetText(s));
@@ -339,6 +379,6 @@ async function applySettings(s) {
 }
 
 module.exports = {
-  configure, findExe, isFolder, scanModels, presetText, configKey, draftSettings, draftPreset, cacheEnv, args, keepAliveSeconds, start, stop, restart, applySettings, status,
+  configure, findExe, isFolder, scanModels, presetText, configKey, draftSettings, draftPreset, cacheEnv, repairRefs, args, keepAliveSeconds, start, stop, restart, applySettings, status,
   embedUrl, embedArgs, ensureEmbed, embedStatus
 };
