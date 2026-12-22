@@ -10,6 +10,7 @@
 //                                                    │
 //        "unknown model architecture: 'nemochonk'" ──┼─► "Your llama.cpp is too old…"
 //        "failed to open GGUF file" / "no such file" ┼─► "The download is missing or didn't finish…"
+//        "failed to load model ''"                   ┼─► "llama.cpp can't find its file. Restart…"
 //        "invalid magic" / "not a gguf"              ┼─► "That file isn't a GGUF model…"
 //        "out of memory" / "failed to allocate"      ┼─► "Not enough graphics memory…"
 //        nothing we know                             └─► the original error, unchanged
@@ -21,6 +22,11 @@ const UPDATE_LLAMA = 'Update llama.cpp: download the newest Windows zip from git
 
 // Each rule: a pattern for the log line, and the message (can use the match).
 const RULES = [
+  {
+    // llama.cpp knows the model's name but found no file for it, so it tried to load ''.
+    re: /failed to load model,? ''|exactly one out metadata, path_model/i,
+    msg: (_m, model) => `${model}: llama.cpp knows the name but can't find its file. Quit the cat from the tray and start it again: it repairs a damaged download record by itself. Still failing? Then the model isn't in your download folder: download it again in Settings → 🦙 Models.`
+  },
   {
     re: /unknown model architecture:\s*'([^']+)'/i,
     msg: (m, model) => `${model} needs a newer llama.cpp. Yours doesn't know "${m[1]}" models yet. ${UPDATE_LLAMA}`
