@@ -732,7 +732,8 @@ ipcMain.handle('models:list', async () => localAi.listModels());
 ipcMain.handle('localai:status', async () => {
   const s = settings.load();
   return { up: await localAi.online(s), server: llamaServer.status(),
-    exe: llamaServer.findExe(s.llamacpp), models: llamaServer.scanModels(s.llamacpp?.modelsDir).length };
+    exe: llamaServer.findExe(s.llamacpp), models: llamaServer.scanModels(s.llamacpp?.modelsDir).length,
+    modelsDir: s.llamacpp?.modelsDir || '', modelsDirFound: llamaServer.isFolder(s.llamacpp?.modelsDir) };
 });
 ipcMain.handle('localai:restart', async () => {
   const s = settings.load();

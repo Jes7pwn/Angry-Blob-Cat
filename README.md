@@ -534,7 +534,7 @@ The list lives in `src/local/model-catalog.js`.
 | Setting | What it does |
 |---|---|
 | Download folder | Where downloads go. A Hugging Face cache folder (with `hub` inside, like `D:\hf-cache`) works |
-| Your own models folder | Optional `.gguf` files. A folder inside it = one model (a vision model + its `mmproj`, or a split model) |
+| Your own models folder | Optional `.gguf` files. A folder inside it = one model (a vision model + its `mmproj`, or a split model). If the folder is missing, the app skips it and says so |
 | llama-server.exe | Found by itself; **Browse…** to pick a CUDA build |
 | Context size | How much chat the model reads at once. More = more graphics memory |
 | Extra flags | Used for **every** model. Any other llama-server flag, for example `--flash-attn on` |

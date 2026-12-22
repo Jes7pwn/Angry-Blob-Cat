@@ -60,6 +60,7 @@ const path = require('path');
 const procs = require('./procs'); // starts/stops the servers (Node, or Rust in the Tauri preview)
 const llamacpp = require('../llamacpp');
 const catalog = require('./model-catalog');
+const { serverReason, readTail } = require('./model-errors');
 
 const isWin = process.platform === 'win32';
 const DEFAULT_URL = 'http://127.0.0.1:9931'; // llama-server's own default port
@@ -94,8 +95,13 @@ function findExe(cfg = {}) {
 //   Qwen3-8B-Q4_K_M.gguf               ─► "Qwen3-8B-Q4_K_M"
 //   gemma-3-4b-it/ (gguf + mmproj-…)   ─► "gemma-3-4b-it"   (folder = one model)
 //   mmproj-….gguf on its own           ─► skipped (it's the "eyes", not a model)
+// Is it a folder that exists right now? llama-server quits at once when --models-dir is
+// missing (for example a Hugging Face "snapshots" folder after that model was deleted or updated).
+function isFolder(dir) {
+  try { return fs.statSync(dir).isDirectory(); } catch { return false; }
+}
 function scanModels(dir) {
-  if (!dir || !fs.existsSync(dir)) return [];
+  if (!dir || !isFolder(dir)) return [];
   const out = [];
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     if (e.isFile() && /\.gguf$/i.test(e.name) && !/^mmproj/i.test(e.name)) {
@@ -125,7 +131,9 @@ function draftSettings(s) {
   const d = s.llamacpp?.draft || {};
   const mode = DRAFT_MODES.includes(d.mode) ? d.mode : 'off';
   const model = String(d.model || '').trim().replace(/^"|"$/g, '');
-  return { mode: mode === 'model' && !model ? 'off' : mode, model };
+  // An mmproj file is a model's "eyes", never a helper: loading it as one would fail.
+  const usable = model && !/(^|[\\/])mmproj[^\\/]*$/i.test(model);
+  return { mode: mode === 'model' && !usable ? 'off' : mode, model };
 }
 // Helpers that llama.cpp recognises by itself (they read the big model's insides).
 const SMART_DRAFT = /mtp|dflash|dspark|eagle|lilicorr/i;
@@ -185,7 +193,7 @@ function args(s, presetFile) {
   const cfg = s.llamacpp || {};
   const u = new URL(cfg.url || DEFAULT_URL);
   const a = ['--host', u.hostname, '--port', u.port || '9931', '--models-preset', presetFile, '--models-max', String(cfg.modelsMax || 2)];
-  if (cfg.modelsDir) a.push('--models-dir', cfg.modelsDir);
+  if (isFolder(cfg.modelsDir)) a.push('--models-dir', cfg.modelsDir); // missing = start without it
   // Extra flags you typed yourself, e.g. "--flash-attn on -fit on". Quotes keep spaces together.
   const extra = String(cfg.extraArgs || '').match(/"[^"]*"|\S+/g) || [];
   return a.concat(extra.map((x) => x.replace(/^"|"$/g, '')));
@@ -193,7 +201,13 @@ function args(s, presetFile) {
 
 // Settings that need a restart when they change.
 // A speed-up sits in the chat model's section, so a new chat model can need a restart too.
-const configKey = (s) => JSON.stringify([s.llamacpp, s.speed?.device === 'ram', s.speed?.keepAlive, draftPreset(s)]);
+const configKey = (s) => JSON.stringify([s.llamacpp, s.speed?.device === 'ram', s.speed?.keepAlive, draftPreset(s), isFolder(s.llamacpp?.modelsDir)]);
+
+// A server ended by itself: say why (its own error line), not just "code 1".
+function stoppedText(who, code, logFile) {
+  const why = serverReason(readTail(logFile));
+  return why ? `${who} stopped: ${why}` : `${who} stopped (code ${code}). Open log shows its last messages.`;
+}
 
 const isOurs = () => !!child && child.exitCode === null;
 function status() {
@@ -259,7 +273,7 @@ async function ensureEmbedNow(s) {
   }
   embedKey = embedConfigKey(s);
   embedChild.on('error', (err) => { embedError = `The memory-search server could not start: ${err.message}`; });
-  embedChild.on('exit', (code) => { if (code) embedError = `The memory-search server stopped (code ${code}). See ${logFile}`; });
+  embedChild.on('exit', (code) => { if (code) embedError = stoppedText('The memory-search server', code, logFile); });
   return { ok: true, message: 'Starting (the first time it downloads ~300 MB).' };
 }
 
@@ -297,13 +311,13 @@ async function startChat(s) {
   }
   startedKey = configKey(s);
   child.on('error', (err) => { lastError = `llama-server could not start: ${err.message}`; });
-  child.on('exit', (code) => { if (code) lastError = `llama-server stopped (code ${code}). See ${logFile}`; });
+  child.on('exit', (code) => { if (code) lastError = stoppedText('llama-server', code, logFile); });
 
   for (let i = 0; i < 60 && isOurs(); i++) {
     await sleep(500);
     if (await llamacpp.health(url).catch(() => false)) return { ok: true, ours: true, message: 'Started.' };
   }
-  return { ok: false, ours: isOurs(), message: lastError || `llama-server did not answer yet. See ${logFile}` };
+  return { ok: false, ours: isOurs(), message: lastError || 'llama-server did not answer yet. Open log shows what it is doing.' };
 }
 
 // Stop the server we started (and the model processes it started under it).
@@ -325,6 +339,6 @@ async function applySettings(s) {
 }
 
 module.exports = {
-  configure, findExe, scanModels, presetText, configKey, draftSettings, draftPreset, cacheEnv, args, keepAliveSeconds, start, stop, restart, applySettings, status,
+  configure, findExe, isFolder, scanModels, presetText, configKey, draftSettings, draftPreset, cacheEnv, args, keepAliveSeconds, start, stop, restart, applySettings, status,
   embedUrl, embedArgs, ensureEmbed, embedStatus
 };
