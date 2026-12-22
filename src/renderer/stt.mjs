@@ -19,6 +19,10 @@ const ortDir = new URL('../../node_modules/onnxruntime-web/dist/', import.meta.u
 
 env.allowLocalModels = false;
 env.useBrowserCache = false;
+// We hand over the engine files ourselves (loadModel below). Without this line,
+// Transformers.js copies the engine into a blob: address first, and our
+// Content-Security-Policy blocks code from blob: ("no available backend found").
+env.useWasmCache = false;
 env.backends.onnx.wasm.numThreads = 1; // simpler and reliable inside Electron
 env.backends.onnx.wasm.proxy = false;
 
