@@ -1002,7 +1002,8 @@ async function showLlamaStatus() {
   const st = await window.assistant.localAiStatus();
   const lines = [];
   lines.push(st.exe ? `✅ llama-server: ${st.exe}` : '⚠️ llama-server not found. In a terminal run: winget install llama.cpp (or pick it in 🔧 llama-server setup below).');
-  if ($('llamaModelsDir').value) lines.push(`📁 ${st.models} model${st.models === 1 ? '' : 's'} in the folder`);
+  if (st.modelsDir && !st.modelsDirFound) lines.push(`⚠️ Your own models folder is gone, so it's skipped: ${st.modelsDir}\nEmpty that box in 🔧 llama-server setup below, or pick another folder.`);
+  else if (st.modelsDir) lines.push(`📁 ${st.models} model${st.models === 1 ? '' : 's'} in your own models folder`);
   if (st.server.running) lines.push(`▶️ Started by the app (process ${st.server.pid})`);
   else if (st.up) lines.push('▶️ Running (started outside the app)');
   if (st.server.error) lines.push(`❌ ${st.server.error}`);
@@ -1308,6 +1309,7 @@ function showProblem(id, tab, message) {
   box.focus();
   $('settingsNote').textContent = `⚠️ ${message}`;
 }
+const isEyesFile = (p) => /(^|[\\/])mmproj[^\\/]*$/i.test(p.trim());
 const limit = (id, min, max, fallback) => Math.min(max, Math.max(min, Math.round(Number($(id).value) || fallback)));
 
 async function saveSettings(event) {
@@ -1316,6 +1318,10 @@ async function saveSettings(event) {
     const url = cleanAddress($(id).value || fallback);
     if (!url) { showProblem(id, tab, `Not saved yet: "${$(id).value}" isn't an address. It looks like ${fallback}`); return; }
     $(id).value = url;
+  }
+  if ($('llamaDraft').value === 'model' && isEyesFile($('llamaDraftModel').value)) {
+    showProblem('llamaDraftModel', 'models', 'Not saved yet: an mmproj file is the part that sees pictures, not a helper model. Pick another file, or set Speed-up to Off.');
+    return;
   }
   setTimeout(() => window.slash?.refresh(), 500); // switched services change which words light up
   const { hotkeyOk, settings: saved } = await window.assistant.saveSettings({

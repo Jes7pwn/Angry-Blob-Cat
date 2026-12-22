@@ -72,6 +72,18 @@ function diagnose(logText, model) {
   return '';
 }
 
+// Why did llama-server itself quit? Its error lines look like
+//   "0.00.173.919 E srv  server_run_r: failed to initialize router models: error: '…' does not exist"
+// We show the newest one without the time and function name. '' = no error line.
+function serverReason(logText) {
+  for (const line of String(logText || '').split(/\r?\n/).reverse()) {
+    if (HARMLESS.test(line)) continue;
+    const m = /^(?:[\d.]+\s+)?E\s+(?:\S+\s+)?(?:\w+:\s+)?(.+)$/.exec(line.trim());
+    if (m) return m[1].trim().slice(0, 300);
+  }
+  return '';
+}
+
 // Only the end of the log: it grows over a long day.
 function readTail(file, bytes = 256 * 1024) {
   try {
@@ -102,4 +114,4 @@ function explain(err, { model, logFile } = {}) {
   return text;
 }
 
-module.exports = { diagnose, explain, linesForModel, readTail, UPDATE_LLAMA };
+module.exports = { diagnose, explain, linesForModel, readTail, serverReason, UPDATE_LLAMA };
