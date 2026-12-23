@@ -24,9 +24,9 @@
 (() => {
   // Which mood each tool shows while it runs.
   const TOOL_MOODS = [
-    [/^(gmail_read|drive_read|obsidian_read|pc_read_file|web_fetch|obsidian_list_notes|obsidian_tasks|tasks_list|calendar_list_events|gmail_search)$/, 'reading'],
+    [/^(gmail_read|drive_read|obsidian_read|pc_read_file|web_fetch|obsidian_list_notes|obsidian_tasks|tasks_list|calendar_list_events|gmail_search|page_preview_read)$/, 'reading'],
     [/search/, 'detective'],
-    [/^code_(write|edit)/, 'typing'],
+    [/^(code_(write|edit)|page_preview_(show|edit))/, 'typing'],
     [/^(code_make_folder|code_open_in_editor|pc_system_info|pc_open|pc_list_folder|pc_allowed_folders)$/, 'tinkering'],
     [/^music_/, 'vibing'],
     [/^(draw_image|animate_image)$/, 'painting'],

@@ -651,7 +651,7 @@ every message the model gets ONE text:
    The index updates every 15 minutes (changed notes only). Without the embedding model, it falls back to word search.
 4. **Speed (Settings → 🦙 Models and Memory & Answers):** keep the model loaded (30 min), thinking **Low**, send only the newest 30 messages, and warm the model up at start.
    - **⏱️ Stop an answer after 15 minutes** (v0.45): a stuck model or tool can't hang the cat anymore. Time waiting for your Yes/No doesn't count. 0 = never. Tests of local models found the same small job can take 1 minute in one run and 21 in another, so a limit is a safety net.
-5. **💭 Thinking:** *Off*, *Low*, *Medium*, *High* or *Model's default*. Works with gpt-oss, Qwen (like `qwen3.8`), DeepSeek and other models that think before answering. **Off** answers right away and is the fastest. gpt-oss can't fully stop thinking, so it uses Low instead. Switch it quickly with **`/nothink`** and **`/think`**. `/think` goes back to your last level, and `/think high` picks a level. If a model doesn't understand levels (only on/off), or can't think at all, the app notices and adjusts by itself.
+5. **💭 Thinking:** *Off*, *Low*, *Medium*, *High*, *Extra high* (for hard jobs, Qwen4) or *Model's default*. Works with gpt-oss, Qwen (like `qwen3.8`), DeepSeek and other models that think before answering. **Off** answers right away and is the fastest. gpt-oss can't fully stop thinking, so it uses Low instead. Switch it quickly with **`/nothink`** and **`/think`**. `/think` goes back to your last level, and `/think high` picks a level. If a model doesn't understand levels (only on/off), or can't think at all, the app notices and adjusts by itself.
 
    ```
    /nothink ──► answers right away ⚡      /think ──► thinks first, then answers 💭
@@ -752,6 +752,33 @@ Turn it on: ⚙ Settings → Services → **🧊 3D previews** (on by default). 
 Safety: the window is sandboxed, has no Node.js and **no internet** (a Content-Security-Policy blocks every outside address), can't navigate away, and can only read the one file you asked for (and the textures next to it) inside your allowed folders. Big files: up to 200 MB.
 
 **Which graphics chip draws it?** Settings → Services → 🧊 3D previews. The default is the **built-in graphics** in your CPU (Radeon / Intel), so the NVIDIA card's memory stays free for the model.
+
+### 🌐 Live web pages
+
+> **Quick tip:** type `/think xhigh`, then ask *"make a ray-marched black hole in WebGL with mass and tilt sliders"*. Type `/think low` afterwards for fast everyday answers.
+
+<img src="docs/images/page-preview.png" width="560" alt="A live page preview: a black hole drawn with WebGL, a panel with Mass, Tilt and Glow sliders, and the toolbar: Reload, Full, Save, Code">
+
+```
+ you: "make a fluid simulation with sliders"
+   │
+   ▼
+ model writes one full web page ──► page_preview_show { title, html }
+   │                                    │ saved in  Documents\Angry Blob Cat 3D\Pages
+   ▼                                    ▼
+ fixes only the broken part ◄── errors (with line numbers), shader errors,
+ page_preview_edit              blocked links, speed, "is it blank?"
+   │
+   ▼
+ 🌐 the page runs live:  ⟲ Reload · ⛶ Full · 💾 Save · { } Code
+```
+
+1. **Make one:** ask for anything visual: shaders, particles, three.js worlds, canvas games, animated pages.
+2. **Change it:** say what to change ("slower, and more blue"). The model edits the saved page instead of writing it all again.
+3. **Open it again:** *"open my black hole page"*. The version before the last change is next to it as `.html.bak`.
+4. **Slow?** Pick the NVIDIA card in "Draw 3D with" and restart the app. It shares memory with the model.
+
+Safety: the page runs in a locked box: no internet, no files, no pop-ups and no way to reach the app. three.js (with its add-ons, like bloom) comes from inside the app, so links to the usual three.js download sites still work. Other online libraries and fonts are blocked, and the model is told. The 🦀 Tauri preview can't take the "is it blank?" picture yet.
 
 ---
 
@@ -1670,6 +1697,7 @@ flowchart TB
 | `src/video.js` | 🎬 Videos/GIFs with Wan 2.2 in ComfyUI (picture → video, words → video) |
 | `src/learn.js` | 🧮 Calculator (mathjs), currency, 🃏 spaced-repetition flashcards |
 | `src/preview3d.js` + `src/preview3d/` | 🧊 3D preview windows: locked-down `abc3d://` window, three.js viewer, scene code and 3D files |
+| `src/pagepreview.js` + `src/preview3d/page*` | 🌐 Live web pages in a locked iframe: runs the model's page, collects its errors and speed, edits it |
 | `src/local/blender.js` + `src/local/blender-runner.py` | 🧱 Hidden Blender: finds blender.exe, runs scripts on the workshop .blend, exports .glb for the viewer |
 | `src/meshy.js` | ☁️ Meshy AI: text/picture to 3D, waits for the job, downloads the .glb into the 3D folder |
 | `src/local/desk.js` | 👀 Screenshot → vision, clipboard, open apps, media keys, ⏰ PC reminders |
@@ -1719,6 +1747,7 @@ flowchart TB
 18. ✅ 3D previews, ✥ Edit, hidden Blender and Meshy
 19. ✅ RAM / VRAM readout, 💤 unload, live Obsidian check, tool calls written as text
 20. ✅ Your own Piper voice and the "Hey cat" wake word
+21. ✅ Live web pages with WebGL, that the model can fix by itself
 
 **Next (proposed)**
 

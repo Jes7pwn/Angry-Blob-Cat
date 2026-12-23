@@ -120,6 +120,11 @@ function buildSystemPrompt(s, enabled, allowed = enabled) {
       'full file content instead of only showing it in a code block. Then offer to open it with code_open_in_editor ' +
       '(or pc_open for an .html file in the browser). The user is asked to approve each write.';
   }
+  if (enabled.preview3d) {
+    text += '\n\nYou CAN run a whole web page in a live window with page_preview_show. For anything visual or interactive (WebGL, shaders, ' +
+      'simulations, three.js scenes with controls, canvas games, animated pages), call it with the complete html instead of showing the code ' +
+      'or using code_write_file, unless the user names a folder. If it reports errors, fix them with page_preview_edit until it runs clean, then answer.';
+  }
   if (enabled.music) {
     text += '\n\nYou can play music on YouTube Music with music_play, and pause, skip or change the volume with music_control. ' +
       'When the user asks for music, just play it (no need to ask first). After playing, say the song name in one short line.';

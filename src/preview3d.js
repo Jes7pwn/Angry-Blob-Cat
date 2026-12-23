@@ -10,6 +10,9 @@
 //   2. preview_3d_file   it OPENS a 3D file from your allowed PC folders
 //                        (.glb .gltf .obj .stl .ply .fbx .3mf)
 //
+// Whole web pages (sliders, shaders, canvas) are src/pagepreview.js. It uses this
+// file's window, private address and graphics chip choice.
+//
 // You can also drop a 3D file onto any preview window yourself.
 //
 //   ┌──────────── model ────────────┐
@@ -70,6 +73,8 @@ const fileTokens = new Map();       // token -> folder of a file the cat was ask
 const saveTokens = new Map();       // token -> where ✥ moved objects are saved (Blender workshop)
 const MAX_EDIT_BYTES = 512 * 1024;
 let handlerReady = false;
+const areas = new Map();            // abc3d://app/<area>/... pages another file serves (src/pagepreview.js)
+function serveArea(name, fn) { areas.set(name, fn); } // fn(['rest', 'of', 'path']) -> Response
 
 function configure(options) { ctx = { ...ctx, ...options }; }
 
@@ -88,7 +93,7 @@ function checkFile(p) {
 // Makes abc3d:// behave like a normal secure website origin.
 function registerScheme() {
   protocol.registerSchemesAsPrivileged([
-    { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }
+    { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }
   ]);
 }
 
@@ -234,24 +239,36 @@ function previewSession() {
       const page = viewerPage();
       return new Response(page.html, { headers: { 'content-type': MIME['.html'], 'content-security-policy': page.csp } });
     }
+    const [area, ...rest] = url.host === 'app' ? url.pathname.split('/').filter(Boolean).map((x) => decodeURIComponent(x)) : [];
+    if (areas.has(area) && request.method === 'GET') {
+      try { return await areas.get(area)(rest); } catch { return new Response('Not found', { status: 404 }); }
+    }
     const file = resolveRequest(request.url);
     if (!file) return new Response('Not allowed', { status: 403 });
     try {
       const data = await fs.promises.readFile(file);
-      return new Response(data, { headers: { 'content-type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream' } });
+      const headers = { 'content-type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream' };
+      // A live page runs in a locked iframe with no address of its own, so it needs this to import
+      // three.js. Only our library folders: never the files you opened.
+      if (area === 'three' || area === 'addons') headers['access-control-allow-origin'] = '*';
+      return new Response(data, { headers });
     } catch {
       return new Response('Not found', { status: 404 });
     }
   });
-  // No camera, mic, notifications... nothing.
-  ses.setPermissionRequestHandler((_wc, _p, cb) => cb(false));
-  ses.setPermissionCheckHandler(() => false);
+  // No camera, mic, notifications... nothing. Only full screen and holding the mouse (for games).
+  const fine = (p) => p === 'fullscreen' || p === 'pointerLock';
+  ses.setPermissionRequestHandler((_wc, p, cb) => cb(fine(p)));
+  ses.setPermissionCheckHandler((_wc, p) => fine(p));
+  // The page rules (CSP) already block the internet. This is the second lock.
+  ses.webRequest?.onBeforeRequest?.({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (_d, cb) => cb({ cancel: true }));
   return ses;
 }
 
 // ---------- The window ----------
 
-function openWindow(title) {
+// live: a page that animates by itself, so keep its real speed when it's behind another window.
+function openWindow(title, { icon = '🧊', live = false } = {}) {
   while (windows.length >= MAX_WINDOWS) {
     const old = windows.shift();
     if (old && !old.isDestroyed()) old.close();
@@ -261,7 +278,7 @@ function openWindow(title) {
     height: 680,
     minWidth: 360,
     minHeight: 280,
-    title: `🧊 ${title} · Angry Blob Cat`,
+    title: `${icon} ${title} · Angry Blob Cat`,
     icon: ctx.icon,
     autoHideMenuBar: true,
     backgroundColor: '#15161c',
@@ -271,6 +288,7 @@ function openWindow(title) {
       sandbox: true,
       nodeIntegration: false,
       webSecurity: true,
+      backgroundThrottling: !live,
       spellcheck: false
     }
   });
@@ -293,11 +311,12 @@ function openWindow(title) {
   return w;
 }
 
-function loadViewer(w) {
+const loadViewer = (w) => loadPage(w, `viewer.html?gpu=${gpuChoice}`);
+function loadPage(w, address) {
   return new Promise((resolve, reject) => {
     w.webContents.once('did-finish-load', resolve);
     w.webContents.once('did-fail-load', (_e, _code, desc) => reject(new Error(`the 3D window did not load (${desc})`)));
-    w.loadURL(`${SCHEME}://app/viewer.html?gpu=${gpuChoice}`);
+    w.loadURL(`${SCHEME}://app/${address}`);
   });
 }
 
@@ -318,12 +337,12 @@ async function gpuReport() {
 }
 
 // Ask the page to do something, wait for its answer { ok, error, info }.
-async function inPage(w, call) {
+async function inPage(w, call, name = 'preview') {
   // viewer.js loads as a module (three.js is big), so give it time: a busy PC
   // running a 26B model can be slow. boot.js answers instead if it failed.
   for (let i = 0; i < 200; i++) {
     if (w.isDestroyed()) throw new Error('the 3D window was closed.');
-    if (await w.webContents.executeJavaScript('!!(window.preview && window.preview.ready)', true).catch(() => false)) break;
+    if (await w.webContents.executeJavaScript(`!!(window.${name} && window.${name}.ready)`, true).catch(() => false)) break;
     await sleep(100);
   }
   try {
@@ -391,7 +410,7 @@ async function showFile({ path: p, title, onSave } = {}) {
 
 function closeAll() {
   for (const w of windows.splice(0)) if (!w.isDestroyed()) w.close();
-  return 'Closed every 3D preview window.';
+  return 'Closed every preview window.';
 }
 
-module.exports = { configure, checkFile, registerScheme, applyGpuChoice, setWindowsGpuPreference, windowsGpuValue, normalizeGpu, showScene, showFile, closeAll, cleanCode, handleEdits, _saveTokens: saveTokens, resolveRequest, contentPolicy, FORMATS, SCHEME };
+module.exports = { serveArea, openWindow, loadPage, inPage, configure, checkFile, registerScheme, applyGpuChoice, setWindowsGpuPreference, windowsGpuValue, normalizeGpu, showScene, showFile, closeAll, cleanCode, handleEdits, _saveTokens: saveTokens, resolveRequest, contentPolicy, FORMATS, SCHEME };

@@ -47,7 +47,7 @@ const DEFAULTS = {
   memory: { enabled: true, folder: 'Angry Blob Cat', autoRecall: true, indexVault: true, embedModel: 'embeddinggemma', minScore: 0.4 },
   // ⚡ Speed
   //   keepAlive    keep the chat model loaded this long after answering (no reload wait)
-  //   thinking     'off' | 'low' | 'medium' | 'high' | 'default' (gpt-oss, Qwen and other thinking models; see llamacpp.js thinkFields)
+  //   thinking     'off' | 'low' | 'medium' | 'high' | 'xhigh' | 'default' (gpt-oss, Qwen and other thinking models; see llamacpp.js thinkFields)
   //   lastThinking the level /think goes back to after /nothink
   //   historyLimit only send the newest N messages of a long chat
   //   warmUp       load the model when the app starts
