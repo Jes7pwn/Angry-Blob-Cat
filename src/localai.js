@@ -113,12 +113,13 @@ async function visionStatus(s = load()) {
 }
 
 // 👀 Ask a model that can see about one picture (base64). Returns its answer text.
-async function describe({ model, prompt, imageB64, keepAlive }, s = load()) {
+// images: more than one picture at once (base64). imageB64: just one.
+async function describe({ model, prompt, imageB64, images = [imageB64], keepAlive }, s = load()) {
   const { spec } = await pickVision(model === undefined ? s : { ...s, vision: { ...s.vision, model } });
   if (!spec) throw new Error('not found: no model that can see pictures');
   const reply = await providers.chat({
     s, spec, keepAlive, think: 'off', onToken: () => {},
-    messages: [{ role: 'user', content: prompt, images: [imageB64] }]
+    messages: [{ role: 'user', content: prompt, images }]
   });
   return reply.content;
 }

@@ -30,7 +30,7 @@
     [/^(code_make_folder|code_open_in_editor|pc_system_info|pc_open|pc_list_folder|pc_allowed_folders)$/, 'tinkering'],
     [/^music_/, 'vibing'],
     [/^(draw_image|animate_image)$/, 'painting'],
-    [/^(image_look|screen_look)$/, 'detective'],   // 👀 looking at a picture or your screen
+    [/^(image_look|screen_look|page_preview_look)$/, 'detective'],   // 👀 looking at a picture or your screen
     [/^code_run_/, 'typing'],
     [/^(math_calculate|currency_convert)$/, 'tinkering'],
     [/^flashcard_/, 'reading'],                       // 🐍 running Python

@@ -77,6 +77,16 @@ function pick(enabled, userTexts = []) {
   return picked;
 }
 
+// The switched-on services whose tools are named in a text, like a skill's steps ("page_preview_look").
+function named(enabled, text, serviceOf) {
+  const found = {};
+  for (const word of new Set(String(text || '').match(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g))) {
+    const service = serviceOf(word);
+    if (service && enabled[service]) found[service] = true;
+  }
+  return found;
+}
+
 // Switched on, but not sent this time.
 function leftOut(enabled, picked) {
   return Object.keys(enabled).filter((s) => enabled[s] && !picked[s]);
@@ -100,4 +110,4 @@ function enableToolDefinition(missing) {
   };
 }
 
-module.exports = { pick, leftOut, enableToolDefinition, CORE, KEYWORDS };
+module.exports = { pick, named, leftOut, enableToolDefinition, CORE, KEYWORDS };

@@ -123,7 +123,8 @@ function buildSystemPrompt(s, enabled, allowed = enabled) {
   if (enabled.preview3d) {
     text += '\n\nYou CAN run a whole web page in a live window with page_preview_show. For anything visual or interactive (WebGL, shaders, ' +
       'simulations, three.js scenes with controls, canvas games, animated pages), call it with the complete html instead of showing the code ' +
-      'or using code_write_file, unless the user names a folder. If it reports errors, fix them with page_preview_edit until it runs clean, then answer.';
+      'or using code_write_file, unless the user names a folder. If it reports errors, fix them with page_preview_edit until it runs clean, then answer. ' +
+      'When looks matter, SEE it with page_preview_look and fix the worst problem before you answer.';
   }
   if (enabled.music) {
     text += '\n\nYou can play music on YouTube Music with music_play, and pause, skip or change the volume with music_control. ' +
