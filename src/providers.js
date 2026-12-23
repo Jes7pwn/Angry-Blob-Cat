@@ -27,6 +27,7 @@
 const fs = require('fs');
 const path = require('path');
 const llamacpp = require('./llamacpp');
+const fitchat = require('./fitchat'); // ✂️ a long chat is cut to the model's Context size
 const rust = require('./host/rust'); // the Tauri preview: Rust streams llama.cpp answers
 
 let electron = null;
@@ -171,6 +172,9 @@ const argsObject = (a) => {
   if (a && typeof a === 'object') return a;
   try { return JSON.parse(a || '{}'); } catch { return {}; }
 };
+// Arguments the model just wrote. Broken JSON stays text, so the tool check can say what's wrong
+// (src/toolargs.js) instead of running the tool with nothing filled in.
+const argsOrText = (a) => { try { return JSON.parse(a || '{}'); } catch { return a; } };
 const trimUrl = (u) => String(u || '').replace(/\/+$/, '');
 
 // ---------- Provider: OpenAI-compatible server (LM Studio, vLLM, Jan…) ----------
@@ -245,8 +249,15 @@ const llamaBody = (s, name, messages, think) => ({
   ...llamacpp.samplingFields(name, think, s.llamacpp?.extraArgs), ...llamacpp.thinkFields(think)
 });
 
-async function chatLlamaCpp({ s, name, messages, tools, knownTools, onToken, onToolWriting, signal, think }) {
+async function chatLlamaCpp(opts) {
+  const { s, name, messages, tools, think, onFit } = opts;
   const body = llamaBody(s, name, messages, think);
+  // ✂️ Too long for the Context size? The oldest messages stay out (src/fitchat.js).
+  return fitchat.ask({ s, name, messages: body.messages, tools, onFit,
+    post: (fitted) => postLlamaCpp({ ...opts, body: { ...body, messages: fitted } }) });
+}
+
+async function postLlamaCpp({ s, name, body, tools, knownTools, onToken, onToolWriting, signal }) {
   const fixKey = `${name}|${body.reasoning_effort || ''}`;
   if (effortFix.has(fixKey)) {
     const level = effortFix.get(fixKey);
@@ -382,12 +393,14 @@ async function readOpenAIStream(stream, onToken = () => {}, onToolWriting = () =
   let content = '';
   let thinking = '';
   const calls = []; // by index: { id, name, args }
+  let promptTokens = 0; // how long the prompt really was (llama.cpp says so at the end)
   const handle = (line) => {
     if (!line.startsWith('data:')) return;
     const data = line.slice(5).trim();
     if (!data || data === '[DONE]') return;
     const part = JSON.parse(data);
     if (part.error) throw new Error(part.error.message || String(part.error));
+    if (part.timings) promptTokens = (part.timings.prompt_n || 0) + (part.timings.cache_n || 0);
     const delta = part.choices?.[0]?.delta || {};
     const think = delta.reasoning_content || delta.reasoning;
     if (think) thinking += think;
@@ -409,8 +422,8 @@ async function readOpenAIStream(stream, onToken = () => {}, onToolWriting = () =
     while ((nl = buffer.indexOf('\n')) >= 0) { handle(buffer.slice(0, nl).trim()); buffer = buffer.slice(nl + 1); }
   }
   handle(buffer.trim());
-  const toolCalls = calls.filter(Boolean).map((c) => ({ id: c.id || undefined, function: { name: c.name, arguments: argsObject(c.args) } }));
-  return { content, thinking, toolCalls };
+  const toolCalls = calls.filter(Boolean).map((c) => ({ id: c.id || undefined, function: { name: c.name, arguments: argsOrText(c.args) } }));
+  return { content, thinking, toolCalls, ...(promptTokens ? { promptTokens } : {}) };
 }
 
 // ---------- Provider: ☁️ Claude (Anthropic, optional) ----------

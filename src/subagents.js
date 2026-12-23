@@ -64,7 +64,7 @@ function pickModel(s, which, current) {
 // Arguments from the model (object or JSON text) → { tasks: [...], model }
 function parseArgs(args) {
   let a = args || {};
-  if (typeof a === 'string') { try { a = JSON.parse(a); } catch { a = { tasks: [a] }; } }
+  if (typeof a === 'string') { try { a = JSON.parse(a); } catch { a = /^\s*[{[]/.test(a) ? {} : { tasks: [a] }; } } // half a JSON text isn't a task
   let tasks = a.tasks ?? a.task ?? [];
   if (typeof tasks === 'string') tasks = [tasks];
   tasks = (Array.isArray(tasks) ? tasks : []).map((t) => String(t || '').trim()).filter(Boolean);

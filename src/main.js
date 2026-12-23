@@ -38,6 +38,7 @@ const toolpick = require('./toolpick');
 const plugins = require('./plugins');
 const skills = require('./skills');
 const timecap = require('./timecap');
+const fitchat = require('./fitchat');
 const providers = require('./providers');
 const mcp = require('./mcp');
 const control = require('./local/control');
@@ -939,6 +940,13 @@ async function runChat(history, io) {
     io.onTool?.(label);
     setBuddyState('thinking', `${label}…`, name);
   };
+  // ✂️ The chat was too long for the model's Context size: say once what was left out (src/fitchat.js).
+  let saidFit = false;
+  const onFit = (info) => {
+    if (saidFit) return;
+    saidFit = true;
+    io.onTool?.(fitchat.chip(info));
+  };
   // Every switched-on tool's name: a written tool call for one of these still runs (see providers.withRescue).
   const knownTools = () => tools.definitions(enabled).map((d) => d.function.name);
   // Out of tool rounds: the last tool result says so, so the model answers in words instead of
@@ -1039,6 +1047,12 @@ async function runChat(history, io) {
         round: (n) => (anyTools && n < MAX_TOOL_ROUNDS
           ? { tools: offeredTools(enabled, active), known: knownTools() }
           : { tools: null, note: anyTools ? lastRoundNote : '' }),
+        fit: ({ model, messages: list, tools: offered, error, sent }) => {
+          const out = fitchat.prepare({ s, name: model, messages: list, tools: offered, error, sent });
+          if (!out.dropped && !out.shortened) return null;
+          onFit(out);
+          return { messages: out.messages };
+        },
         tool: (call) => runToolCall({ id: call.id, function: { name: call.name, arguments: call.arguments } }),
         backup: async (error) => {
           const next = await switchToBackup(Object.assign(new Error(error), { name: 'Error' }));
@@ -1066,7 +1080,8 @@ async function runChat(history, io) {
         keepAlive: s.speed.keepAlive,
         think: s.speed.thinking,
         onToken,
-        onToolWriting
+        onToolWriting,
+        onFit
       });
       let reply;
       try {

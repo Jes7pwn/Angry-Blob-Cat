@@ -11,6 +11,7 @@
 //   main.js runChat ─► runAnswer() ─► op chat.run   (Rust runs the tool rounds)
 //        Rust asks back: chat-round  ─► which tools to offer this round
 //                        chat-tool   ─► run this tool call, give its result
+//                        chat-fit    ─► is it too long for the Context size? the shorter messages, or null
 //                        chat-backup ─► the model failed: the backup model, or null
 // ------------------------------------------------------------
 
@@ -55,6 +56,10 @@ async function answer(kind, data) {
     if (!r || Array.isArray(r)) return { tools: r || null };
     return { tools: r.tools || null, known: r.known || [], note: r.note || '' };
   }
+  if (kind === 'chat-fit') {
+    if (!a.fit) return null;
+    try { return a.fit(data) || null; } catch (err) { return { error: err.message }; } // the plain "doesn't fit" message
+  }
   if (kind === 'chat-tool') return String(await a.tool(data.call));
   if (kind === 'chat-backup') return (await a.backup(data.error)) || null;
   throw new Error(`unknown ask ${kind}`);
@@ -62,13 +67,14 @@ async function answer(kind, data) {
 
 // The whole answer, tool rounds included, run by Rust. Resolves { content, finished }.
 //   round(n)      → tool definitions to offer (or null), or { tools, known, note }
+//   fit(data)     → { messages } that fit the Context size, or null (data: model, messages, tools, error, sent)
 //   tool(call)    → the tool's result text      call = { id, name, arguments }
 //   backup(error) → { model, tools, stripImages } or null
-function runAnswer({ url, body, maxRounds, onToken = () => {}, round, tool, backup = async () => null, signal }) {
+function runAnswer({ url, body, maxRounds, onToken = () => {}, round, tool, fit, backup = async () => null, signal }) {
   if (signal?.aborted) return Promise.reject(abortError());
   const id = nextId++;
   tokenSinks.set(id, onToken);
-  answers.set(id, { round, tool, backup });
+  answers.set(id, { round, tool, fit, backup });
   return new Promise((resolve, reject) => {
     const onAbort = () => { host.call('chat.cancel', { id }).catch(() => {}); reject(abortError()); };
     signal?.addEventListener('abort', onAbort, { once: true });
