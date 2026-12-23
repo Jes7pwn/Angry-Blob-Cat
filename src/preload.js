@@ -121,6 +121,7 @@ contextBridge.exposeInMainWorld('assistant', {
   onMiniAsk: (callback) => ipcRenderer.on('mini:ask', (_event, data) => callback(data)),
   onMiniClear: (callback) => ipcRenderer.on('mini:clear', () => callback()),
   chatCleared: () => ipcRenderer.invoke('chat:cleared'),
+  deleteSavedChats: () => ipcRenderer.invoke('chat:deleteSaved'), // 🗑️ asks first; { ok, files }
   onScoot: (callback) => ipcRenderer.on('buddy:scoot', (_event, data) => callback(data)),
 
   // Obsidian and PC folders

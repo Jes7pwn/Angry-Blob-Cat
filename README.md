@@ -697,6 +697,7 @@ every message the model gets ONE text:
 4. **Speed (Settings → 🦙 Models and Memory & Answers):** keep the model loaded (30 min), thinking **Low**, send only the newest 30 messages, and warm the model up at start.
    - **⏱️ Stop an answer after 15 minutes** (v0.45): a stuck model or tool can't hang the cat anymore. Time waiting for your Yes/No doesn't count. 0 = never. Tests of local models found the same small job can take 1 minute in one run and 21 in another, so a limit is a safety net.
    - **✂️ Long chats always fit** (v0.69): when a chat is bigger than the model's **Context size**, the oldest messages are left out of what's sent, then very long texts are shortened. A chip says so: "✂️ Long chat: left out 6 older messages". Your saved chat doesn't change. See it often? Raise **Context size** in 🦙 Models, or tick **Send only the tools a message needs** (every tool switched on takes a lot of room).
+   - **✂️ Cut-off answers say so** (v0.70): when the model runs out of room halfway, the answer ends with "Cut off here" and a **▶ Keep going** button.
 5. **💭 Thinking:** *Off*, *Low*, *Medium*, *High*, *Extra high* (for hard jobs, Qwen4) or *Model's default*. Works with gpt-oss, Qwen (like `qwen3.8`), DeepSeek and other models that think before answering. **Off** answers right away and is the fastest. gpt-oss can't fully stop thinking, so it uses Low instead. Switch it quickly with **`/nothink`** and **`/think`**. `/think` goes back to your last level, and `/think high` picks a level. If a model doesn't understand levels (only on/off), or can't think at all, the app notices and adjusts by itself.
 
    ```
@@ -1623,10 +1624,11 @@ flowchart LR
 2. **Asks Yes/No** before drafts, events, tasks, notes, file writes, Python, Blender scripts, Meshy jobs, forgetting memories (it shows which ones), MCP tools that change things, and every computer-control click or keypress.
 3. It **never sends email** (drafts only), and it can't delete files.
 4. **Checks a tool's inputs first** (v0.69): broken, missing or wrong inputs go back to the model to fix, and never reach a tool or its Yes/No pop-up.
-5. File tools stay inside the folders you allowed. Paths that try to escape are refused.
-6. Edited files are backed up first to `%APPDATA%\desktop-assistant\backups`.
-7. Keys and sign-ins (Google, GitHub, Discord, Claude, Meshy) are encrypted with Windows' own protection, never in `settings.json`.
-8. Answers are cleaned (DOMPurify) before they're shown, so a web page can't run scripts in the app. What tools and MCP servers return is treated as information, never as orders.
+5. **Your chats** are saved only on this PC, as plain text in the app's own data folder: the chat on screen (newest 200 messages) and the one before it. **Settings → Memory & Answers → 🗑️ Delete saved chats** removes both, plus the copies of files you attached (those also go by themselves after 30 days).
+6. File tools stay inside the folders you allowed. Paths that try to escape are refused.
+7. Edited files are backed up first to `%APPDATA%\desktop-assistant\backups`.
+8. Keys and sign-ins (Google, GitHub, Discord, Claude, Meshy) are encrypted with Windows' own protection, never in `settings.json`.
+9. Answers are cleaned (DOMPurify) before they're shown, so a web page can't run scripts in the app. What tools and MCP servers return is treated as information, never as orders.
 
 ---
 
@@ -1693,6 +1695,7 @@ npm start
 
 - `npm run check` checks every JS file for syntax errors.
 - `npm test` runs the smoke tests (every tool, the folder fence, tool picking, providers, MCP, computer control helpers).
+- `npm run test:e2e` (Linux) opens the real app window with a stand-in for llama-server and checks a whole chat: follow-ups, tools, bad inputs, long chats, errors, deleting chats. GitHub runs it on every pull request.
 - `npm run dist` builds the installer into `dist` (needs Windows).
 
 ### How it works

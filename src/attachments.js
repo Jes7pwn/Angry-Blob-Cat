@@ -79,6 +79,19 @@ function cleanOld() {
   saveIndex();
 }
 
+// 🗑️ "Delete saved chats": every copy goes. Your own files are never touched.
+function deleteAll() {
+  const dir = storeDir();
+  let n = 0;
+  for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (!f.isFile() || f.name === 'index.json') continue;
+    try { fs.unlinkSync(path.join(dir, f.name)); n++; } catch { /* in use: cleanOld gets it later */ }
+  }
+  index = {};
+  saveIndex();
+  return n;
+}
+
 // ---------- Getting text out of files ----------
 
 const cut = (text) => (text.length > MAX_TEXT_CHARS
@@ -281,5 +294,5 @@ async function expand(message, { onLook = () => {}, native = false } = {}) {
 
 module.exports = {
   configure, addFile, addImage, addExistingImage, get, lastImage, setLastImage, extractText, expand, describeImage,
-  kindOf, cleanOld, TEXT_EXT, IMAGE_EXT, MAX_TEXT_CHARS
+  kindOf, cleanOld, deleteAll, TEXT_EXT, IMAGE_EXT, MAX_TEXT_CHARS
 };

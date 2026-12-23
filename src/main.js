@@ -324,6 +324,17 @@ ipcMain.handle('mini:send', (_event, text, files = []) => {
 // "New" chat in the big window: the mini box forgets the old answer too.
 ipcMain.handle('chat:cleared', () => buddyWin?.webContents.send('mini:clear'));
 
+// 🗑️ Settings → Memory & Answers → "Delete saved chats". The chats are kept by the window
+// (renderer.js); here we ask first and delete the copies of files you attached.
+ipcMain.handle('chat:deleteSaved', async () => {
+  const ok = await askUser('Delete your saved chats?\n\nThis removes the chat on screen, the last chat you could bring back, ' +
+    'and the copies of files you attached. It can\'t be undone.\n\nMemories, notes and pictures you asked me to remember stay.', { defaultNo: true });
+  if (!ok) return { ok: false };
+  const files = attachments.deleteAll();
+  buddyWin?.webContents.send('mini:clear');
+  return { ok: true, files };
+});
+
 // ---------- Roaming: the cat scoots around when it's bored ----------
 //
 //   every 8-20 s, if: roaming is on, cat is showing, mini chat closed,
@@ -956,10 +967,13 @@ async function runChat(history, io) {
   const emptyAnswer = (stray) => (stray
     ? `😾 I tried to use one more tool (${stray}) but ran out of steps for this message. Say "keep going" and I'll carry on.`
     : '');
-  const finished = (text) => {
+  // ✂️ The answer ran out of room halfway (llama.cpp: finish_reason "length"): say so, or it looks finished.
+  const cutNote = '✂️ *Cut off here: I ran out of room for this answer. Say "keep going" and I\'ll carry on.*';
+  const finished = (answer, cut = false) => {
+    const text = cut ? `${answer}\n\n${cutNote}`.trim() : answer;
     buddyWin?.webContents.send('mini:done', { text });
     if (io.from !== 'discord') alerts.replyFinished((PERSONAS[s.character] || PERSONAS.cat).name, text);
-    return { ok: true, text };
+    return { ok: true, text, ...(cut ? { cut: true } : {}) };
   };
   // One tool call the model asked for: run it and give back the result text.
   const runToolCall = async (call) => {
@@ -1062,7 +1076,7 @@ async function runChat(history, io) {
           return { model: req.body.model, sampling: llamacpp.samplingFields(req.body.model, s.speed.thinking, s.llamacpp?.extraArgs), tools: anyTools, stripImages: messages.some((m) => m.images) && !(await providers.canSee(s, next)) };
         }
       });
-      if (out.finished) return finished(out.content || emptyAnswer(out.strayTool));
+      if (out.finished) return finished(out.content || (out.cut ? '' : emptyAnswer(out.strayTool)), out.cut);
       buddyWin?.webContents.send('mini:done', { text: '' });
       return { ok: true, text: '' };
     }
@@ -1099,7 +1113,7 @@ async function runChat(history, io) {
         reply = await askModel(spec);
       }
 
-      if (reply.toolCalls.length === 0) return finished(reply.content || emptyAnswer(reply.strayTool));
+      if (reply.toolCalls.length === 0) return finished(reply.content || (reply.cut ? '' : emptyAnswer(reply.strayTool)), reply.cut);
 
       // Remember what the model asked for, then run each tool.
       messages.push({ role: 'assistant', content: reply.content, thinking: reply.thinking, tool_calls: reply.toolCalls, ...(reply.raw ? { _raw: reply.raw } : {}) });

@@ -849,6 +849,11 @@
           <label>⏱️ Stop an answer after this many minutes (0 = never; waiting for your Yes/No doesn't count) <input id="answerMinutes" type="number" min="0" max="240" step="1" /></label>
           <label class="check" title="Faster answers on local models. The cat can still ask for the other tools when it needs them."><input type="checkbox" id="toolPicking" /> Send only the tools a message needs</label>
         </fieldset>
+        <fieldset>
+          <legend>💾 Saved chats</legend>
+          <p class="note">Kept only on this PC, as plain text: the chat on screen (newest 200 messages) and the one before it.</p>
+          <div class="row left"><button type="button" id="deleteChats">🗑️ Delete saved chats</button> <span id="deleteChatsNote" class="note"></span></div>
+        </fieldset>
       </section>
 
       <!-- ===== Discord ===== -->

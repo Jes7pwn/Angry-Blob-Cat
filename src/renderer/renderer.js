@@ -587,6 +587,7 @@ async function send(item) {
     if (result.text) reply = result.text;
     window.renderMarkdown(bubble, reply || (result.stopped ? '_(stopped)_' : '_(no reply)_'));
     if (reply) addActions(row, reply);
+    if (result.cut && !side) addKeepGoing(bubble);
     if (reply && !result.stopped) window.voice.speak(reply, { force: !!item?.spoken }); // only if "Read answers aloud" is on, or you asked with the wake word
     if (!side) history.push({ role: 'assistant', content: reply });
     if (pendingNotes.length) { history.push(...pendingNotes); pendingNotes = []; }
@@ -620,6 +621,16 @@ function addRetry(message, item, rows) {
     send(item);
   });
   bubble.append(document.createElement('br'), again);
+}
+
+// ✂️ The answer ran out of room: one click asks for the rest.
+function addKeepGoing(bubble) {
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'retry';
+  more.textContent = '▶ Keep going';
+  more.addEventListener('click', () => { more.remove(); send({ text: 'Keep going from exactly where you stopped.', files: [] }); });
+  bubble.after(more); // not inside: a late redraw of the answer would wipe it
 }
 
 function friendlyError(message) {
@@ -1427,6 +1438,17 @@ $('newChat').addEventListener('click', () => {
   switchChat([]);
   window.assistant.chatCleared(); // the mini box forgets the old answer too
   inputEl.focus();
+});
+// 🗑️ Settings → Memory & Answers → "Delete saved chats" (main.js asks Yes/No first).
+$('deleteChats').addEventListener('click', async () => {
+  const r = await window.assistant.deleteSavedChats();
+  if (!r.ok) { $('deleteChatsNote').textContent = 'Kept.'; return; }
+  queue = [];
+  drawQueue();
+  localStorage.removeItem(OLD_CHAT); // first, so the empty screen doesn't offer "Bring back the last chat"
+  switchChat([]);
+  localStorage.removeItem(CHAT);
+  $('deleteChatsNote').textContent = '✅ Deleted.';
 });
 $('openSettings').addEventListener('click', openSettings);
 // The buddy's click menu → "⚙ Change what a click does…"
