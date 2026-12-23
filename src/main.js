@@ -29,6 +29,7 @@ const settings = require('./settings');
 const localAi = require('./localai');
 const llamacpp = require('./llamacpp');
 const llamaServer = require('./local/llama-server');
+const llamaUpdate = require('./local/llama-update'); // 🔄 newer llama.cpp? one-click update with backup
 const modelErrors = require('./local/model-errors'); // 🩺 "needs a newer llama.cpp" instead of "answered 500"
 const modelSlots = require('./model-slots'); // ⇄ Main + Second model, switch any time
 const subagents = require('./subagents'); // 🤖 helpers: agent_run sends tasks to fresh chats
@@ -786,6 +787,86 @@ ipcMain.handle('localai:pickDraft', async () => {
   return canceled ? '' : filePaths[0];
 });
 ipcMain.handle('localai:pickModels', async () => (await pickFolder('Pick your folder of .gguf models')) || '');
+
+// ---------- 🔄 llama.cpp update check (Settings → 🦙 Models → 🦙 llama.cpp) ----------
+//
+//   2 min after start, then every 6 h: last check > 24 h ago? ─► ask GitHub (src/local/llama-update.js)
+//     newer build that is at least "minAgeDays" old ─► one Windows notification per build
+//   Check now / Update / Undo last update buttons ─► the IPC calls below
+// The last answer is kept in llama-update.json (not settings.json: saving settings can restart llama-server).
+const llamaUpdateFile = () => path.join(app.getPath('userData'), 'llama-update.json');
+function llamaUpdateState() { try { return JSON.parse(fs.readFileSync(llamaUpdateFile(), 'utf8')); } catch { return {}; } }
+function saveLlamaUpdateState(st) { try { fs.writeFileSync(llamaUpdateFile(), JSON.stringify(st, null, 2)); } catch { /* read-only: check again next time */ } }
+function llamaUpdateView(extra = {}) {
+  const s = settings.load();
+  const exe = llamaServer.findExe(s.llamacpp);
+  return { ...llamaUpdateState(), ...extra, prefs: s.llamaUpdates, backup: llamaUpdate.backupInfo(exe), busy: llamaUpdate.isBusy() };
+}
+async function checkLlamaUpdate({ notify = false } = {}) {
+  const s = settings.load();
+  const result = await llamaUpdate.check({ exe: llamaServer.findExe(s.llamacpp), minAgeDays: s.llamaUpdates?.minAgeDays ?? 3 });
+  const st = { ...llamaUpdateState(), lastCheck: new Date().toISOString(), result };
+  if (notify && result.newer && result.latest && st.notified !== result.latest.build) {
+    st.notified = result.latest.build;
+    alerts.notify('🦙 llama.cpp update', `${result.message} Settings → 🦙 Models has an Update button.`);
+  }
+  saveLlamaUpdateState(st);
+  const view = llamaUpdateView();
+  if (win && !win.isDestroyed()) win.webContents.send('llamaupdate:status', view);
+  return view;
+}
+function dailyLlamaUpdateCheck() {
+  const s = settings.load();
+  if (s.llamaUpdates?.check === false || llamaUpdate.isBusy()) return;
+  const last = Date.parse(llamaUpdateState().lastCheck || 0) || 0;
+  if (Date.now() - last < 24 * 60 * 60 * 1000) return;
+  checkLlamaUpdate({ notify: true }).catch(() => {});
+}
+ipcMain.handle('llamaupdate:get', () => llamaUpdateView());
+ipcMain.handle('llamaupdate:check', () => checkLlamaUpdate());
+ipcMain.handle('llamaupdate:prefs', (_e, prefs = {}) => {
+  const days = Math.min(60, Math.max(0, Math.round(Number(prefs.minAgeDays))));
+  settings.save({ llamaUpdates: { check: prefs.check !== false, minAgeDays: Number.isFinite(days) ? days : 3 } });
+  return llamaUpdateView();
+});
+// Both servers stay stopped while files are replaced; afterwards the usual 30-second check takes over.
+const llamaHold = () => llamaServer.hold('llama.cpp is being updated. It starts again by itself in a moment.');
+const llamaRelease = async () => { await llamaServer.hold(''); aiUp = null; await llamaServer.start(settings.load()).catch(() => {}); checkAiNow(); };
+const llamaProgress = (text) => { if (win && !win.isDestroyed()) win.webContents.send('llamaupdate:progress', text); };
+ipcMain.handle('llamaupdate:run', async () => {
+  const s = settings.load();
+  const exe = llamaServer.findExe(s.llamacpp);
+  const { result } = llamaUpdateState();
+  if (!result?.latest) return { ok: false, message: 'Click "Check now" first.' };
+  if (aiUp && !llamaServer.status().running) return { ok: false, message: 'llama-server was started outside the app. Close it first (or tick "Start llama-server for me"), then try again.' };
+  const from = result.installed ? `b${result.installed}` : 'your build';
+  const ok = await askUser(`Update llama.cpp ${from} → ${result.latest.tag}?\n\nllama-server stops for a minute or two while the files are replaced. The old files are kept, so "Undo last update" can put them back.`);
+  if (!ok) return { ok: false, message: 'Not updated.' };
+  try {
+    const r = await llamaUpdate.update({ exe, latest: result.latest, installed: result.installed,
+      stopServers: llamaHold, startServers: llamaRelease, onProgress: llamaProgress });
+    saveLlamaUpdateState({ ...llamaUpdateState(), result: { ...result, installed: r.to, newer: false, message: r.message } });
+    return { ok: true, message: r.message, view: llamaUpdateView() };
+  } catch (err) {
+    if (llamaServer.isHeld()) await llamaRelease();
+    return { ok: false, message: err.message, view: llamaUpdateView() };
+  }
+});
+ipcMain.handle('llamaupdate:undo', async () => {
+  const exe = llamaServer.findExe(settings.load().llamacpp);
+  const b = llamaUpdate.backupInfo(exe);
+  if (!b) return { ok: false, message: 'There is no backup to go back to.' };
+  const ok = await askUser(`Go back to llama.cpp ${b.from ? `b${b.from}` : 'the old build'}?\n\nllama-server stops for a moment.`);
+  if (!ok) return { ok: false, message: 'Kept the new one.' };
+  try {
+    const r = await llamaUpdate.rollback({ exe, stopServers: llamaHold, startServers: llamaRelease });
+    saveLlamaUpdateState({ ...llamaUpdateState(), result: null });
+    return { ok: true, message: r.message, view: llamaUpdateView() };
+  } catch (err) {
+    if (llamaServer.isHeld()) await llamaRelease();
+    return { ok: false, message: err.message, view: llamaUpdateView() };
+  }
+});
 
 // Models plus what each can do (tools, vision, thinking), for the marked drop-down.
 // Includes an OpenAI-compatible server's models and ☁️ Claude, when you turned those on.
@@ -1988,6 +2069,9 @@ app.whenReady().then(() => {
   localAi.configure({ settings });
   llamaServer.configure({ userData: app.getPath('userData') });
   watchAi();
+  // 🔄 Is there a newer llama.cpp? (once a day at most; Settings → 🦙 Models can turn it off)
+  setTimeout(dailyLlamaUpdateCheck, 2 * 60 * 1000);
+  setInterval(dailyLlamaUpdateCheck, 6 * 60 * 60 * 1000);
 
   // Allow the microphone (for voice input) and nothing else.
   const { session } = require('electron');

@@ -1,0 +1,331 @@
+// llama-update.js
+// ------------------------------------------------------------
+// 🔄 Is there a newer llama.cpp? And a safe one-click update.
+//
+// llama.cpp publishes a new build many times a day ("b7412", "b7413", …).
+// Brand-new builds are sometimes broken, so by default we only offer a build
+// that has been out for a few days ("Only builds at least N days old").
+//
+//   your llama-server.exe --version ─► "version: 7412 (3e4bb4c1)"  ─► b7412
+//   GitHub: ggml-org/llama.cpp releases ─► newest build that is
+//        • at least N days old
+//        • has a Windows zip of the SAME kind as yours (CUDA 13, CUDA 12, Vulkan, CPU…)
+//
+//   [Update] ─► download the zip(s) into <llama.cpp folder>\_update
+//            ─► unzip them there (Windows' own tar.exe opens .zip files)
+//            ─► stop llama-server (chat + memory search)
+//            ─► copy every file it replaces into <llama.cpp folder>\_backup\b7412
+//            ─► copy the new files over, start llama-server again, check its version
+//            ─► something went wrong? the old files go back by themselves
+//   [Undo last update] ─► the files in _backup go back
+//
+// Installed with winget? Then winget owns the folder: we only tell you
+// "winget upgrade llama.cpp" (copying files into it would confuse winget).
+// ------------------------------------------------------------
+
+const fs = require('fs');
+const path = require('path');
+const { execFile } = require('child_process');
+
+const RELEASES_URL = 'https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=40';
+const PAGE_URL = 'https://github.com/ggml-org/llama.cpp/releases';
+const DAY = 24 * 60 * 60 * 1000;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- Which build do you have? ----------
+//   "version: 7412 (3e4bb4c1)"  or  "… b7412 …"  ─► 7412   (0 = can't tell)
+function parseBuild(text) {
+  const s = String(text || '');
+  const m = /version:\s*(\d{3,6})\b/i.exec(s) || /\bb(\d{3,6})\b/.exec(s);
+  return m ? Number(m[1]) : 0;
+}
+
+function runVersion(exe) {
+  return new Promise((resolve) => {
+    execFile(exe, ['--version'], { timeout: 20000, windowsHide: true, cwd: path.dirname(exe) },
+      (_err, out, errOut) => resolve(`${out || ''}\n${errOut || ''}`));
+  });
+}
+async function installedBuild(exe, run = runVersion) {
+  if (!exe || !fs.existsSync(exe)) return 0;
+  return parseBuild(await run(exe));
+}
+
+// ---------- Which kind of llama.cpp is it? ----------
+// The DLLs next to llama-server.exe say which Windows zip it came from.
+//   cublas64_13.dll ─► CUDA 13     cublas64_12.dll ─► CUDA 12
+//   ggml-vulkan.dll ─► Vulkan      ggml-hip.dll ─► AMD (HIP)     ggml-sycl.dll ─► Intel (SYCL)
+//   none of these   ─► CPU only
+function flavorOf(files) {
+  const has = (re) => files.some((f) => re.test(f));
+  if (has(/^ggml-cuda\.dll$/i) || has(/^cublas64_\d+\.dll$/i)) {
+    if (has(/^(cublas|cudart)64_12\.dll$/i)) return { kind: 'cuda', major: 12, label: 'CUDA 12 (NVIDIA)' };
+    return { kind: 'cuda', major: 13, label: 'CUDA 13 (NVIDIA)' };
+  }
+  if (has(/^ggml-vulkan\.dll$/i)) return { kind: 'vulkan', label: 'Vulkan' };
+  if (has(/^ggml-hip\.dll$/i)) return { kind: 'hip', label: 'AMD (HIP)' };
+  if (has(/^ggml-sycl\.dll$/i)) return { kind: 'sycl', label: 'Intel (SYCL)' };
+  return { kind: 'cpu', label: 'CPU only' };
+}
+function flavorOfFolder(dir) {
+  try { return flavorOf(fs.readdirSync(dir)); } catch { return flavorOf([]); }
+}
+
+// winget keeps its copy under …\WinGet\Packages\… and links it from …\WinGet\Links.
+const isWinget = (exe) => /[\\/]WinGet[\\/](Packages|Links)[\\/]/i.test(String(exe || ''));
+
+// ---------- Which download fits? ----------
+// Release file names (from llama.cpp's release workflow):
+//   llama-b7412-bin-win-cuda-13.5-x64.zip   +   cudart-llama-bin-win-cuda-13.5-x64.zip (the CUDA DLLs)
+//   llama-b7412-bin-win-vulkan-x64.zip      llama-b7412-bin-win-cpu-x64.zip
+// Returns [{ name, url, size }] (one or two files), or null when that build has none for you.
+function assetsFor(release, flavor) {
+  const list = (release?.assets || []).map((a) => ({ name: a.name, url: a.browser_download_url, size: a.size || 0 }));
+  const find = (re) => list.find((a) => re.test(a.name));
+  if (flavor.kind === 'cuda') {
+    const main = find(new RegExp(`^llama-b\\d+-bin-win-cuda-${flavor.major}(\\.\\d+)*-x64\\.zip$`, 'i'));
+    if (!main) return null;
+    const ver = /cuda-([\d.]+)-x64/i.exec(main.name)[1];
+    const rt = list.find((a) => a.name.toLowerCase() === `cudart-llama-bin-win-cuda-${ver}-x64.zip`);
+    return rt ? [main, rt] : [main];
+  }
+  const re = {
+    vulkan: /^llama-b\d+-bin-win-vulkan-x64\.zip$/i,
+    hip: /^llama-b\d+-bin-win-(hip|rocm)\b.*\.zip$/i,
+    sycl: /^llama-b\d+-bin-win-sycl-x64\.zip$/i,
+    cpu: /^llama-b\d+-bin-win-cpu-x64\.zip$/i
+  }[flavor.kind];
+  const main = re && find(re);
+  return main ? [main] : null;
+}
+
+// The newest build that is old enough and has your kind of zip.
+// Also returns the very newest one, so we can say "newer ones exist but are too fresh".
+function pickRelease(releases, { flavor, minAgeDays = 3, now = Date.now() } = {}) {
+  const usable = (releases || [])
+    .filter((r) => r && !r.draft && !r.prerelease && /^b\d+$/.test(r.tag_name || ''))
+    .map((r) => ({ build: Number(r.tag_name.slice(1)), tag: r.tag_name, date: r.published_at || r.created_at || '', url: r.html_url || PAGE_URL, assets: assetsFor(r, flavor) }))
+    .filter((r) => r.assets)
+    .sort((a, b) => b.build - a.build);
+  const cutoff = now - Math.max(0, Number(minAgeDays) || 0) * DAY;
+  const pick = usable.find((r) => Date.parse(r.date) <= cutoff) || null;
+  return { pick, freshest: usable[0] || null };
+}
+
+async function fetchReleases(fetchFn = fetch) {
+  const res = await fetchFn(RELEASES_URL, {
+    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'angry-blob-cat' },
+    signal: AbortSignal.timeout(20000)
+  });
+  if (res.status === 403 || res.status === 429) throw new Error('GitHub says "too many checks" right now. Try again in an hour.');
+  if (!res.ok) throw new Error(`GitHub answered ${res.status}.`);
+  return res.json();
+}
+
+const shortDate = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '');
+const ageDays = (iso, now = Date.now()) => Math.max(0, Math.floor((now - Date.parse(iso)) / DAY));
+
+// ---------- 🔎 The check ----------
+// Returns { ok, exe, folder, installed, flavor, latest, freshest, newer, winget, message }.
+async function check({ exe, minAgeDays = 3, fetchFn, run, now = Date.now() } = {}) {
+  if (!exe) return { ok: false, message: 'llama-server was not found, so there is nothing to compare.' };
+  const folder = path.dirname(exe);
+  const flavor = flavorOfFolder(folder);
+  const installed = await installedBuild(exe, run);
+  const winget = isWinget(exe);
+  let releases;
+  try { releases = await fetchReleases(fetchFn); } catch (err) {
+    return { ok: false, exe, folder, installed, flavor, winget, message: `Could not check for updates: ${err.message}` };
+  }
+  const { pick, freshest } = pickRelease(releases, { flavor, minAgeDays, now });
+  const newer = !!(pick && installed && pick.build > installed);
+  const base = { ok: true, exe, folder, installed, flavor, winget, latest: pick, freshest, newer, checkedAt: new Date(now).toISOString() };
+  const yours = installed ? `b${installed}` : 'an unknown build';
+  if (!pick) return { ...base, message: `You have ${yours}. No ${flavor.label} build is ${minAgeDays}+ days old in the recent releases.` };
+  if (!installed) return { ...base, newer: true, message: `Could not read your build number. The newest ${minAgeDays}+ day old build is ${pick.tag} (${shortDate(pick.date)}).` };
+  if (!newer) {
+    const fresher = freshest && freshest.build > installed ? ` Newer builds exist (${freshest.tag}, ${ageDays(freshest.date, now)} days old) but are newer than your ${minAgeDays}-day rule.` : '';
+    return { ...base, message: `✅ You have ${yours}, up to date.${fresher}` };
+  }
+  const how = winget ? ' It was installed with winget: run "winget upgrade llama.cpp" in a terminal.' : '';
+  return { ...base, message: `🔄 ${pick.tag} is out (${shortDate(pick.date)}, ${ageDays(pick.date, now)} days old). You have ${yours}.${how}` };
+}
+
+// ---------- 💾 Backup bookkeeping ----------
+const backupRoot = (folder) => path.join(folder, '_backup');
+function readBackup(folder) {
+  try {
+    const dirs = fs.readdirSync(backupRoot(folder)).filter((d) => fs.existsSync(path.join(backupRoot(folder), d, 'backup.json')));
+    if (!dirs.length) return null;
+    const dir = path.join(backupRoot(folder), dirs.sort().pop());
+    return { dir, ...JSON.parse(fs.readFileSync(path.join(dir, 'backup.json'), 'utf8')) };
+  } catch { return null; }
+}
+
+// Every file under dir, as paths relative to it ("llama-server.exe", "sub\\x.dll").
+function listFiles(dir, rel = '') {
+  const out = [];
+  for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
+    const r = path.join(rel, e.name);
+    if (e.isDirectory()) out.push(...listFiles(dir, r)); else out.push(r);
+  }
+  return out;
+}
+
+// Windows keeps a file locked for a moment after its program ends: try a few times.
+async function copyWithRetry(from, to, tries = 12) {
+  for (let i = 0; ; i++) {
+    try {
+      fs.mkdirSync(path.dirname(to), { recursive: true });
+      fs.copyFileSync(from, to);
+      return;
+    } catch (err) {
+      if (i >= tries - 1 || !['EBUSY', 'EPERM', 'EACCES'].includes(err.code)) throw err;
+      await sleep(500);
+    }
+  }
+}
+
+// The zip's files may sit in one top folder ("llama-b7412-bin-win-…\llama-server.exe"): use that folder.
+function newFilesRoot(dir) {
+  if (fs.existsSync(path.join(dir, 'llama-server.exe')) || fs.existsSync(path.join(dir, 'llama-server'))) return dir;
+  const subs = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory());
+  for (const s of subs) {
+    const p = path.join(dir, s.name);
+    if (fs.existsSync(path.join(p, 'llama-server.exe')) || fs.existsSync(path.join(p, 'llama-server'))) return p;
+  }
+  return '';
+}
+
+// Windows 10+ has tar.exe, which also opens .zip files (the same trick the Piper voice install uses).
+function extractZip(zip, dest) {
+  const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'unzip';
+  const args = process.platform === 'win32' ? ['-xf', zip, '-C', dest] : ['-o', '-q', zip, '-d', dest];
+  return new Promise((resolve, reject) =>
+    execFile(tar, args, { windowsHide: true, timeout: 5 * 60 * 1000 }, (err) => (err ? reject(new Error(`Could not unzip ${path.basename(zip)}: ${err.message}`)) : resolve())));
+}
+
+async function download(asset, file, fetchFn, onProgress) {
+  const res = await fetchFn(asset.url, { headers: { 'User-Agent': 'angry-blob-cat' } });
+  if (!res.ok) throw new Error(`Download of ${asset.name} failed (HTTP ${res.status}).`);
+  const total = Number(res.headers.get('content-length')) || asset.size || 0;
+  const out = fs.createWriteStream(file);
+  let got = 0;
+  let last = -1;
+  try {
+    for await (const chunk of res.body) {
+      if (!out.write(chunk)) await new Promise((r) => out.once('drain', r));
+      got += chunk.length;
+      const pct = total ? Math.floor((got / total) * 100) : 0;
+      if (pct !== last) { last = pct; onProgress(asset.name, pct); }
+    }
+  } finally {
+    await new Promise((resolve) => out.end(resolve));
+  }
+}
+
+// ---------- ⬆️ The update ----------
+// opts: { exe, latest (from check), installed, stopServers(), startServers(), fetchFn, extract, onProgress(text) }
+// Returns { ok, from, to, message }.
+let busy = null;
+function update(opts) {
+  if (!busy) busy = doUpdate(opts).finally(() => { busy = null; });
+  return busy;
+}
+const isBusy = () => !!busy;
+
+async function doUpdate({ exe, latest, installed = 0, stopServers = async () => {}, startServers = async () => {},
+  fetchFn = fetch, extract = extractZip, run, onProgress = () => {} }) {
+  if (!exe || !fs.existsSync(exe)) throw new Error('llama-server was not found.');
+  if (isWinget(exe)) throw new Error('This llama.cpp was installed with winget. Run "winget upgrade llama.cpp" in a terminal instead.');
+  if (!latest?.assets?.length) throw new Error('No download was picked. Click "Check now" first.');
+  const folder = path.dirname(exe);
+  const exeName = path.basename(exe);
+  const work = path.join(folder, '_update');
+  fs.rmSync(work, { recursive: true, force: true });
+  const unpacked = path.join(work, 'new');
+  fs.mkdirSync(unpacked, { recursive: true }); // also tells us early if the folder is read-only
+
+  // 1. Download and unzip next to the old files (nothing is replaced yet).
+  for (const a of latest.assets) {
+    const file = path.join(work, a.name);
+    await download(a, file, fetchFn, (name, pct) => onProgress(`📥 Downloading ${name}: ${pct}%`));
+    onProgress(`📦 Unzipping ${a.name}…`);
+    await extract(file, unpacked);
+  }
+  const root = newFilesRoot(unpacked);
+  if (!root) throw new Error('The download has no llama-server in it. Nothing was changed.');
+  const files = listFiles(root);
+
+  // 2. Stop llama-server, so Windows lets us replace its files.
+  onProgress('⏹️ Stopping llama-server…');
+  await stopServers();
+
+  // 3. Back up what gets replaced (only the newest backup is kept), then copy.
+  const from = installed;
+  fs.rmSync(backupRoot(folder), { recursive: true, force: true });
+  const bdir = path.join(backupRoot(folder), `b${from || 'old'}`);
+  fs.mkdirSync(bdir, { recursive: true });
+  const replaced = files.filter((f) => fs.existsSync(path.join(folder, f)));
+  const added = files.filter((f) => !replaced.includes(f));
+  onProgress(`💾 Backing up ${replaced.length} files…`);
+  for (const f of replaced) await copyWithRetry(path.join(folder, f), path.join(bdir, f));
+  fs.writeFileSync(path.join(bdir, 'backup.json'), JSON.stringify({ from, to: latest.build, date: new Date().toISOString(), replaced, added }, null, 2));
+
+  onProgress(`🔄 Installing ${latest.tag}…`);
+  try {
+    for (const f of files) await copyWithRetry(path.join(root, f), path.join(folder, f));
+  } catch (err) {
+    await restoreFiles(folder, bdir, replaced, added);
+    await startServers();
+    throw new Error(`Could not replace the files (${err.message}). Your old llama.cpp is back.`);
+  }
+  fs.rmSync(work, { recursive: true, force: true });
+
+  // 4. Make sure the new one runs, then start it again.
+  onProgress('🔎 Checking the new llama-server…');
+  const now = await installedBuild(path.join(folder, exeName), run);
+  if (latest.build && now && now !== latest.build) {
+    await restoreFiles(folder, bdir, replaced, added);
+    await startServers();
+    throw new Error(`The new llama-server reports b${now}, not ${latest.tag}. Your old llama.cpp is back.`);
+  }
+  if (!now) {
+    await restoreFiles(folder, bdir, replaced, added);
+    await startServers();
+    throw new Error('The new llama-server did not start (missing DLL?). Your old llama.cpp is back.');
+  }
+  onProgress('▶️ Starting llama-server…');
+  await startServers();
+  return { ok: true, from, to: now, message: `✅ Updated llama.cpp ${from ? `b${from}` : ''} → b${now}. "Undo last update" puts the old one back.` };
+}
+
+async function restoreFiles(folder, bdir, replaced, added) {
+  for (const f of added) { try { fs.rmSync(path.join(folder, f), { force: true }); } catch { /* still locked: harmless extra file */ } }
+  for (const f of replaced) await copyWithRetry(path.join(bdir, f), path.join(folder, f));
+}
+
+// ---------- ↩️ Undo ----------
+async function rollback({ exe, stopServers = async () => {}, startServers = async () => {}, run } = {}) {
+  if (!exe) throw new Error('llama-server was not found.');
+  const folder = path.dirname(exe);
+  const b = readBackup(folder);
+  if (!b) throw new Error('There is no backup to go back to.');
+  await stopServers();
+  await restoreFiles(folder, b.dir, b.replaced || [], b.added || []);
+  fs.rmSync(backupRoot(folder), { recursive: true, force: true });
+  await startServers();
+  const now = await installedBuild(exe, run);
+  return { ok: true, to: now, message: `↩️ Back on llama.cpp ${now ? `b${now}` : 'the old build'}.` };
+}
+
+const backupInfo = (exe) => {
+  if (!exe) return null;
+  const b = readBackup(path.dirname(exe));
+  return b ? { from: b.from, to: b.to, date: b.date } : null;
+};
+
+module.exports = {
+  RELEASES_URL, PAGE_URL, parseBuild, installedBuild, flavorOf, flavorOfFolder, isWinget, assetsFor, pickRelease,
+  fetchReleases, check, update, isBusy, rollback, backupInfo, newFilesRoot, listFiles
+};

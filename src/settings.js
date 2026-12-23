@@ -28,6 +28,9 @@ const DEFAULTS = {
   //   draft       ⚡ speed-up: mode 'off' | 'mtp' (built into Qwen4) | 'guess' (no download) | 'model' (a small helper .gguf
   //               or Hugging Face name in `model`). See src/local/llama-server.js
   llamacpp: { url: 'http://127.0.0.1:9931', manage: true, exePath: '', modelsDir: '', cacheDir: '', embedRepo: 'unsloth/embeddinggemma-2-GGUF:Q8_0', contextSize: 16384, modelsMax: 3, extraArgs: '', draft: { mode: 'off', model: '' } },
+  // 🔄 llama.cpp update check (src/local/llama-update.js). Kept outside llamacpp on purpose:
+  // changing llamacpp restarts llama-server. check = look once a day; minAgeDays = skip brand-new builds.
+  llamaUpdates: { check: true, minAgeDays: 3 },
   model: '',                            // empty = pick the first model llama.cpp has
   hotkey: 'Control+Shift+Space',        // shortcut that shows/hides the window
   startWithWindows: false,             // open quietly (as the buddy) when you log in
@@ -249,6 +252,7 @@ function load() {
       memory: { ...DEFAULTS.memory, ...(saved.memory || {}) },
       speed: { ...DEFAULTS.speed, ...(saved.speed || {}) },
       llamacpp: { ...DEFAULTS.llamacpp, ...(saved.llamacpp || {}) },
+      llamaUpdates: { ...DEFAULTS.llamaUpdates, ...(saved.llamaUpdates || {}) },
       buddy: { ...DEFAULTS.buddy, ...(saved.buddy || {}) },
       vision: { ...DEFAULTS.vision, ...(saved.vision || {}) },
       search: { ...DEFAULTS.search, ...(saved.search || {}) },
