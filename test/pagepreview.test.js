@@ -39,7 +39,7 @@ test('our helper goes first and never moves a line (error line numbers stay righ
   assert.strictEqual(out.split('\n').length, html.split('\n').length);
   assert.ok(out.startsWith('<!DOCTYPE html>\n<!-- <head> in a comment -->\n<html lang="en">\n<head><script>'));
   assert.ok(out.indexOf('importmap') < out.indexOf('<title>'));
-  new vm.Script(/<script>([\s\S]*?)<\/script>/.exec(out)[1]); // still valid code after joining its lines
+  new vm.Script(/<script>([\s\S]*?)<\/script>/i.exec(out)[1]); // still valid code after joining its lines
   assert.doesNotMatch(pagepreview.preparePage('<script src="https://unpkg.com/three/build/three.min.js" integrity="sha384-x"></script>'), /integrity/);
 });
 

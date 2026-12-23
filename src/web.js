@@ -20,6 +20,7 @@
 
 const dns = require('dns').promises;
 const net = require('net');
+const { decodeEntities, stripTags } = require('./htmltext');
 
 const TIMEOUT_MS = 15 * 1000;
 const MAX_BYTES = 3 * 1024 * 1024;
@@ -63,28 +64,20 @@ async function checkUrl(raw) {
 }
 
 // Turn HTML into readable text.
+const SKIP = ['head', 'noscript', 'svg', 'nav', 'footer', 'header', 'aside', 'form']; // menus and other clutter
+const ENDS_LINE = new Set(['p', 'div', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'tr', 'section', 'article']);
+
 function htmlToText(html) {
-  const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').trim();
-  const text = html
-    .replace(/<(head|script|style|noscript|svg|nav|footer|header|aside|form)[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|div|li|h[1-6]|tr|section|article)>/gi, '\n')
-    .replace(/<li[^>]*>/gi, '• ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
+  const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '';
+  const gap = (name, closing) => {
+    if (name === 'br' || (closing && ENDS_LINE.has(name))) return '\n';
+    return name === 'li' ? '• ' : ' ';
+  };
+  const text = decodeEntities(stripTags(html, { skip: SKIP, gap }))
     .replace(/[ \t]+/g, ' ')
     .replace(/\n\s*\n+/g, '\n\n')
     .trim();
-  return { title: decodeTitle(title), text };
-}
-
-function decodeTitle(t) {
-  return t.replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ');
+  return { title: decodeEntities(title).replace(/\s+/g, ' ').trim(), text };
 }
 
 // Read the response body, but stop once it gets too big.
