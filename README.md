@@ -696,6 +696,7 @@ every message the model gets ONE text:
    The index updates every 15 minutes (changed notes only). Without the embedding model, it falls back to word search.
 4. **Speed (Settings → 🦙 Models and Memory & Answers):** keep the model loaded (30 min), thinking **Low**, send only the newest 30 messages, and warm the model up at start.
    - **⏱️ Stop an answer after 15 minutes** (v0.45): a stuck model or tool can't hang the cat anymore. Time waiting for your Yes/No doesn't count. 0 = never. Tests of local models found the same small job can take 1 minute in one run and 21 in another, so a limit is a safety net.
+   - **✂️ Long chats always fit** (v0.69): when a chat is bigger than the model's **Context size**, the oldest messages are left out of what's sent, then very long texts are shortened. A chip says so: "✂️ Long chat: left out 6 older messages". Your saved chat doesn't change. See it often? Raise **Context size** in 🦙 Models, or tick **Send only the tools a message needs** (every tool switched on takes a lot of room).
 5. **💭 Thinking:** *Off*, *Low*, *Medium*, *High*, *Extra high* (for hard jobs, Qwen4) or *Model's default*. Works with gpt-oss, Qwen (like `qwen3.8`), DeepSeek and other models that think before answering. **Off** answers right away and is the fastest. gpt-oss can't fully stop thinking, so it uses Low instead. Switch it quickly with **`/nothink`** and **`/think`**. `/think` goes back to your last level, and `/think high` picks a level. If a model doesn't understand levels (only on/off), or can't think at all, the app notices and adjusts by itself.
 
    ```
@@ -1619,12 +1620,13 @@ flowchart LR
 ```
 
 1. **The AI runs on your PC** (llama.cpp). That's the default and it always starts that way.
-2. **Asks Yes/No** before drafts, events, tasks, notes, file writes, Python, Blender scripts, Meshy jobs, MCP tools that change things, and every computer-control click or keypress.
+2. **Asks Yes/No** before drafts, events, tasks, notes, file writes, Python, Blender scripts, Meshy jobs, forgetting memories (it shows which ones), MCP tools that change things, and every computer-control click or keypress.
 3. It **never sends email** (drafts only), and it can't delete files.
-4. File tools stay inside the folders you allowed. Paths that try to escape are refused.
-5. Edited files are backed up first to `%APPDATA%\desktop-assistant\backups`.
-6. Keys and sign-ins (Google, GitHub, Discord, Claude, Meshy) are encrypted with Windows' own protection, never in `settings.json`.
-7. Answers are cleaned (DOMPurify) before they're shown, so a web page can't run scripts in the app. What tools and MCP servers return is treated as information, never as orders.
+4. **Checks a tool's inputs first** (v0.69): broken, missing or wrong inputs go back to the model to fix, and never reach a tool or its Yes/No pop-up.
+5. File tools stay inside the folders you allowed. Paths that try to escape are refused.
+6. Edited files are backed up first to `%APPDATA%\desktop-assistant\backups`.
+7. Keys and sign-ins (Google, GitHub, Discord, Claude, Meshy) are encrypted with Windows' own protection, never in `settings.json`.
+8. Answers are cleaned (DOMPurify) before they're shown, so a web page can't run scripts in the app. What tools and MCP servers return is treated as information, never as orders.
 
 ---
 
@@ -1764,6 +1766,8 @@ flowchart TB
 | `src/providers.js` | 🧩 One interface for llama.cpp, OpenAI-compatible servers and optional ☁️ Claude; quick model routing; rescues tool calls written as text |
 | `src/toolpick.js` | ⚡ Picks which services' tools to send with each message (`tools_enable` for the rest) |
 | `src/timecap.js` | ⏱️ Time limit for one answer (paused during Yes/No), and unsticking a hung tool |
+| `src/fitchat.js` | ✂️ Cuts a long chat to the model's Context size, and learns the real size from llama.cpp |
+| `src/toolargs.js` | 🧾 Checks a tool's inputs before the tool or its Yes/No pop-up |
 | `src/mcp.js` | 🧩 MCP client: connects the servers in mcp.json and turns their tools into `mcp_<server>_<tool>` |
 | `src/local/control.js` | 🖱️ Computer control: windows, UI Automation elements, click/type/keys, Stop, action log |
 | `test/` | Smoke tests (`npm test`, Node's built-in test runner) |

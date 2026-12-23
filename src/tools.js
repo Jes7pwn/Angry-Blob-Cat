@@ -35,6 +35,7 @@ const memory = require('./memory');
 const actions = require('./actions');
 const skills = require('./skills');
 const subagents = require('./subagents');
+const toolargs = require('./toolargs');
 const images = require('./images');
 const system = require('./local/system');
 const discord = require('./discord');
@@ -267,6 +268,8 @@ const TOOLS = {
     service: 'memory',
     description: 'Forget memories that contain this text (when the user says something is wrong or asks you to forget).',
     parameters: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+    precheck: memory.checkForget,
+    confirm: memory.forgetPreview,
     run: memory.forget
   },
   soul_learn: {
@@ -1449,11 +1452,10 @@ async function runTool(name, args, askUser, enabled) {
   const tool = getTool(name);
   if (!tool) return `Error: there is no tool called "${name}".`;
   if (!enabled[serviceOf(name)]) return `Error: the ${serviceOf(name)} service is turned off in Settings -> Services.`;
-  // Some models send arguments as a JSON string instead of an object.
-  if (typeof args === 'string') {
-    try { args = JSON.parse(args); } catch { args = {}; }
-  }
-  args = args || {};
+  // 🧾 Broken, missing or wrong inputs go back to the model (src/toolargs.js), before any Yes/No pop-up.
+  const checked = toolargs.check(tool.parameters, args);
+  if (checked.error) return `Error: ${name} did not run: ${checked.error}`;
+  args = checked.args;
 
   // precheck: catch problems (wrong folder, file exists...) before asking you.
   if (tool.precheck) {

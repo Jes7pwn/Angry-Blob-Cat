@@ -5,6 +5,7 @@
 //!        │
 //!        │   ┌──────────────── one round ────────────────┐
 //!        └─► │ ask "chat-round" ─► Node: tools to offer  │
+//!            │ ask "chat-fit"   ─► Node: cut to fit, or ok│
 //!            │ POST llama-server /v1/chat/completions    │──► event "chat-token" ─► chat window
 //!            │ no tool calls? ─► done, answer to Node    │
 //!            │ each call: ask "chat-tool" ─► Node runs it│
@@ -125,7 +126,7 @@ pub async fn run(chats: &Chats, h: &SharedHost, a: Value) -> R {
         if let Some(note) = offer["note"].as_str().filter(|n| !n.is_empty()) {
             add_to_last_tool_result(&mut body, note);
         }
-        let reply = match ask_model(&c, &url, body.clone(), &names, h, id, &chats.effort_fix, &mut rx).await {
+        let reply = match ask_fitted(&c, &url, &body, &names, h, id, &chats.effort_fix, &mut rx).await {
             Ok(r) => r,
             Err(e) if e == ABORTED || backup_used => return Err(e),
             Err(e) => {
@@ -146,20 +147,22 @@ pub async fn run(chats: &Chats, h: &SharedHost, a: Value) -> R {
                     }
                 }
                 let names = names_of(&body["tools"]);
-                ask_model(&c, &url, body.clone(), &names, h, id, &chats.effort_fix, &mut rx).await?
+                ask_fitted(&c, &url, &body, &names, h, id, &chats.effort_fix, &mut rx).await?
             }
         };
         let calls = reply["toolCalls"].as_array().cloned().unwrap_or_default();
         if calls.is_empty() {
             return Ok(json!({ "content": reply["content"], "finished": true, "strayTool": reply["strayTool"] }));
         }
+        // What the model wrote for each call: broken JSON stays text, so Node can say what's wrong.
+        let written: Vec<Value> = calls.iter().map(|c| c["function"]["arguments"].clone()).collect();
         // Remember what the model asked for, then run each tool (in Node).
         let calls: Vec<Value> = calls
             .iter()
             .enumerate()
             .map(|(j, c)| {
                 let cid = c["id"].as_str().filter(|x| !x.is_empty()).map(String::from).unwrap_or_else(|| format!("call_{round}_{j}"));
-                json!({ "id": cid, "type": "function", "function": { "name": c["function"]["name"], "arguments": args_text(&c["function"]["arguments"]) } })
+                json!({ "id": cid, "type": "function", "function": { "name": c["function"]["name"], "arguments": args_object(&c["function"]["arguments"]).to_string() } })
             })
             .collect();
         let mut said = json!({ "role": "assistant", "content": reply["content"].as_str().unwrap_or(""), "tool_calls": calls });
@@ -168,8 +171,8 @@ pub async fn run(chats: &Chats, h: &SharedHost, a: Value) -> R {
             said["reasoning_content"] = json!(t);
         }
         push(&mut body, said);
-        for call in &calls {
-            let ask = h.ask("chat-tool", json!({ "id": id, "call": { "id": call["id"], "name": call["function"]["name"], "arguments": args_object(&json!(call["function"]["arguments"])) } }));
+        for (call, args) in calls.iter().zip(&written) {
+            let ask = h.ask("chat-tool", json!({ "id": id, "call": { "id": call["id"], "name": call["function"]["name"], "arguments": args_or_text(args) } }));
             let result = tokio::select! { r = ask => r?, _ = stopped(&mut rx) => return Err(ABORTED.into()) };
             let content = match result {
                 Value::String(s) => s,
@@ -212,11 +215,46 @@ fn strip_images(body: &mut Value) {
     }
 }
 
-/// Arguments as JSON text, the way the OpenAI format wants them.
-fn args_text(a: &Value) -> String {
-    match a {
-        Value::String(s) => s.clone(),
-        v => v.to_string(),
+/// llama.cpp says the prompt is longer than the Context size.
+fn is_overflow(e: &str) -> bool {
+    e.contains("exceed_context_size") || e.contains("exceeds the available context size")
+}
+
+/// ✂️ One model call that fits: Node (src/fitchat.js) leaves out the oldest messages when the chat
+/// is too long. If llama.cpp still refuses, Node hears the real numbers and cuts more.
+/// `body` keeps every message; only the copy that is sent gets shorter.
+#[allow(clippy::too_many_arguments)]
+async fn ask_fitted(
+    client: &reqwest::Client,
+    url: &str,
+    body: &Value,
+    tool_names: &[String],
+    h: &SharedHost,
+    id: u64,
+    effort_fix: &Mutex<HashMap<String, String>>,
+    rx: &mut watch::Receiver<bool>,
+) -> R {
+    let mut error = Value::Null;
+    let mut sent = Value::Null;
+    let mut tries = 1;
+    loop {
+        let ask = h.ask("chat-fit", json!({ "id": id, "model": body["model"], "messages": body["messages"], "tools": body["tools"], "error": error, "sent": sent }));
+        let fit = tokio::select! { r = ask => r?, _ = stopped(rx) => return Err(ABORTED.into()) };
+        if let Some(why) = fit["error"].as_str() {
+            return Err(why.to_string());
+        }
+        let mut to_send = body.clone();
+        if fit["messages"].is_array() {
+            to_send["messages"] = fit["messages"].clone();
+        }
+        match ask_model(client, url, to_send.clone(), tool_names, h, id, effort_fix, rx).await {
+            Err(e) if is_overflow(&e) && tries < 4 => {
+                tries += 1;
+                error = json!(e);
+                sent = to_send["messages"].take();
+            }
+            r => return r,
+        }
     }
 }
 
@@ -423,11 +461,19 @@ impl StreamReader {
                 if !id.is_empty() {
                     call.insert("id".into(), json!(id));
                 }
-                call.insert("function".into(), json!({ "name": name, "arguments": args_object(&json!(args)) }));
+                call.insert("function".into(), json!({ "name": name, "arguments": args_or_text(&json!(args)) }));
                 Value::Object(call)
             })
             .collect();
         json!({ "content": self.content, "thinking": self.thinking, "toolCalls": calls })
+    }
+}
+
+/// Arguments the model wrote: an object, or the text itself when it isn't valid JSON.
+fn args_or_text(a: &Value) -> Value {
+    match a {
+        Value::String(s) if !s.is_empty() => serde_json::from_str::<Value>(s).unwrap_or_else(|_| a.clone()),
+        _ => args_object(a),
     }
 }
 
@@ -724,6 +770,21 @@ mod tests {
     }
 
     #[test]
+    fn broken_arguments_stay_text() {
+        assert_eq!(args_or_text(&json!("{\"q\":\"x\"}")), json!({ "q": "x" }));
+        assert_eq!(args_or_text(&json!("")), json!({}));
+        assert_eq!(args_or_text(&json!("{\"channel\":\"gen")), json!("{\"channel\":\"gen"));
+        // What goes back into the chat is always valid JSON.
+        assert_eq!(args_object(&json!("{\"channel\":\"gen")).to_string(), "{}");
+    }
+
+    #[test]
+    fn overflow_is_recognized() {
+        assert!(is_overflow("llama.cpp answered 400: {\"error\":{\"type\":\"exceed_context_size_error\"}}"));
+        assert!(!is_overflow("llama.cpp answered 500: failed to load"));
+    }
+
+    #[test]
     fn stream_error_is_reported() {
         let mut r = StreamReader::default();
         let e = r.feed(b"data: {\"error\":{\"message\":\"context full\"}}\n", &mut |_| {}).unwrap_err();
@@ -762,7 +823,7 @@ mod tests {
         strip_images(&mut body);
         assert_eq!(body["messages"][0]["content"], "what is this?\n(The picture can't be shown to the backup model.)");
         assert_eq!(body["messages"][1]["content"], "plain");
-        assert_eq!(args_text(&json!({ "q": 1 })), "{\"q\":1}");
-        assert_eq!(args_text(&json!("{}")), "{}");
+        assert_eq!(args_object(&json!({ "q": 1 })).to_string(), "{\"q\":1}");
+        assert_eq!(args_object(&json!("{}")).to_string(), "{}");
     }
 }

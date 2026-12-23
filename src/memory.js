@@ -201,6 +201,24 @@ function save({ fact }) {
   return `Remembered: ${fact}`;
 }
 
+// The memory lines that contain this text (what "forget" would remove).
+function matchingMemories(text) {
+  const needle = String(text || '').toLowerCase().trim();
+  if (!needle) throw new Error('Say what to forget.');
+  return memoryLines().filter((l) => /^\s*-\s/.test(l) && l.toLowerCase().includes(needle));
+}
+// Before the Yes/No pop-up: is there anything to forget?
+function checkForget({ text }) {
+  if (!matchingMemories(text).length) throw new Error(`I couldn't find a memory with "${text}".`);
+}
+// The pop-up shows every line that would go, so a short word can't quietly wipe half the list.
+function forgetPreview({ text }) {
+  const lines = matchingMemories(text);
+  const shown = lines.slice(0, 12).map((l) => (l.length > 160 ? `${l.slice(0, 157)}…` : l)).join('\n');
+  return `🧠 Forget ${lines.length === 1 ? 'this memory' : `these ${lines.length} memories`}?\n\n${shown}` +
+    (lines.length > 12 ? `\n… and ${lines.length - 12} more` : '');
+}
+
 function forget({ text }) {
   const needle = String(text || '').toLowerCase().trim();
   if (!needle) throw new Error('Say what to forget.');
@@ -496,7 +514,7 @@ function getStatus() {
 }
 
 module.exports = {
-  configure, noteFiles, save, forget, soulLearn, soulText, soulName, soulFile, soulTemplate, soulVoiceLines, ensureSoulVoiceLines, search, searchTool, buildIndex, scheduleIndex,
+  configure, noteFiles, save, forget, checkForget, forgetPreview, soulLearn, soulText, soulName, soulFile, soulTemplate, soulVoiceLines, ensureSoulVoiceLines, search, searchTool, buildIndex, scheduleIndex,
   stablePrompt, recall, getStatus, memoryDir, chunk, cosine, noteLabel,
   saveImage, showImage, findPicture, isKeptPicture, picturesDir
 };
