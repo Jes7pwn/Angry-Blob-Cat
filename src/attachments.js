@@ -105,7 +105,7 @@ async function pdfText(file) {
   const file_ = require.resolve('pdfjs-dist/legacy/build/pdf.mjs').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
   const pdfjs = await import(pathToFileURL(file_).href);
   const data = new Uint8Array(fs.readFileSync(file));
-  const doc = await pdfjs.getDocument({ data, useSystemFonts: false, isEvalSupported: false, disableFontFace: true, verbosity: 0 }).promise;
+  const doc = await pdfjs.getDocument({ data, useSystemFonts: false, disableFontFace: true, verbosity: 0 }).promise;
   const pages = [];
   for (let n = 1; n <= doc.numPages; n++) {
     const page = await doc.getPage(n);

@@ -1,6 +1,6 @@
 {
   "name": "angry-blob-cat",
-  "version": "0.71.1",
+  "version": "0.71.2",
   "description": "Angry Blob Cat: a grumpy-but-helpful chibi desktop assistant that runs on a local llama.cpp model.",
   "main": "src/main.js",
   "scripts": {
@@ -36,7 +36,7 @@
     "mammoth": "^1.13.1",
     "marked": "^18.4.0",
     "mathjs": "^15.3.0",
-    "pdfjs-dist": "^5.7.284",
+    "pdfjs-dist": "^6.5.438",
     "sharp": "^0.35.6",
     "sherpa-onnx": "2.0.4",
     "three": "^0.187.0"
@@ -109,5 +109,11 @@
         ]
       }
     ]
+  },
+  "overrides": {
+    "tar@^7": "^8.2.0",
+    "minimatch@^10": "^11.0.22",
+    "minimatch@^9": "^11.0.22",
+    "semver@~7.7": "^7.8.6"
   }
 }
