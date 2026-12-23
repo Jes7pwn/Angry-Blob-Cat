@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Page preview</title>
+  <link rel="stylesheet" href="../viewer/viewer.css" />
+  <script src="../viewer/page.js" defer></script>
+</head>
+<body>
+  <!-- 🌐 Angry Blob Cat page preview: src/pagepreview.js opens this, page.js runs the toolbar.
+       The model's page sits in the locked iframe: scripts only, no app, no files, no internet. -->
+  <header id="bar">
+    <strong id="title">Page preview</strong>
+    <span id="stats"></span>
+    <span id="gpu" title="The graphics chip drawing this page"></span>
+    <span class="grow"></span>
+    <button id="btnReload" title="Start the page again">⟲ Reload</button>
+    <button id="btnFull" title="Full screen (Esc to leave)">⛶ Full</button>
+    <button id="btnSave" title="Save a copy of the .html file">💾 Save</button>
+    <button id="btnCode" title="Show the page's code">{ } Code</button>
+  </header>
+  <main id="stage">
+    <iframe id="frame" sandbox="allow-scripts allow-pointer-lock" allow="fullscreen" title="The page"></iframe>
+    <div id="error" class="low" hidden></div>
+  </main>
+  <aside id="codePanel" hidden><pre id="code"></pre></aside>
+</body>
+</html>

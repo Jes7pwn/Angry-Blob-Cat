@@ -18,7 +18,7 @@ const { shell, powerMonitor } = require('electron');
 const { isInside, realNearest } = require('./safepath');
 
 const MAX_READ_BYTES = 2 * 1024 * 1024;
-const MAX_TEXT = 8000;
+const MAX_TEXT = 24000;     // one answer of pc_read_file (about 7,000 tokens); the rest comes with from_line
 const MAX_DOC_TEXT = 20000; // PDFs / Word files are longer, so allow more
 const MAX_WALK = 20000;
 const SKIP_DIRS = new Set(['node_modules', '.git', '$RECYCLE.BIN', 'System Volume Information', 'AppData']);
@@ -93,7 +93,20 @@ async function searchFiles({ query, path: p, max = 30 }) {
   return found.length ? found : `Nothing named like "${query}" in your allowed folders.`;
 }
 
-async function readFile({ path: p }) {
+// Part of a long text, cut between lines, and how to get the next part.
+function textPart(text, from = 1, max = MAX_TEXT) {
+  const lines = String(text).replace(/\r\n/g, '\n').split('\n');
+  const start = Math.min(Math.max(1, Math.floor(Number(from)) || 1), lines.length);
+  let end = start - 1;
+  let size = 0;
+  while (end < lines.length && (end < start || size + lines[end].length + 1 <= max)) { size += lines[end].length + 1; end++; }
+  let part = lines.slice(start - 1, end).join('\n');
+  if (part.length > max) part = `${part.slice(0, max)}…(this line is cut off)`;
+  const note = start === 1 && end === lines.length ? '' : `Lines ${start}-${end} of ${lines.length}.${end < lines.length ? ` For more, call again with from_line: ${end + 1}.` : ' That is the end.'}`;
+  return note ? { note, text: part } : { text: part };
+}
+
+async function readFile({ path: p, from_line: from }) {
   const file = checkPath(p);
   const st = fs.statSync(file);
   if (st.isDirectory()) throw new Error('That\'s a folder. Use pc_list_folder.');
@@ -111,9 +124,7 @@ async function readFile({ path: p }) {
       ? `"${path.basename(file)}" is a picture: use pc_look_image to see what's in it (or pc_open to show it to the user).`
       : `"${path.basename(file)}" isn't a text file, so I can't read it. I can open it for you with pc_open.`;
   }
-  let text = buf.toString('utf8');
-  if (text.length > MAX_TEXT) text = text.slice(0, MAX_TEXT) + '\n…(cut off)';
-  return { path: file, text };
+  return { path: file, ...textPart(buf.toString('utf8'), from) };
 }
 
 // 👀 Look at a picture file on the PC: a model that can see (the chat model when it has an
@@ -179,4 +190,4 @@ async function systemInfo() {
   return info;
 }
 
-module.exports = { configure, checkPath, allowedFolders, listFolder, searchFiles, readFile, lookImage, open, systemInfo };
+module.exports = { textPart, configure, checkPath, allowedFolders, listFolder, searchFiles, readFile, lookImage, open, systemInfo };

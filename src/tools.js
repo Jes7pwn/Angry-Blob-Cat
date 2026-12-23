@@ -45,6 +45,7 @@ const video = require('./video');
 const control = require('./local/control');
 const gpuReset = require('./local/gpu-reset');
 const preview3d = require('./preview3d');
+const pagepreview = require('./pagepreview');
 const blender = require('./local/blender');
 const meshy = require('./meshy');
 
@@ -775,8 +776,9 @@ const TOOLS = {
   },
   pc_read_file: {
     service: 'pc',
-    description: 'Read a file inside the allowed folders: text, code (.py, .js...), csv, json, PDF or Word (.docx). Needs a full path.',
-    parameters: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
+    description: 'Read a file inside the allowed folders: text, code (.py, .js...), csv, json, PDF or Word (.docx). Needs a full path. ' +
+      'A long text file comes in parts: call again with from_line for the next part.',
+    parameters: { type: 'object', properties: { path: { type: 'string' }, from_line: { type: 'integer', description: 'Optional: start at this line (default 1).' } }, required: ['path'] },
     run: pc.readFile
   },
   pc_look_image: {
@@ -1095,9 +1097,49 @@ const TOOLS = {
   },
   preview_3d_close: {
     service: 'preview3d',
-    description: 'Close every open 3D preview window.',
+    description: 'Close every open preview window (3D and web pages).',
     parameters: { type: 'object', properties: {} },
     run: preview3d.closeAll
+  },
+
+  // ---------- 🌐 Live web pages (src/pagepreview.js): a full page in a locked window ----------
+  page_preview_show: {
+    service: 'preview3d',
+    description: 'Run a COMPLETE web page you write in a live window next to the chat. Use it for visual or interactive things: WebGL2 shaders, ' +
+      'fluid or particle simulations, ray-marched scenes, three.js worlds, canvas games, animated pages, with their own sliders and buttons. ' +
+      'Put one self-contained file in "html" (inline CSS and JS). No internet: make textures, sounds and models in code. ' +
+      'three.js r187 is built in: <script type="module"> with import * as THREE from "three" and add-ons like ' +
+      '"three/addons/controls/OrbitControls.js" or "three/addons/postprocessing/UnrealBloomPass.js". ' +
+      'Fill the window, handle resize, cap devicePixelRatio at 1.5, and finish every function. ' +
+      'It is saved for the user without asking. You get back errors with line numbers, the speed, and a page name for page_preview_edit. ' +
+      'To reopen a saved page give only "page"; for a page in the user\'s allowed folders give only "path".',
+    parameters: { type: 'object', properties: {
+      title: { type: 'string', description: 'Short name, like "Black hole"' },
+      html: { type: 'string', description: 'The whole page, starting with <!DOCTYPE html>' },
+      page: { type: 'string', description: 'Name of a saved page: reopen it, or replace it when you also send html' },
+      path: { type: 'string', description: 'Full path of an .html file in the allowed folders (a copy is opened)' }
+    } },
+    run: pagepreview.show
+  },
+  page_preview_edit: {
+    service: 'preview3d',
+    description: 'Change part of a page made with page_preview_show, then run it again and get its errors. Much faster than sending the whole page. ' +
+      'Replaces one exact piece of text. Read the page first if you are not sure of the exact text.',
+    parameters: { type: 'object', properties: {
+      page: { type: 'string', description: 'The page name, like "black-hole"' },
+      find: { type: 'string', description: 'Exact existing text (must appear once)' },
+      replace: { type: 'string', description: 'The new text' }
+    }, required: ['page', 'find', 'replace'] },
+    run: pagepreview.edit
+  },
+  page_preview_read: {
+    service: 'preview3d',
+    description: 'Read the code of a page made with page_preview_show. Long pages come in parts: use from_line (error messages tell you the line).',
+    parameters: { type: 'object', properties: {
+      page: { type: 'string', description: 'The page name, like "black-hole"' },
+      from_line: { type: 'integer', description: 'Start at this line (default 1)' }
+    }, required: ['page'] },
+    run: pagepreview.read
   },
 
   // ---------- 🧱 Blender, hidden (src/local/blender.js): build and edit 3D, see it in the 3D viewer ----------
@@ -1308,7 +1350,10 @@ const LABELS = {
   ui_key: '🎹 Pressing keys',
   preview_3d_scene: '🧊 Building a 3D preview',
   preview_3d_file: '🧊 Opening the 3D model',
-  preview_3d_close: '🧊 Closing the 3D previews',
+  preview_3d_close: '🧊 Closing the previews',
+  page_preview_show: '🌐 Running the page',
+  page_preview_edit: '🌐 Changing the page',
+  page_preview_read: '🌐 Reading the page',
   blender_run: '🧱 Building in Blender',
   blender_import: '🧱 Bringing the model into Blender',
   blender_export: '🧱 Saving from Blender',

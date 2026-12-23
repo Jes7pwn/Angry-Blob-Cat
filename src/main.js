@@ -66,6 +66,7 @@ const gpuReset = require('./local/gpu-reset');
 const learn = require('./learn');
 const video = require('./video');
 const preview3d = require('./preview3d');
+const pagepreview = require('./pagepreview');
 const blender = require('./local/blender');
 const meshy = require('./meshy');
 const piper = require('./local/piper'); // 🎙️ custom voice (Piper .onnx)
@@ -915,6 +916,15 @@ async function runChat(history, io) {
     io.onToken?.(piece);
     buddyWin?.webContents.send('mini:token', piece); // the mini chat box shows it too
   };
+  // ✍️ A whole web page can take minutes to write. Show that it's moving (once a second).
+  let lastWriting = 0;
+  const onToolWriting = (name, code) => {
+    if (io.from !== 'app' || code.length < 1500 || Date.now() - lastWriting < 1000) return;
+    lastWriting = Date.now();
+    const label = `✍️ Writing code: ${code.split('\\n').length} lines`; // line breaks are still "\n" text in there
+    io.onTool?.(label);
+    setBuddyState('thinking', `${label}…`, name);
+  };
   // Every switched-on tool's name: a written tool call for one of these still runs (see providers.withRescue).
   const knownTools = () => tools.definitions(enabled).map((d) => d.function.name);
   // Out of tool rounds: the last tool result says so, so the model answers in words instead of
@@ -1037,7 +1047,8 @@ async function runChat(history, io) {
         signal: currentChat.signal,
         keepAlive: s.speed.keepAlive,
         think: s.speed.thinking,
-        onToken
+        onToken,
+        onToolWriting
       });
       let reply;
       try {
@@ -1926,6 +1937,7 @@ app.whenReady().then(() => {
   // 🧱 ☁️ Blender and Meshy save into one 3D folder; the 3D viewer may open files from it.
   const models3dFolder = () => settings.load().models3dFolder || path.join(app.getPath('documents'), 'Angry Blob Cat 3D');
   preview3d.configure({ icon: path.join(__dirname, '..', 'assets', 'icon-256.png'), extraFolders: () => [models3dFolder()] });
+  pagepreview.configure({ folder: () => path.join(models3dFolder(), 'Pages') }); // 🌐 live web pages
   // A rendered picture or Meshy thumbnail shows in the chat like a drawn picture.
   const show3dPicture = (file, caption) => {
     const dataUrl = `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`;

@@ -205,14 +205,14 @@ function toOpenAI(messages, { reasoning = false } = {}) {
 //     data: {"choices":[{"delta":{"content":"Hel"}}]}
 //     data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"q"}}]}}]}
 //     data: [DONE]
-async function chatOpenAI({ s, name, messages, tools, knownTools, onToken, signal }) {
+async function chatOpenAI({ s, name, messages, tools, knownTools, onToken, onToolWriting, signal }) {
   const body = { model: name, messages: toOpenAI(messages), stream: true };
   if (tools?.length) body.tools = tools;
   const res = await fetch(`${trimUrl(s.providers.openai.baseUrl)}/chat/completions`, {
     method: 'POST', headers: openaiHeaders(), body: JSON.stringify(body), signal
   });
   if (!res.ok) throw new Error(`The model server answered ${res.status}: ${await res.text()}`);
-  return withRescue(await readOpenAIStream(res.body, toolTextFilter(onToken)), tools, knownTools);
+  return withRescue(await readOpenAIStream(res.body, toolTextFilter(onToken), onToolWriting), tools, knownTools);
 }
 
 // ---------- Provider: 🦙 llama.cpp (this PC, the default and only local AI) ----------
@@ -245,7 +245,7 @@ const llamaBody = (s, name, messages, think) => ({
   ...llamacpp.samplingFields(name, think, s.llamacpp?.extraArgs), ...llamacpp.thinkFields(think)
 });
 
-async function chatLlamaCpp({ s, name, messages, tools, knownTools, onToken, signal, think }) {
+async function chatLlamaCpp({ s, name, messages, tools, knownTools, onToken, onToolWriting, signal, think }) {
   const body = llamaBody(s, name, messages, think);
   const fixKey = `${name}|${body.reasoning_effort || ''}`;
   if (effortFix.has(fixKey)) {
@@ -272,7 +272,7 @@ async function chatLlamaCpp({ s, name, messages, tools, knownTools, onToken, sig
     res = await post();
   }
   if (!res.ok) throw new Error(`llama.cpp answered ${res.status}: ${await res.text()}`);
-  return withRescue(await readOpenAIStream(res.body, toolTextFilter(onToken)), tools, knownTools);
+  return withRescue(await readOpenAIStream(res.body, toolTextFilter(onToken), onToolWriting), tools, knownTools);
 }
 
 // 🦀 For the Tauri preview's Rust chat loop (src-tauri/src/chat.rs): the request it sends
@@ -374,7 +374,8 @@ function withRescue(reply, tools, known = []) {
   return { ...reply, content: text.slice(0, start).trim(), strayTool: stray };
 }
 
-async function readOpenAIStream(stream, onToken = () => {}) {
+// onToolWriting(name, argsSoFar): the model is writing a tool call (a long one can take minutes).
+async function readOpenAIStream(stream, onToken = () => {}, onToolWriting = () => {}) {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
@@ -397,6 +398,7 @@ async function readOpenAIStream(stream, onToken = () => {}) {
       if (tc.id) calls[i].id = tc.id;
       if (tc.function?.name) calls[i].name += tc.function.name;
       if (tc.function?.arguments) calls[i].args += tc.function.arguments;
+      onToolWriting(calls[i].name, calls[i].args);
     }
   };
   while (true) {

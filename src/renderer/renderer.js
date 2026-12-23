@@ -415,7 +415,7 @@ async function send(item) {
     return;
   }
   // 💭 "/think" / "/nothink" switch thinking on/off ("/think high" picks a level).
-  const thinkCmd = /^\/(nothink|think)(?:\s+(off|low|medium|high|default))?$/i.exec(text);
+  const thinkCmd = /^\/(nothink|think)(?:\s+(off|low|medium|high|xhigh|default))?$/i.exec(text);
   if (thinkCmd) {
     clearBox();
     const s = await window.assistant.getSettings();
@@ -550,6 +550,9 @@ async function send(item) {
   // When the assistant uses a tool, add a chip like "🔧 Searching Gmail".
   // Any text it wrote before the tool call is cleared, because the real answer comes after.
   const stopToolListening = window.assistant.onTool((label) => {
+    // ✍️ "Writing code: 120 lines" counts up in one chip instead of adding a new one each second.
+    const writing = tools.querySelector('.chip.running');
+    if (writing && /^✍️/.test(label) && /^✍️/.test(writing.textContent)) { writing.textContent = label; return; }
     tools.querySelectorAll('.chip.running').forEach((c) => c.classList.replace('running', 'done'));
     const chip = document.createElement('span');
     chip.className = 'chip running';

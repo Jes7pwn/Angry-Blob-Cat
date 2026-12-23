@@ -295,6 +295,7 @@
             <label class="switch"><input type="checkbox" id="svcPreview3d" /> On</label>
           </summary>
           <p class="note">The cat can open a 3D window you spin with the mouse: it builds a three.js scene from your idea ("show me a low-poly planet"), or opens a .glb .gltf .obj .stl .ply .fbx .3mf file from your allowed PC folders. You can also drop a 3D file onto the window. The window has no internet and no access to your PC.</p>
+          <p class="note">🌐 It also runs whole web pages live: ask "make a black hole in WebGL with sliders". Errors go back to the cat so it can fix them. Pages are saved in the Pages folder inside your 3D folder (Documents\Angry Blob Cat 3D unless you changed it).</p>
           <label>Draw 3D with
             <select id="preview3dGpu">
               <option value="igpu">Built-in graphics (Radeon / Intel in the CPU): keeps NVIDIA memory for the model</option>
@@ -814,7 +815,8 @@
               <option value="off">Off: answers right away (fastest; gpt-oss uses Low)</option>
               <option value="low">Low: quick thinking</option>
               <option value="medium">Medium (Qwen4 has no Medium, so it uses High)</option>
-              <option value="high">High: slowest, most careful</option>
+              <option value="high">High: slow and careful</option>
+              <option value="xhigh">Extra high: slowest, for hard jobs like graphics (Qwen4)</option>
               <option value="default">Model's default</option>
             </select>
           </label>
