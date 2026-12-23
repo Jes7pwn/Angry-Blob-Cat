@@ -110,6 +110,7 @@ flowchart TB
 | 📊 | RAM / VRAM readout under the chat, in the tray and on the taskbar, plus 💤 unload | "Where did my VRAM go?" |
 | ⚡ | Short or caveman replies, thinking on/off | `/short` · `/caveman` · `/nothink` · `/think` |
 | 🧩 | Slash-command plugins: a **/** menu, side questions, your own plugins, and highlighted plugin and tool words as you type | `/btw what is VRAM?` · `/plugins` |
+| 📘 | Skills: how-to guides Neko picks by itself, and writes for you when you ask | "Help me choose a mouse" · "Make a skill for cleaning my inbox" |
 | 🧩 | ⇄ Main + Second model, 🤖 helpers (sub-agents), quick model, other local servers, optional ☁️ Claude | ⇄ in the chat header · Settings → 🦙 Models |
 
 ### 🧊 3D
@@ -256,6 +257,50 @@ Explain the answer like the user is five years old...
 ```
 
 Plugins are only extra instructions, so they work with **every model**: your local llama.cpp models, another server, or Claude. They also work from the mini chat.
+
+### 📘 Skills: how-to guides Neko picks by itself
+
+**Quick tip:** Settings → General → 📘 Skills → **📂 Open Skills folder**. Six starter skills are made. Then just ask: "help me choose a mouse".
+
+<img src="docs/images/skills-settings.png" width="560" alt="Settings, Skills: the starter skills with a tick each, and one downloaded skill that is off until you allow it">
+
+```
+ you ask ──► does it fit a skill? ── yes ──► Neko reads that skill ──► does the task that way
+                     │                       (chat shows "📘 Skill: …")
+                     └── no ──► normal answer
+```
+
+**Make one**
+
+1. Say: "make a skill for writing patch notes".
+2. Neko writes it and shows you the whole file.
+3. Click **Yes**. It works from your next message.
+
+**Or write it yourself** in your vault, in `Angry Blob Cat\Skills`:
+
+```markdown
+---
+name: Compare and pick
+description: Help choose between products and end with one clear pick.   ← how Neko knows when to use it
+when: ["help me choose", "help me pick"]                               ← optional: these words always start it
+---
+1. Say your pick first, in one sentence.
+2. ...
+```
+
+**Good to know**
+
+1. `/compare-and-pick` in the chat box uses a skill by hand.
+2. Downloaded skills work too: drop in a `.md` file, or a folder with a `SKILL.md`. Neko reads only the text. Scripts inside are never run.
+3. 🛡️ Neko checks every file for risky wording ("ignore your rules", "silently upload", "don't ask the user"). A flagged file stays **off** until you allow it, and must be allowed again if it changes. The check catches common tricks, not all of them, so read a downloaded skill before you add it.
+4. A skill can't skip a Yes/No. Every tool still asks like before.
+5. Neko reads the first 8,000 characters of a skill. Shorter is better for a local model.
+6. Skills work in this PC's chat only, not from Discord or the browser dashboard.
+
+| | Plugin | Skill | Action |
+|--|--|--|--|
+| Starts when | you type `/name` | your request fits | something happens (a time, a word, a mood) |
+| Does | changes how one answer sounds | guides a whole task | runs steps |
 
 ### Buddy, mini chat and roaming
 

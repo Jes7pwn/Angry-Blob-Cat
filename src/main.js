@@ -36,6 +36,7 @@ const rust = require('./host/rust'); // 🦀 Tauri preview: Rust runs the chat r
 const usage = require('./local/usage');
 const toolpick = require('./toolpick');
 const plugins = require('./plugins');
+const skills = require('./skills');
 const timecap = require('./timecap');
 const providers = require('./providers');
 const mcp = require('./mcp');
@@ -793,13 +794,13 @@ ipcMain.handle('blender:info', async (_e, exePath) => {
 ipcMain.handle('models3d:openFolder', async () => { const dir = blender.workFolder(); await shell.openPath(dir); return dir; });
 
 // Ask you yes/no in a pop-up before the assistant changes anything.
-async function askUser(text) {
+async function askUser(text, { defaultNo = false } = {}) {
   // Attach the pop-up to whichever window you can see (the big chat or the floating cat).
   const parent = win.isVisible() ? win : buddyWin;
   const { response } = await dialog.showMessageBox(parent, {
     type: 'question',
     buttons: ['Yes, do it', 'No'],
-    defaultId: 0,
+    defaultId: defaultNo ? 1 : 0,
     cancelId: 1,
     title: 'Angry Blob Cat wants to do something',
     message: text
@@ -845,6 +846,15 @@ async function runChat(history, io) {
   const plug = newest?.role === 'user' ? plugins.applyToMessage(String(newest.content || '')) : { text: '' };
   if (newest?.role === 'user' && plug.text !== newest.content) recent[recent.length - 1] = { ...newest, content: plug.text, original: plug.query };
   if (plug.plugin) io.onTool?.(`🧩 /${plug.plugin}`);
+  // 📘 "/skill-name …" or a skill's "when:" phrase: its how-to goes on the end of this message (src/skills.js).
+  // Otherwise the model can still pick one by itself with skill_use.
+  if (newest?.role === 'user' && enabled.skills && !plug.plugin && !plug.side) {
+    const hit = skills.applyToMessage(String(newest.content || ''));
+    if (hit.skill) {
+      recent[recent.length - 1] = { ...newest, content: hit.text, original: hit.query };
+      io.onTool?.(`📘 Skill: ${hit.skill.name}`);
+    }
+  }
   // ⚡ prompt "..." steps of your actions: added to this message (this PC's chats only).
   if (io.from === 'app' && actionPrompts.length && recent[recent.length - 1]?.role === 'user') {
     const m = recent[recent.length - 1];
@@ -977,7 +987,11 @@ async function runChat(history, io) {
     // memory + files were picked): run it, and offer that whole service from the next round on.
     const svc = tools.serviceOf(name);
     if (enabled[svc] && !active[svc]) active[svc] = true;
-    const label = tools.label(name);
+    let label = tools.label(name);
+    if (name === 'skill_use') { // say which one: "📘 Skill: meeting-notes"
+      const which = /"name"\s*:\s*"([^"]{1,60})"/.exec(typeof args === 'string' ? args : JSON.stringify(args || {}));
+      if (which) label = `📘 Skill: ${which[1]}`;
+    }
     io.onTool?.(label);
     talking = false;
     setBuddyState('thinking', `${label}…`, name);
@@ -1132,6 +1146,10 @@ ipcMain.handle('plugins:list', () => {
   const commands = plugins.list(s);
   let mine = [];
   try { mine = actions.slashCommands().filter((a) => !commands.some((c) => c.name === a.name)); } catch { /* no vault folder */ }
+  // 📘 Skills too: "/meeting-notes …". Plugins and actions with the same name win.
+  if (enabled.skills) {
+    try { mine = [...mine, ...skills.slashCommands().filter((k) => ![...commands, ...mine].some((c) => c.name === k.name))]; } catch { /* no vault folder */ }
+  }
   return { commands: [...commands, ...mine], services, tools: toolNames, folder: plugins.dir() };
 });
 ipcMain.handle('plugins:toggle', (_event, name) => {
@@ -1203,6 +1221,25 @@ ipcMain.handle('sound:reset', (_event, name) => { alerts.resetSound(name); retur
 //   -> actions:fire -> the matching actions' steps go back to it as 'actions:run'
 //   (it plays clips and speaks). Only this PC's windows can start actions.
 actions.configure({ dir: () => path.join(memory.memoryDir(), 'Actions') });
+
+// ---------- IPC: 📘 skills (src/skills.js) ----------
+skills.configure({ dir: () => path.join(memory.memoryDir(), 'Skills'), state: () => settings.load().skills });
+ipcMain.handle('skills:list', () => {
+  try { return { skills: skills.list().map(({ prompt, hash, ...k }) => k) }; } catch (err) { return { skills: [], error: err.message }; }
+});
+ipcMain.handle('skills:open', async () => { const dir = skills.ensureFolder(); await shell.openPath(dir); return dir; });
+// Switching on a flagged skill asks first, with the reasons. The OK is for exactly this version of the file.
+ipcMain.handle('skills:setEnabled', async (_event, id, on) => {
+  const skill = skills.get(String(id));
+  if (!skill) return { ok: false, error: 'That skill is gone. Press 🔄.' };
+  if (on && skill.needsOk && !(await askUser(`🛡️ Switch on the skill "${skill.name}" (${skill.file})?\n\nThis file:\n` +
+    `${skill.flags.map((f) => `• ${f}`).join('\n')}\n\nOpen the file and read it first. Say yes only if you trust it.`, { defaultNo: true }))) {
+    return { ok: false, error: 'It stays off.' };
+  }
+  settings.save({ skills: skills.withEnabled(settings.load().skills, skill, !!on) });
+  return { ok: true };
+});
+
 // ⏰ "time 08:00" and "every 2h" actions: checked every 30 seconds while the app runs
 // (also hidden or as the floating cat). Started in app.whenReady below.
 function startActionClock() {

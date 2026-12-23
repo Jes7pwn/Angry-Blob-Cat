@@ -31,7 +31,7 @@ const DEFAULTS = {
   model: '',                            // empty = pick the first model llama.cpp has
   hotkey: 'Control+Shift+Space',        // shortcut that shows/hides the window
   startWithWindows: false,             // open quietly (as the buddy) when you log in
-  services: { google: true, web: true, obsidian: true, pc: true, code: true, music: true, images: false, system: true, github: false, desk: true, learn: true, mcp: false, control: false, preview3d: true, blender: false, meshy: false, actions: true, localmusic: true, agents: true }, // the service linker: which services are on
+  services: { google: true, web: true, obsidian: true, pc: true, code: true, music: true, images: false, system: true, github: false, desk: true, learn: true, mcp: false, control: false, preview3d: true, blender: false, meshy: false, actions: true, skills: true, localmusic: true, agents: true }, // the service linker: which services are on
   obsidian: { vault: '', tasksNote: 'Tasks.md' }, // your vault folder, and where new to-dos go
   // 🎨 Images: ComfyUI on this PC draws pictures.
   //   comfyUrl   where ComfyUI listens (Desktop app 8000, portable 8188)
@@ -69,6 +69,8 @@ const DEFAULTS = {
   control: { stopHotkey: 'Control+Shift+Backspace' },
   // 🧩 Slash-command plugins (src/plugins.js): which of your "mode: toggle" plugins are switched on.
   plugins: { on: [] },
+  // 📘 Skills (src/skills.js): the ones you switched off, and flagged ones you approved (id -> hash of that version).
+  skills: { off: [], approved: {} },
   pcFolders: [],                        // folders the PC tools may look in (and code tools may write in)
   // 🧱 Blender (src/local/blender.js): exePath '' = find it (C:\Program Files\Blender Foundation\…); timeout in seconds per step
   blender: { exePath: '', timeout: 180 },
@@ -260,6 +262,7 @@ function load() {
       routing: { ...DEFAULTS.routing, ...(saved.routing || {}) },
       control: { ...DEFAULTS.control, ...(saved.control || {}) },
       plugins: { ...DEFAULTS.plugins, ...(saved.plugins || {}) },
+      skills: { ...DEFAULTS.skills, ...(saved.skills || {}) },
       discord: { ...DEFAULTS.discord, ...(saved.discord || {}),
         alerts: { ...DEFAULTS.discord.alerts, ...(saved.discord?.alerts || {}) },
         presence: { ...DEFAULTS.discord.presence, ...(saved.discord?.presence || {}) } },

@@ -462,8 +462,9 @@ async function send(item) {
   // 🧩 Your own plugins (src/plugins.js): a "toggle" one typed alone switches on/off.
   // A "once" one (and /btw) goes to the model with the message; main.js adds its instructions.
   const slashCmd = /^\/([a-z0-9][a-z0-9_-]*)(?:\s+([\s\S]*))?$/i.exec(text);
+  // Not in the list? It may be brand new (a file you just added, or a skill Neko just saved): read it again.
+  if (slashCmd && !window.slash?.find(slashCmd[1])) await window.slash?.refresh();
   const plugin = slashCmd && window.slash?.find(slashCmd[1]);
-  if (slashCmd && !plugin && !window.slash?.commands().length) await window.slash?.refresh();
   if (slashCmd && window.slash && !window.slash.find(slashCmd[1])) {
     addBubble('error', `❓ I don't know /${slashCmd[1]}. Type / to see the plugins, or /plugins for the full list.`);
     if (!fromBox && !inputEl.value.trim()) inputEl.value = text; // a queued one goes back in the box to fix
@@ -816,6 +817,7 @@ async function openSettings() {
   $('svcControl').checked = !!s.services.control;
   $('svcPreview3d').checked = s.services.preview3d !== false;
   $('svcActions').checked = s.services.actions !== false;
+  $('svcSkills').checked = s.services.skills !== false;
   $('svcAgents').checked = s.services.agents !== false;
   $('svcBlender').checked = !!s.services.blender;
   $('svcMeshy').checked = !!s.services.meshy;
@@ -843,6 +845,7 @@ async function openSettings() {
   $('buddySleepAfter').value = String(s.buddy.sleepAfter);
   $('buddyClick').value = s.buddy.clickAction || 'ask';
   showActions();
+  showSkills();
   $('buddySize').value = String(s.buddy.size || 1);
   $('buddySizeLabel').textContent = `${Math.round((s.buddy.size || 1) * 100)}%`;
   $('tasksNote').value = s.obsidian.tasksNote;
@@ -1360,6 +1363,7 @@ async function saveSettings(event) {
       control: $('svcControl').checked,
       preview3d: $('svcPreview3d').checked,
       actions: $('svcActions').checked,
+      skills: $('svcSkills').checked,
       agents: $('svcAgents').checked,
       blender: $('svcBlender').checked,
       meshy: $('svcMeshy').checked
@@ -2045,6 +2049,38 @@ async function showActions() {
 }
 $('actionsOpen').addEventListener('click', async () => { await window.assistant.openActions(); showActions(); });
 $('actionsRefresh').addEventListener('click', showActions);
+
+// 📘 Skills (Settings -> General): one row per skill in <vault>\Angry Blob Cat\Skills.
+//   [✓] Meeting notes   /meeting-notes · Turn a meeting … into decisions and to-dos.
+async function showSkills() {
+  const r = await window.assistant.listSkills();
+  const rows = (r.skills || []).map((k) => {
+    const row = document.createElement('div');
+    row.className = 'sound-row action-row';
+    row.innerHTML = '<label class="check"><input type="checkbox" /> <b></b></label> <span class="file"></span>';
+    row.querySelector('b').textContent = k.name;
+    const box = row.querySelector('input');
+    box.checked = k.enabled;
+    box.onchange = async () => {
+      const res = await window.assistant.setSkillEnabled(k.id, box.checked);
+      if (!res.ok) $('settingsNote').textContent = res.error;
+      await showSkills();
+      window.slash?.refresh();
+    };
+    row.querySelector('.file').textContent = k.needsOk ? `🛡️ Off until you allow it: ${k.flags.join(', ')}` : `/${k.id} · ${k.description}`;
+    row.title = `${k.file}${k.when.length ? `\nStarts when you say: ${k.when.join(', ')}` : ''}${k.cut ? '\nLong file: Neko reads the first part only.' : ''}`;
+    return row;
+  });
+  if (!rows.length) {
+    const p = document.createElement('p');
+    p.className = 'note';
+    p.textContent = r.error ? `Can't read the Skills folder: ${r.error}` : 'No skills yet. Press 📂 to make the six starter skills.';
+    rows.push(p);
+  }
+  $('skillRows').replaceChildren(...rows);
+}
+$('skillsOpen').addEventListener('click', async () => { await window.assistant.openSkills(); await showSkills(); window.slash?.refresh(); });
+$('skillsRefresh').addEventListener('click', async () => { await showSkills(); window.slash?.refresh(); });
 
 // 🐱 Voice lines: one row per voice-lines\<cue>\ folder that has clips in it.
 const VOICE_LINE_LABELS = {

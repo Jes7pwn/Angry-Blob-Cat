@@ -148,6 +148,16 @@
           </div>
           <div id="actionRows"><!-- one row per action file, filled in by renderer.js --></div>
         </fieldset>
+        <fieldset class="actions-box">
+          <legend>📘 Skills</legend>
+          <p class="note"><b>Quick tip:</b> press 📂 and six starter skills are made. Then just ask, like "help me choose a mouse".</p>
+          <p class="note">How-to guides Neko picks by itself: one .md file each in your vault (Angry Blob Cat\Skills). Say "make a skill for…" and Neko writes one, after your Yes. A downloaded skill with risky wording shows 🛡️ and stays off until you allow it.</p>
+          <div class="row left">
+            <button type="button" id="skillsOpen">📂 Open Skills folder</button>
+            <button type="button" id="skillsRefresh" title="Read the files again">🔄</button>
+          </div>
+          <div id="skillRows"><!-- one row per skill, filled in by renderer.js --></div>
+        </fieldset>
         <label>Show/hide shortcut
           <input id="hotkey" placeholder="Control+Shift+Space" />
         </label>
@@ -422,6 +432,14 @@
             <label class="switch"><input type="checkbox" id="svcActions" /> On</label>
           </summary>
           <p class="note">The cat can write "when this happens, do that" actions for you ("every morning at 8, greet me"), list them, and delete them. You see each file and click Yes first. Only from this PC's chat. Settings → General → ⚡ Actions lists them.</p>
+        </details>
+
+        <details class="service">
+          <summary class="service-head">
+            <strong>📘 Skills</strong>
+            <label class="switch"><input type="checkbox" id="svcSkills" /> On</label>
+          </summary>
+          <p class="note">How-to guides the cat picks by itself when your request fits one. It can also write new ones ("make a skill for…"); you see the file and click Yes first. Only from this PC's chat. Settings → General → 📘 Skills lists them.</p>
         </details>
 
         <details class="service">

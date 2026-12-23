@@ -18,6 +18,7 @@
 //   - run           (the actual code)
 //   - confirm       (optional: ask YOU before it does something)
 //   - precheck      (optional: checks that run before asking you)
+//   - hidden        (optional: true = don't offer it right now)
 // ------------------------------------------------------------
 
 const gmail = require('./google/gmail');
@@ -32,6 +33,7 @@ const music = require('./music');
 const localmusic = require('./local/localmusic');
 const memory = require('./memory');
 const actions = require('./actions');
+const skills = require('./skills');
 const subagents = require('./subagents');
 const images = require('./images');
 const system = require('./local/system');
@@ -312,6 +314,44 @@ const TOOLS = {
     precheck: (a) => { if (!actions.get(actions.cleanId(a.id))) throw new Error(`There is no action called "${a.id}". Use action_list.`); },
     confirm: (a) => `⚡ Delete the action "${actions.cleanId(a.id)}.md"? It can't be undone (unless your vault has backups).`,
     run: actions.remove
+  },
+
+  // ---------- 📘 Skills (src/skills.js): how-to guides the model picks by itself ----------
+  skill_use: {
+    service: 'skills',
+    hidden: () => !skills.usable().length,
+    get description() { return skills.useDescription(); }, // lists the skills that are on right now
+    parameters: { type: 'object', properties: { name: { type: 'string', description: 'The skill\'s name from the list.' } }, required: ['name'] },
+    run: skills.use
+  },
+  skill_save: {
+    service: 'skills',
+    description: 'Create or replace a skill (a reusable how-to guide), only when the user asks for one ("make a skill for...", "remember how to do this"). ' +
+      'Write short numbered steps that would work for any similar request. The user sees it and says Yes/No.',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Short name with dashes, like "meeting-notes".' },
+        description: { type: 'string', description: 'One line: what it does and when to use it.' },
+        when: { type: 'array', items: { type: 'string' }, description: 'Optional: 1-4 phrases the user would say that should start it.' },
+        instructions: { type: 'string', description: 'The steps, in Markdown.' }
+      },
+      required: ['id', 'description', 'instructions']
+    },
+    precheck: (a) => { skills.checkSave(a); },
+    confirm: (a) => {
+      const c = skills.checkSave(a);
+      return `📘 ${c.exists ? 'REPLACE' : 'Save'} the skill "${c.title}" (${c.id}.md)?\n\n${c.text}`;
+    },
+    run: skills.save
+  },
+  skill_delete: {
+    service: 'skills',
+    description: 'Delete one of the user\'s skills, only when they ask (they are asked Yes/No).',
+    parameters: { type: 'object', properties: { id: { type: 'string', description: 'The skill\'s name.' } }, required: ['id'] },
+    precheck: (a) => { skills.checkDelete(a); },
+    confirm: (a) => `📘 Delete the skill "${skills.cleanId(a.id)}.md"? It can't be undone (unless your vault has backups).`,
+    run: skills.remove
   },
 
   // ---------- YouTube Music ----------
@@ -1273,6 +1313,9 @@ const LABELS = {
   agent_run: '🤖 Sending out helpers',
   action_list: '⚡ Reading your actions',
   action_save: '⚡ Saving an action',
+  skill_use: '📘 Reading a skill',
+  skill_save: '📘 Saving a skill',
+  skill_delete: '📘 Deleting a skill',
   action_delete: '⚡ Deleting an action',
   draw_image: '🎨 Drawing your picture',
   music_play: '🎵 Finding your music',
@@ -1379,7 +1422,7 @@ const serviceOf = (name) => getTool(name)?.service || 'google';
 // `enabled` is like { google: true, web: false }: only those services' tools are offered.
 function definitions(enabled) {
   return [...Object.entries(TOOLS), ...Object.entries(EXTERNAL)]
-    .filter(([name]) => enabled[serviceOf(name)])
+    .filter(([name, t]) => enabled[serviceOf(name)] && !t.hidden?.())
     .map(([name, t]) => ({
     type: 'function',
     function: { name, description: t.description, parameters: t.parameters }
