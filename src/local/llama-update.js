@@ -86,7 +86,7 @@ function assetsFor(release, flavor) {
     const main = find(new RegExp(`^llama-b\\d+-bin-win-cuda-${flavor.major}(\\.\\d+)*-x64\\.zip$`, 'i'));
     if (!main) return null;
     const ver = /cuda-([\d.]+)-x64/i.exec(main.name)[1];
-    const rt = find(new RegExp(`^cudart-llama-bin-win-cuda-${ver.replace(/\./g, '\\.')}-x64\\.zip$`, 'i'));
+    const rt = list.find((a) => a.name.toLowerCase() === `cudart-llama-bin-win-cuda-${ver}-x64.zip`);
     return rt ? [main, rt] : [main];
   }
   const re = {
