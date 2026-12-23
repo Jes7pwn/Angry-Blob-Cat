@@ -2,7 +2,7 @@
 
 <!-- Made by `node scripts/ipc-contract.js`. Do not edit by hand: `npm test` checks it. -->
 
-Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 171 bridge functions over 168 channels.
+Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 172 bridge functions over 169 channels.
 Stage 1 of the Rust plan (Tauri) must answer each of these the same way, so nothing on screen notices the change.
 
 ```
@@ -11,7 +11,7 @@ invoke('models:list') ── asks, waits ──► ipcMain.handle('models:list')
 on('chat:token')      ◄── pushed ─────── webContents.send('chat:token')
 ```
 
-## Asks and waits for an answer (138)
+## Asks and waits for an answer (139)
 
 The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[tauri::command]`.
 
@@ -93,6 +93,7 @@ The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[taur
 | `buddy:touched` | `buddyTouched` | src/main.js |
 | `buddy:talking` | `setTalking` | src/main.js |
 | `chat:cleared` | `chatCleared` | src/main.js |
+| `chat:deleteSaved` | `deleteSavedChats` | src/main.js |
 | `obsidian:chooseVault` | `chooseVault` | src/main.js |
 | `pc:addFolder` | `addPcFolder` | src/main.js |
 | `pc:removeFolder` | `removePcFolder` | src/main.js |

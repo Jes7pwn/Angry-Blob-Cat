@@ -376,7 +376,8 @@ function toolTextFilter(onToken) {
 function withRescue(reply, tools, known = []) {
   if (reply.toolCalls.length) return reply;
   const names = [...new Set([...(tools || []).map((t) => t.function?.name).filter(Boolean), ...(known || [])])];
-  const rescued = names.length ? rescueToolCalls(reply.content, names) : null;
+  // Cut off in the middle of a written call? Half a file must not be saved: don't run it.
+  const rescued = names.length && !reply.cut ? rescueToolCalls(reply.content, names) : null;
   if (rescued) return { ...reply, ...rescued, rescued: true };
   const text = String(reply.content || '');
   const start = text.search(TOOL_TEXT);
@@ -393,6 +394,7 @@ async function readOpenAIStream(stream, onToken = () => {}, onToolWriting = () =
   let content = '';
   let thinking = '';
   const calls = []; // by index: { id, name, args }
+  let cut = false;      // the answer stopped because it ran out of room, not because it was done
   let promptTokens = 0; // how long the prompt really was (llama.cpp says so at the end)
   const handle = (line) => {
     if (!line.startsWith('data:')) return;
@@ -401,6 +403,7 @@ async function readOpenAIStream(stream, onToken = () => {}, onToolWriting = () =
     const part = JSON.parse(data);
     if (part.error) throw new Error(part.error.message || String(part.error));
     if (part.timings) promptTokens = (part.timings.prompt_n || 0) + (part.timings.cache_n || 0);
+    if (part.choices?.[0]?.finish_reason === 'length') cut = true;
     const delta = part.choices?.[0]?.delta || {};
     const think = delta.reasoning_content || delta.reasoning;
     if (think) thinking += think;
@@ -423,7 +426,7 @@ async function readOpenAIStream(stream, onToken = () => {}, onToolWriting = () =
   }
   handle(buffer.trim());
   const toolCalls = calls.filter(Boolean).map((c) => ({ id: c.id || undefined, function: { name: c.name, arguments: argsOrText(c.args) } }));
-  return { content, thinking, toolCalls, ...(promptTokens ? { promptTokens } : {}) };
+  return { content, thinking, toolCalls, ...(cut ? { cut } : {}), ...(promptTokens ? { promptTokens } : {}) };
 }
 
 // ---------- Provider: ☁️ Claude (Anthropic, optional) ----------
@@ -498,7 +501,7 @@ async function chatClaude({ s, name, messages, tools, onToken, signal }) {
     return { content: content + note, thinking: '', toolCalls: [] };
   }
   const keep = msg.content.filter((b) => ['text', 'thinking', 'redacted_thinking', 'tool_use'].includes(b.type));
-  return { content, thinking: '', toolCalls, raw: { provider: 'claude', blocks: keep } };
+  return { content, thinking: '', toolCalls, ...(msg.stop_reason === 'max_tokens' ? { cut: true } : {}), raw: { provider: 'claude', blocks: keep } };
 }
 
 // ---------- 🚦 Routing: which model answers this message ----------

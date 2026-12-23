@@ -152,7 +152,7 @@ pub async fn run(chats: &Chats, h: &SharedHost, a: Value) -> R {
         };
         let calls = reply["toolCalls"].as_array().cloned().unwrap_or_default();
         if calls.is_empty() {
-            return Ok(json!({ "content": reply["content"], "finished": true, "strayTool": reply["strayTool"] }));
+            return Ok(json!({ "content": reply["content"], "finished": true, "strayTool": reply["strayTool"], "cut": reply["cut"] }));
         }
         // What the model wrote for each call: broken JSON stays text, so Node can say what's wrong.
         let written: Vec<Value> = calls.iter().map(|c| c["function"]["arguments"].clone()).collect();
@@ -318,7 +318,9 @@ async fn ask_model(
     let mut reply = reader.reply();
     if reply["toolCalls"].as_array().is_some_and(|c| c.is_empty()) {
         let content = reply["content"].as_str().unwrap_or("").to_string();
-        if let Some((before, calls)) = rescue_tool_calls(&content, tool_names) {
+        // Cut off in the middle of a written call? Half a file must not be saved: don't run it.
+        let rescued = if reply["cut"] == true { None } else { rescue_tool_calls(&content, tool_names) };
+        if let Some((before, calls)) = rescued {
             reply["content"] = json!(before);
             reply["toolCalls"] = json!(calls);
             reply["rescued"] = json!(true);
@@ -399,6 +401,7 @@ pub struct StreamReader {
     content: String,
     thinking: String,
     calls: Vec<(String, String, String)>, // by index: id, name, arguments text
+    cut: bool,                            // it stopped because it ran out of room
 }
 
 impl StreamReader {
@@ -424,6 +427,9 @@ impl StreamReader {
         let part: Value = serde_json::from_str(data).map_err(|e| format!("llama.cpp sent something unreadable: {e}"))?;
         if !part["error"].is_null() {
             return Err(part["error"]["message"].as_str().map(String::from).unwrap_or_else(|| part["error"].to_string()));
+        }
+        if part["choices"][0]["finish_reason"] == "length" {
+            self.cut = true;
         }
         let delta = &part["choices"][0]["delta"];
         if let Some(t) = delta["reasoning_content"].as_str().or(delta["reasoning"].as_str()) {
@@ -465,7 +471,7 @@ impl StreamReader {
                 Value::Object(call)
             })
             .collect();
-        json!({ "content": self.content, "thinking": self.thinking, "toolCalls": calls })
+        json!({ "content": self.content, "thinking": self.thinking, "toolCalls": calls, "cut": self.cut })
     }
 }
 
@@ -767,6 +773,14 @@ mod tests {
         assert_eq!(reply["thinking"], "hmm");
         assert_eq!(reply["toolCalls"][0]["id"], "c1");
         assert_eq!(reply["toolCalls"][0]["function"]["arguments"]["q"], "x");
+    }
+
+    #[test]
+    fn a_cut_off_answer_says_so() {
+        let mut r = StreamReader::default();
+        r.feed(b"data: {\"choices\":[{\"delta\":{\"content\":\"Once\"}}]}\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}]}\n", &mut |_| {}).unwrap();
+        assert_eq!(r.reply()["cut"], true);
+        assert_eq!(StreamReader::default().reply()["cut"], false);
     }
 
     #[test]

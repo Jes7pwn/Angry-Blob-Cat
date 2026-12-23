@@ -93,3 +93,12 @@ test('Claude is never listed without being turned on', async () => {
     assert.strictEqual(list[0].id, 'gpt-oss:20b');
   } finally { global.fetch = realFetch; }
 });
+
+test('an answer that ran out of room is marked, and half a written tool call never runs', async () => {
+  const stream = (content) => new Response(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\ndata: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'length' }] })}\n`).body;
+  assert.strictEqual((await providers._test.readOpenAIStream(stream('Once'))).cut, true);
+  const half = await providers._test.readOpenAIStream(stream('Saving. <tool_call><function=code_write_file><parameter=content>half a fi'));
+  const out = providers._test.withRescue(half, [{ function: { name: 'code_write_file' } }]);
+  assert.strictEqual(out.toolCalls.length, 0);
+  assert.strictEqual(out.content, 'Saving.');
+});

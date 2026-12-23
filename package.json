@@ -1,6 +1,6 @@
 {
   "name": "angry-blob-cat",
-  "version": "0.69.0",
+  "version": "0.70.0",
   "description": "Angry Blob Cat: a grumpy-but-helpful chibi desktop assistant that runs on a local llama.cpp model.",
   "main": "src/main.js",
   "scripts": {
@@ -9,6 +9,7 @@
     "dist": "electron-builder --win --x64",
     "dist:dir": "electron-builder --win --x64 --dir",
     "test": "node --test \"test/**/*.test.js\"",
+    "test:e2e": "xvfb-run -a node --test test/e2e/chat.e2e.js",
     "tauri:stage": "node scripts/tauri-stage.js",
     "tauri:dev": "node scripts/tauri-stage.js --empty && cd src-tauri && cargo run",
     "tauri:build": "node scripts/tauri-stage.js && tauri build"
@@ -17,7 +18,8 @@
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1",
     "electron": "^45.6.1",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.63.0"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
