@@ -27,18 +27,23 @@ const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 
-const RELEASES_URL = 'https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=40';
+// llama.cpp ships 10-20 builds a day, so one page (100) is only about a week: we read up to 3.
+const RELEASES_URL = 'https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=100';
+const MAX_PAGES = 3;
 const PAGE_URL = 'https://github.com/ggml-org/llama.cpp/releases';
 const DAY = 24 * 60 * 60 * 1000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- Which build do you have? ----------
-//   "version: 7412 (3e4bb4c1)"  or  "… b7412 …"  ─► 7412   (0 = can't tell)
+//   newer: "version: 1.2.0 (build 10897, commit 3e4bb4c1)"   ─► 10897
+//   older: "version: 7412 (3e4bb4c1)"  or  "… b7412 …"       ─► 7412   (0 = can't tell)
 function parseBuild(text) {
   const s = String(text || '');
-  const m = /version:\s*(\d{3,6})\b/i.exec(s) || /\bb(\d{3,6})\b/.exec(s);
+  const m = /\(build\s+(\d{3,7})\b/i.exec(s) || /version:\s*(\d{3,7})\s*\(/i.exec(s) || /\bb(\d{3,7})\b/.exec(s);
   return m ? Number(m[1]) : 0;
 }
+// The line we show when the build number can't be read, so it can be fixed.
+const versionLine = (text) => (String(text || '').split(/\r?\n/).find((l) => /version|build/i.test(l)) || '').trim().slice(0, 120);
 
 function runVersion(exe) {
   return new Promise((resolve) => {
@@ -47,8 +52,12 @@ function runVersion(exe) {
   });
 }
 async function installedBuild(exe, run = runVersion) {
-  if (!exe || !fs.existsSync(exe)) return 0;
-  return parseBuild(await run(exe));
+  return (await installedInfo(exe, run)).build;
+}
+async function installedInfo(exe, run = runVersion) {
+  if (!exe || !fs.existsSync(exe)) return { build: 0, line: '' };
+  const out = await run(exe);
+  return { build: parseBuild(out), line: versionLine(out) };
 }
 
 // ---------- Which kind of llama.cpp is it? ----------
@@ -67,8 +76,35 @@ function flavorOf(files) {
   if (has(/^ggml-sycl\.dll$/i)) return { kind: 'sycl', label: 'Intel (SYCL)' };
   return { kind: 'cpu', label: 'CPU only' };
 }
+// Both CUDA 12 and CUDA 13 DLLs in one folder (an update unzipped over another kind)?
+// Then ggml-cuda.dll itself says which one it loads ("cublas64_12.dll" is written inside it).
+function cudaMajorInside(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const size = 4 * 1024 * 1024;
+    const buf = Buffer.alloc(size + 64);
+    let carry = 0;
+    for (let pos = 0; ; pos += size) {
+      const n = fs.readSync(fd, buf, carry, size, pos);
+      if (!n) return 0;
+      const m = /cublas64_(1[0-9])\.dll/i.exec(buf.toString('latin1', 0, carry + n));
+      if (m) return Number(m[1]);
+      buf.copy(buf, 0, carry + n - 32, carry + n); // keep the end: a name may cross two chunks
+      carry = 32;
+    }
+  } catch { return 0; } finally { if (fd !== undefined) fs.closeSync(fd); }
+}
 function flavorOfFolder(dir) {
-  try { return flavorOf(fs.readdirSync(dir)); } catch { return flavorOf([]); }
+  let files = [];
+  try { files = fs.readdirSync(dir); } catch { return flavorOf([]); }
+  const fl = flavorOf(files);
+  const both = files.some((f) => /^cublas64_12\.dll$/i.test(f)) && files.some((f) => /^cublas64_13\.dll$/i.test(f));
+  if (fl.kind === 'cuda' && both) {
+    const major = cudaMajorInside(path.join(dir, 'ggml-cuda.dll'));
+    if (major === 12 || major === 13) return { kind: 'cuda', major, label: `CUDA ${major} (NVIDIA)` };
+  }
+  return fl;
 }
 
 // winget keeps its copy under …\WinGet\Packages\… and links it from …\WinGet\Links.
@@ -112,8 +148,8 @@ function pickRelease(releases, { flavor, minAgeDays = 3, now = Date.now() } = {}
   return { pick, freshest: usable[0] || null };
 }
 
-async function fetchReleases(fetchFn = fetch) {
-  const res = await fetchFn(RELEASES_URL, {
+async function fetchPage(fetchFn, page) {
+  const res = await fetchFn(page > 1 ? `${RELEASES_URL}&page=${page}` : RELEASES_URL, {
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'angry-blob-cat' },
     signal: AbortSignal.timeout(20000)
   });
@@ -121,28 +157,53 @@ async function fetchReleases(fetchFn = fetch) {
   if (!res.ok) throw new Error(`GitHub answered ${res.status}.`);
   return res.json();
 }
+// Pages until one release is old enough for the "N days old" rule (or MAX_PAGES).
+async function fetchReleases(fetchFn = fetch, { minAgeDays = 0, now = Date.now() } = {}) {
+  const cutoff = now - Math.max(0, Number(minAgeDays) || 0) * DAY;
+  const all = [];
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const list = await fetchPage(fetchFn, page);
+    if (!Array.isArray(list) || !list.length) break;
+    all.push(...list);
+    if (list.some((r) => Date.parse(r.published_at || r.created_at || '') <= cutoff) || list.length < 100) break;
+  }
+  return all;
+}
 
 const shortDate = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '');
 const ageDays = (iso, now = Date.now()) => Math.max(0, Math.floor((now - Date.parse(iso)) / DAY));
 
 // ---------- 🔎 The check ----------
 // Returns { ok, exe, folder, installed, flavor, latest, freshest, newer, winget, message }.
-async function check({ exe, minAgeDays = 3, fetchFn, run, now = Date.now() } = {}) {
+// llama-server's own answer, for when --version can't be read: GET /props ─► "build_info": "b10931-9f2e1a7c".
+async function buildFromServer(url, fetchFn = fetch) {
+  if (!url) return 0;
+  try {
+    const res = await fetchFn(`${String(url).replace(/\/+$/, '')}/props`, { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) return 0;
+    return parseBuild(String((await res.json()).build_info || ''));
+  } catch { return 0; }
+}
+
+async function check({ exe, serverUrl = '', minAgeDays = 3, fetchFn, run, now = Date.now() } = {}) {
   if (!exe) return { ok: false, message: 'llama-server was not found, so there is nothing to compare.' };
   const folder = path.dirname(exe);
   const flavor = flavorOfFolder(folder);
-  const installed = await installedBuild(exe, run);
+  const info = await installedInfo(exe, run);
+  const installed = info.build || await buildFromServer(serverUrl, fetchFn);
+  const line = info.line;
   const winget = isWinget(exe);
   let releases;
-  try { releases = await fetchReleases(fetchFn); } catch (err) {
+  try { releases = await fetchReleases(fetchFn, { minAgeDays, now }); } catch (err) {
     return { ok: false, exe, folder, installed, flavor, winget, message: `Could not check for updates: ${err.message}` };
   }
   const { pick, freshest } = pickRelease(releases, { flavor, minAgeDays, now });
   const newer = !!(pick && installed && pick.build > installed);
   const base = { ok: true, exe, folder, installed, flavor, winget, latest: pick, freshest, newer, checkedAt: new Date(now).toISOString() };
   const yours = installed ? `b${installed}` : 'an unknown build';
-  if (!pick) return { ...base, message: `You have ${yours}. No ${flavor.label} build is ${minAgeDays}+ days old in the recent releases.` };
-  if (!installed) return { ...base, newer: true, message: `Could not read your build number. The newest ${minAgeDays}+ day old build is ${pick.tag} (${shortDate(pick.date)}).` };
+  const unread = !installed && line ? ` (llama-server says "${line}")` : '';
+  if (!pick) return { ...base, message: `You have ${yours}${unread}. No ${flavor.label} build is ${minAgeDays}+ days old in the last ${MAX_PAGES * 100} releases.` };
+  if (!installed) return { ...base, newer: true, message: `Could not read your build number${line ? ` (it says "${line}")` : ''}. The newest ${minAgeDays}+ day old build is ${pick.tag} (${shortDate(pick.date)}).` };
   if (!newer) {
     const fresher = freshest && freshest.build > installed ? ` Newer builds exist (${freshest.tag}, ${ageDays(freshest.date, now)} days old) but are newer than your ${minAgeDays}-day rule.` : '';
     return { ...base, message: `✅ You have ${yours}, up to date.${fresher}` };
@@ -235,7 +296,7 @@ function update(opts) {
 const isBusy = () => !!busy;
 
 async function doUpdate({ exe, latest, installed = 0, stopServers = async () => {}, startServers = async () => {},
-  fetchFn = fetch, extract = extractZip, run, onProgress = () => {} }) {
+  fetchFn = fetch, extract = extractZip, run, onProgress = () => {}, serverUrl = '', serverWaits = 45, waitMs = 2000 }) {
   if (!exe || !fs.existsSync(exe)) throw new Error('llama-server was not found.');
   if (isWinget(exe)) throw new Error('This llama.cpp was installed with winget. Run "winget upgrade llama.cpp" in a terminal instead.');
   if (!latest?.assets?.length) throw new Error('No download was picked. Click "Check now" first.');
@@ -290,14 +351,24 @@ async function doUpdate({ exe, latest, installed = 0, stopServers = async () => 
     await startServers();
     throw new Error(`The new llama-server reports b${now}, not ${latest.tag}. Your old llama.cpp is back.`);
   }
-  if (!now) {
+  onProgress('▶️ Starting llama-server…');
+  await startServers();
+  let to = now;
+  if (!to) {
+    // --version printed nothing we can read: ask the running server instead (it answers once it has started).
+    onProgress('🔎 Waiting for the new llama-server to answer…');
+    for (let i = 0; i < serverWaits && !to; i++) {
+      to = await buildFromServer(serverUrl, fetchFn);
+      if (!to) await sleep(waitMs);
+    }
+  }
+  if (!to) {
+    await stopServers();
     await restoreFiles(folder, bdir, replaced, added);
     await startServers();
     throw new Error('The new llama-server did not start (missing DLL?). Your old llama.cpp is back.');
   }
-  onProgress('▶️ Starting llama-server…');
-  await startServers();
-  return { ok: true, from, to: now, message: `✅ Updated llama.cpp ${from ? `b${from}` : ''} → b${now}. "Undo last update" puts the old one back.` };
+  return { ok: true, from, to, message: `✅ Updated llama.cpp ${from ? `b${from}` : ''} → b${to}. "Undo last update" puts the old one back.` };
 }
 
 async function restoreFiles(folder, bdir, replaced, added) {
@@ -327,5 +398,5 @@ const backupInfo = (exe) => {
 
 module.exports = {
   RELEASES_URL, PAGE_URL, parseBuild, installedBuild, flavorOf, flavorOfFolder, isWinget, assetsFor, pickRelease,
-  fetchReleases, check, update, isBusy, rollback, backupInfo, newFilesRoot, listFiles
+  fetchReleases, check, cudaMajorInside, buildFromServer, update, isBusy, rollback, backupInfo, newFilesRoot, listFiles
 };

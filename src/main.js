@@ -804,7 +804,7 @@ function llamaUpdateView(extra = {}) {
 }
 async function checkLlamaUpdate({ notify = false } = {}) {
   const s = settings.load();
-  const result = await llamaUpdate.check({ exe: llamaServer.findExe(s.llamacpp), minAgeDays: s.llamaUpdates?.minAgeDays ?? 3 });
+  const result = await llamaUpdate.check({ exe: llamaServer.findExe(s.llamacpp), serverUrl: s.llamacpp?.url, minAgeDays: s.llamaUpdates?.minAgeDays ?? 3 });
   const st = { ...llamaUpdateState(), lastCheck: new Date().toISOString(), result };
   if (notify && result.newer && result.latest && st.notified !== result.latest.build) {
     st.notified = result.latest.build;
@@ -843,7 +843,7 @@ ipcMain.handle('llamaupdate:run', async () => {
   const ok = await askUser(`Update llama.cpp ${from} → ${result.latest.tag}?\n\nllama-server stops for a minute or two while the files are replaced. The old files are kept, so "Undo last update" can put them back.`);
   if (!ok) return { ok: false, message: 'Not updated.' };
   try {
-    const r = await llamaUpdate.update({ exe, latest: result.latest, installed: result.installed,
+    const r = await llamaUpdate.update({ exe, latest: result.latest, installed: result.installed, serverUrl: s.llamacpp?.url,
       stopServers: llamaHold, startServers: llamaRelease, onProgress: llamaProgress });
     saveLlamaUpdateState({ ...llamaUpdateState(), result: { ...result, installed: r.to, newer: false, message: r.message } });
     return { ok: true, message: r.message, view: llamaUpdateView() };
