@@ -247,7 +247,8 @@ function matches(t, kind, value) {
     const esc = t.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
     return new RegExp(`(^|[^\\p{L}\\p{N}])${esc}($|[^\\p{L}\\p{N}])`, 'iu').test(String(value || ''));
   }
-  return t.value === String(value || '').toLowerCase().replace(kind === 'slash' ? /^\// : /$^/, '');
+  const said = String(value || '').toLowerCase();
+  return t.value === (kind === 'slash' ? said.replace(/^\//, '') : said);
 }
 
 const lastRun = new Map(); // action id -> when it last ran (cool-down, so a mood can't loop)

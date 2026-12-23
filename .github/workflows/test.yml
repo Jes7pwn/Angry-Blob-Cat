@@ -7,6 +7,10 @@ on:
   push:
     branches-ignore: [main] # main already runs them in "Build Windows installer"
 
+# These jobs only need to read the code, never change the repo.
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest

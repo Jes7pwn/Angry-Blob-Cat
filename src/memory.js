@@ -35,6 +35,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { stripComments } = require('./htmltext');
 
 let ctx = { settings: null, userData: '' };
 function configure(options) { ctx = { ...ctx, ...options }; }
@@ -125,7 +126,7 @@ function ensureSoul(opts) {
 function soulText(opts = {}) {
   try {
     const raw = fs.readFileSync(ensureSoul(opts), 'utf8').replace(/\r/g, '');
-    return raw.replace(/<!--[\s\S]*?-->/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 6000);
+    return stripComments(raw).replace(/\n{3,}/g, '\n\n').trim().slice(0, 6000);
   } catch { return ''; }
 }
 
@@ -134,7 +135,7 @@ function soulVoiceLines(text = soulText()) {
   const m = String(text || '').replace(/\r/g, '').match(/^##\s*voice lines\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/im);
   if (!m) return {};
   const out = {};
-  for (const line of m[1].replace(/<!--[\s\S]*?-->/g, '').split('\n')) {
+  for (const line of stripComments(m[1]).split('\n')) {
     const l = line.match(/^\s*[-*]\s*\*{0,2}`?\*?([a-z0-9][a-z0-9_-]{0,31})\*?`?\*{0,2}\s*[:=–—-]\s*(.+)$/i);
     if (l) out[l[1].toLowerCase()] = l[2].trim().slice(0, 200);
   }

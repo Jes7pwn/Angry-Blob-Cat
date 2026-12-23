@@ -7,6 +7,7 @@
 // ------------------------------------------------------------
 
 const { googleRequest } = require('./auth');
+const { decodeEntities, stripTags } = require('../htmltext');
 
 const BASE = 'https://gmail.googleapis.com/gmail/v1/users/me';
 const MAX_BODY = 4000; // keep long emails short so the model isn't overloaded
@@ -36,10 +37,8 @@ function findPart(part, mimeType) {
 function findBody(payload) {
   const plain = findPart(payload, 'text/plain');
   if (plain) return plain;
-  return findPart(payload, 'text/html')
-    .replace(/<(style|script)[\s\S]*?<\/\1>/gi, '')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ');
+  const html = findPart(payload, 'text/html');
+  return decodeEntities(stripTags(html, { skip: ['head'], gap: ' ' })).replace(/\s+/g, ' ');
 }
 
 // Search using normal Gmail search words, like "is:unread" or "from:amazon newer_than:7d".

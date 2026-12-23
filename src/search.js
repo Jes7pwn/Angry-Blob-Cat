@@ -16,6 +16,8 @@
 //   news     ─► RSS feeds you choose (Hacker News, BBC, The Verge... or your own)
 // ------------------------------------------------------------
 
+const { decodeEntities, stripTags } = require('./htmltext');
+
 let ctx = { settings: null };
 function configure(c) { ctx = { ...ctx, ...c }; }
 const cfg = () => ctx.settings.load().search;
@@ -24,15 +26,17 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 
 // Turn HTML bits like "&amp;" and "<b>" into plain text.
 function plain(html) {
-  return String(html || '')
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
-    .replace(/&#x27;|&#39;|&apos;/g, "'").replace(/&nbsp;/g, ' ')
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/<[^>]+>/g, '') // tags that were written as &lt;p&gt;
-    .replace(/\s+/g, ' ')
-    .trim();
+  return decodeEntities(stripTags(html)).replace(/\s+/g, ' ').trim();
+}
+
+// News feeds wrap HTML inside XML, so there are two layers to unpack:
+//   "&lt;p&gt;Tom &amp;amp; Jerry&lt;/p&gt;" ─► "<p>Tom &amp; Jerry</p>" ─► "Tom & Jerry"
+// Text inside <![CDATA[ ... ]]> skips the first layer.
+function feedText(xml) {
+  const html = String(xml || '').split(/<!\[CDATA\[([\s\S]*?)\]\]>/)
+    .map((part, i) => (i % 2 ? part : decodeEntities(part))) // odd parts are the CDATA ones
+    .join('');
+  return plain(html);
 }
 
 // ---------- Search engines ----------
@@ -177,13 +181,13 @@ function parseFeed(xml) {
   const blocks = xml.split(isAtom ? /<entry[\s>]/ : /<item[\s>]/).slice(1);
   for (const b of blocks) {
     const tag = (name) => (new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`).exec(b) || [])[1];
-    const link = isAtom ? (/<link[^>]+href="([^"]+)"/.exec(b) || [])[1] : plain(tag('link'));
+    const link = isAtom ? (/<link[^>]+href="([^"]+)"/.exec(b) || [])[1] : feedText(tag('link'));
     const date = tag('pubDate') || tag('published') || tag('updated') || tag('dc:date');
     items.push({
-      title: plain(tag('title')),
+      title: feedText(tag('title')),
       link: link || '',
-      date: date ? new Date(plain(date)).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '',
-      summary: plain(tag('description') || tag('summary') || '').slice(0, 220)
+      date: date ? new Date(feedText(date)).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '',
+      summary: feedText(tag('description') || tag('summary') || '').slice(0, 220)
     });
   }
   return items.filter((i) => i.title);
