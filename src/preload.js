@@ -31,6 +31,14 @@ contextBridge.exposeInMainWorld('assistant', {
   localAiPickExe: () => ipcRenderer.invoke('localai:pickExe'),
   localAiPickModels: () => ipcRenderer.invoke('localai:pickModels'),
   localAiPickDraft: () => ipcRenderer.invoke('localai:pickDraft'),
+  // 🔄 llama.cpp update check: last answer, Check now, settings, Update, Undo last update
+  llamaUpdateGet: () => ipcRenderer.invoke('llamaupdate:get'),
+  llamaUpdateCheck: () => ipcRenderer.invoke('llamaupdate:check'),
+  llamaUpdatePrefs: (prefs) => ipcRenderer.invoke('llamaupdate:prefs', prefs),
+  llamaUpdateRun: () => ipcRenderer.invoke('llamaupdate:run'),
+  llamaUpdateUndo: () => ipcRenderer.invoke('llamaupdate:undo'),
+  onLlamaUpdateStatus: (callback) => ipcRenderer.on('llamaupdate:status', (_event, view) => callback(view)),
+  onLlamaUpdateProgress: (callback) => ipcRenderer.on('llamaupdate:progress', (_event, text) => callback(text)),
   // 📊 Memory use (chip under the header) and 💤 unload
   getUsage: () => ipcRenderer.invoke('usage:get'),
   onUsage: (callback) => ipcRenderer.on('usage:update', (_event, snap) => callback(snap)),

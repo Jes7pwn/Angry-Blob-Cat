@@ -18,7 +18,7 @@
 
 const fs = require('fs');
 
-const UPDATE_LLAMA = 'Update llama.cpp: download the newest Windows zip from github.com/ggml-org/llama.cpp/releases (the "cuda" one for an NVIDIA card) and unzip it over your llama.cpp folder, or run "winget upgrade llama.cpp". Then restart the app.';
+const UPDATE_LLAMA = 'Update llama.cpp: Settings → 🦙 Models → "Check for a newer llama.cpp" → Update. Or by hand: download the newest Windows zip from github.com/ggml-org/llama.cpp/releases (the "cuda" one for an NVIDIA card) and unzip it over your llama.cpp folder, or run "winget upgrade llama.cpp". Then restart the app.';
 
 // Each rule: a pattern for the log line, and the message (can use the match).
 const RULES = [

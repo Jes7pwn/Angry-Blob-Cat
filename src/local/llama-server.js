@@ -71,6 +71,7 @@ let child = null;        // the server we started (null = none, or someone else'
 let startedKey = '';     // the settings it was started with
 let userDataDir = os.tmpdir();
 let lastError = '';
+let held = '';            // 🔄 llama.cpp is being updated: don't start anything (its files are being replaced)
 
 function configure({ userData }) { if (userData) userDataDir = userData; }
 
@@ -292,6 +293,7 @@ async function answersAt(url) {
   try { await fetch(`${url}/health`, { signal: AbortSignal.timeout(3000) }); return true; } catch { return false; }
 }
 async function ensureEmbedNow(s) {
+  if (held) return { ok: false, message: held };
   if (s.llamacpp?.embedServer === false) return { ok: false, message: 'Turned off.' };
   embedRepo.lastValue = embedRepo(s);
   if (isEmbedOurs()) {
@@ -327,6 +329,7 @@ async function start(s) {
 }
 async function startChat(s) {
   const cfg = s.llamacpp || {};
+  if (held) return { ok: false, ours: false, message: held };
   if (cfg.manage === false) return { ok: false, ours: false, message: 'Not managed by the app.' };
   const url = cfg.url || DEFAULT_URL;
   if (isOurs()) return { ok: true, ours: true, message: 'Already running.' };
@@ -369,16 +372,25 @@ async function stop() {
 
 async function restart(s) { await stop(); return start(s); }
 
+// 🔄 While llama.cpp is updated (src/local/llama-update.js): stop both servers and keep them
+// stopped, even when the 30-second check notices llama.cpp is gone. hold('') lets them start again.
+async function hold(reason) {
+  held = reason ? String(reason) : '';
+  if (held) await stop();
+}
+const isHeld = () => !!held;
+
 // After Settings are saved: restart only if something it was started with changed.
 async function applySettings(s) {
   ensureEmbed(s).catch(() => {}); // restarts only if the memory model or its folder changed
   if (s.llamacpp?.manage === false) { const c = child; child = null; await killTree(c); return; }
+  if (held) return;
   if (isOurs() && configKey(s) === startedKey) return;
   const c = child; child = null; await killTree(c);
   await startChat(s);
 }
 
 module.exports = {
-  configure, findExe, isFolder, scanModels, presetText, configKey, draftSettings, draftPreset, cacheEnv, repairRefs, args, keepAliveSeconds, start, stop, restart, applySettings, status,
+  configure, findExe, isFolder, scanModels, presetText, configKey, draftSettings, draftPreset, cacheEnv, repairRefs, args, keepAliveSeconds, start, stop, restart, hold, isHeld, applySettings, status,
   embedUrl, embedArgs, ensureEmbed, embedStatus
 };

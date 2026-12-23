@@ -1016,6 +1016,7 @@ function showLocalAiSettings(s) {
   if (l.embedRepo) { $('embedRepo').replaceChildren(new Option(l.embedRepo, l.embedRepo)); $('embedRepo').value = l.embedRepo; }
 }
 async function showLlamaStatus() {
+  refreshLlamaUpdate().catch(() => {});
   const st = await window.assistant.localAiStatus();
   const lines = [];
   lines.push(st.exe ? `✅ llama-server: ${st.exe}` : '⚠️ llama-server not found. In a terminal run: winget install llama.cpp (or pick it in 🔧 llama-server setup below).');
@@ -1026,6 +1027,51 @@ async function showLlamaStatus() {
   if (st.server.error) lines.push(`❌ ${st.server.error}`);
   $('llamaStatus').textContent = lines.join('\n');
 }
+
+// ---------- 🔄 llama.cpp update check ----------
+//   Check for a newer llama.cpp ─► "🔄 b7460 is out (Dec 20, 3 days old). You have b7412." + [Update]
+//   [Update] ─► asks Yes/No ─► progress lines here ─► "✅ Updated" + [Undo last update]
+const sinceText = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+function showLlamaUpdate(view) {
+  if (!view) return;
+  const r = view.result;
+  const lines = [];
+  if (view.busy) lines.push('⏳ Updating llama.cpp…');
+  else if (r?.message) lines.push(r.message);
+  else lines.push('🔄 Update check: not checked yet.');
+  if (r?.flavor && !view.busy) lines.push(`Your kind: ${r.flavor.label}${view.lastCheck ? ` · checked ${sinceText(view.lastCheck)}` : ''}`);
+  if (view.backup && !view.busy) lines.push(`💾 The previous build${view.backup.from ? ` (b${view.backup.from})` : ''} is kept for Undo.`);
+  $('llamaUpdText').textContent = lines.join('\n');
+  $('llamaUpdRun').hidden = !(r?.newer && r?.latest && !r.winget) || view.busy;
+  if (r?.latest) $('llamaUpdRun').textContent = `Update to ${r.latest.tag}`;
+  $('llamaUpdUndo').hidden = !view.backup || view.busy;
+  $('llamaUpdCheck').disabled = !!view.busy;
+  if (view.prefs) {
+    $('llamaUpdAuto').checked = view.prefs.check !== false;
+    if (document.activeElement !== $('llamaUpdDays')) $('llamaUpdDays').value = view.prefs.minAgeDays ?? 3;
+  }
+}
+async function refreshLlamaUpdate() { showLlamaUpdate(await window.assistant.llamaUpdateGet()); }
+$('llamaUpdCheck').addEventListener('click', async () => {
+  $('llamaUpdText').textContent = '🔎 Asking GitHub for the newest llama.cpp builds…';
+  $('llamaUpdCheck').disabled = true;
+  try { showLlamaUpdate(await window.assistant.llamaUpdateCheck()); } finally { $('llamaUpdCheck').disabled = false; }
+});
+async function llamaUpdateAction(call) {
+  $('llamaUpdRun').hidden = true; $('llamaUpdUndo').hidden = true;
+  const r = await call();
+  if (r.view) showLlamaUpdate(r.view); else refreshLlamaUpdate();
+  if (r.message) $('llamaUpdText').textContent = `${r.ok ? '' : '❌ '}${r.message}`;
+  setTimeout(checkLocalAiBadge, 3000);
+}
+$('llamaUpdRun').addEventListener('click', () => llamaUpdateAction(window.assistant.llamaUpdateRun));
+$('llamaUpdUndo').addEventListener('click', () => llamaUpdateAction(window.assistant.llamaUpdateUndo));
+const saveLlamaUpdatePrefs = async () => showLlamaUpdate(await window.assistant.llamaUpdatePrefs({
+  check: $('llamaUpdAuto').checked, minAgeDays: Number($('llamaUpdDays').value) }));
+$('llamaUpdAuto').addEventListener('change', saveLlamaUpdatePrefs);
+$('llamaUpdDays').addEventListener('change', saveLlamaUpdatePrefs);
+window.assistant.onLlamaUpdateStatus(showLlamaUpdate);
+window.assistant.onLlamaUpdateProgress((text) => { $('llamaUpdText').textContent = text; });
 $('llamaPickModels').addEventListener('click', async () => {
   const dir = await window.assistant.localAiPickModels();
   if (dir) { $('llamaModelsDir').value = dir; setDirty(true); }

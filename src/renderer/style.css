@@ -648,3 +648,7 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--text); ou
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* 🔄 llama.cpp update check: the "at least N days old" box */
+.small-num { width: 4.5em; display: inline-block; }
+#llamaUpdText { white-space: pre-line; }

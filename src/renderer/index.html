@@ -485,6 +485,16 @@
             <button type="button" id="llamaLog">Open log</button>
           </div>
           <p class="note">The log is only llama-server's notes. The app keeps it in its own settings folder; the program itself runs from the path you set below.</p>
+          <div id="llamaUpdBox">
+            <p id="llamaUpdText" class="note">🔄 Update check: not checked yet.</p>
+            <div class="row left">
+              <button type="button" id="llamaUpdCheck">Check for a newer llama.cpp</button>
+              <button type="button" id="llamaUpdRun" hidden>Update</button>
+              <button type="button" id="llamaUpdUndo" hidden>Undo last update</button>
+            </div>
+            <label class="check"><input type="checkbox" id="llamaUpdAuto" /> Check once a day and tell me when there's a newer one</label>
+            <label>Only offer builds at least <input id="llamaUpdDays" type="number" min="0" max="60" step="1" class="small-num" /> days old (brand-new builds are sometimes broken)</label>
+          </div>
         </fieldset>
 
         <fieldset>
