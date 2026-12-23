@@ -26,6 +26,9 @@ test('reads the build number from llama-server --version', () => {
   assert.strictEqual(up.parseBuild('ggml_cuda_init: found 1 CUDA devices\nversion: 7412 (3e4bb4c1)\nbuilt with MSVC'), 7412);
   assert.strictEqual(up.parseBuild('llama.cpp b10897'), 10897);
   assert.strictEqual(up.parseBuild('nothing here'), 0);
+  // The format of December 2026 builds (seen in David's llama-common.dll): "version: %s (build %d, commit %s)".
+  assert.strictEqual(up.parseBuild('version: 1.4.0 (build 10931, commit 9f2e1a7c)'), 10931);
+  assert.strictEqual(up.parseBuild('version: 2026.12.21 (build 10931, commit 9f2e1a7c)'), 10931);
 });
 
 test('knows which kind of llama.cpp is in the folder', () => {
@@ -69,6 +72,7 @@ function fakeInstall(build) {
 const run = async (exe) => fs.readFileSync(exe, 'utf8'); // "llama-server --version"
 const fakeFetch = (releases) => async (url) => {
   if (url === up.RELEASES_URL) return { ok: true, status: 200, json: async () => releases };
+  if (url.startsWith(up.RELEASES_URL)) return { ok: true, status: 200, json: async () => [] };
   return { ok: true, status: 200, headers: { get: () => '4' }, body: [Buffer.from(url)] };
 };
 // "Unzip": the main zip holds llama-server + ggml-cuda + a brand-new DLL; cudart holds cublas.
@@ -146,4 +150,66 @@ test('a winget install is never touched', async () => {
   const exe = path.join(links, 'llama-server.exe');
   fs.writeFileSync(exe, 'version: 7412');
   await assert.rejects(up.update({ exe, latest: { assets: [{}] } }), /winget upgrade llama\.cpp/);
+});
+
+test('reads more pages when the first 100 builds are all too new', async () => {
+  const page1 = Array.from({ length: 100 }, (_, i) => release(8000 - i, 1)); // a busy day: 100 builds, all 1 day old
+  const page2 = [release(7899, 4), release(7898, 5)];
+  const asked = [];
+  const fetchFn = async (url) => {
+    asked.push(url);
+    const list = url === up.RELEASES_URL ? page1 : /page=2$/.test(url) ? page2 : [];
+    return { ok: true, status: 200, json: async () => list };
+  };
+  const rels = await up.fetchReleases(fetchFn, { minAgeDays: 3, now: NOW });
+  assert.strictEqual(asked.length, 2, 'stops once a page has an old enough build');
+  assert.strictEqual(up.pickRelease(rels, { flavor: CUDA13, minAgeDays: 3, now: NOW }).pick.build, 7899);
+});
+
+test('with CUDA 12 and 13 DLLs side by side, ggml-cuda.dll decides', () => {
+  // David's folder (2026-12-23): a CUDA 12.4 zip unzipped over a CUDA 13 one.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'llama-mix-'));
+  for (const f of ['cublas64_12.dll', 'cublas64_13.dll', 'cudart64_12.dll', 'cudart64_13.dll']) fs.writeFileSync(path.join(dir, f), 'x');
+  const pad = Buffer.alloc(4 * 1024 * 1024 - 5, 0); // the name crosses the 4 MB read boundary
+  fs.writeFileSync(path.join(dir, 'ggml-cuda.dll'), Buffer.concat([pad, Buffer.from('cublas64_13.dll\0cudart64_13.dll')]));
+  assert.strictEqual(up.flavorOfFolder(dir).major, 13);
+  fs.writeFileSync(path.join(dir, 'ggml-cuda.dll'), Buffer.from('MZ....cublas64_12.dll'));
+  assert.strictEqual(up.flavorOfFolder(dir).major, 12);
+});
+
+test('an unreadable version says what llama-server printed', async () => {
+  const { exe } = fakeInstall(7412);
+  fs.writeFileSync(exe, 'version: dev (commit 9f2e1a7c)');
+  const r = await up.check({ exe, minAgeDays: 3, fetchFn: fakeFetch([release(7460, 4)]), run, now: NOW });
+  assert.match(r.message, /Could not read your build number \(it says "version: dev \(commit 9f2e1a7c\)"\)/);
+});
+
+test('falls back to the running llama-server when --version says nothing useful', async () => {
+  const { exe } = fakeInstall(7412);
+  fs.writeFileSync(exe, '');
+  const fetchFn = async (url) => (url.endsWith('/props')
+    ? { ok: true, status: 200, json: async () => ({ build_info: 'b7412-3e4bb4c1' }) }
+    : fakeFetch([release(7460, 4)])(url));
+  const r = await up.check({ exe, serverUrl: 'http://127.0.0.1:9931', minAgeDays: 3, fetchFn, run, now: NOW });
+  assert.strictEqual(r.installed, 7412);
+  assert.ok(r.newer);
+});
+
+test('update checks the running server when --version is unreadable, and rolls back if it never answers', async () => {
+  const { dir, exe } = fakeInstall(7412);
+  const latest = up.pickRelease([release(7460, 4)], { flavor: CUDA13, now: NOW }).pick;
+  const silent = async () => ''; // --version says nothing
+  let up7460 = true;
+  const fetchFn = async (url) => (url.endsWith('/props')
+    ? { ok: up7460, status: up7460 ? 200 : 503, json: async () => ({ build_info: 'b7460-abc' }) }
+    : fakeFetch([])(url));
+  const r = await up.update({ exe, latest, installed: 7412, fetchFn, extract: fakeExtract(7460), run: silent, serverUrl: 'http://x', waitMs: 1 });
+  assert.strictEqual(r.to, 7460);
+  assert.strictEqual(fs.readFileSync(path.join(dir, 'ggml-cuda.dll'), 'utf8'), 'new cuda');
+
+  const second = fakeInstall(7412);
+  up7460 = false;
+  await assert.rejects(up.update({ exe: second.exe, latest, installed: 7412, fetchFn, extract: fakeExtract(7460), run: silent, serverUrl: 'http://x', serverWaits: 3, waitMs: 1 }),
+    /did not start .*old llama\.cpp is back/);
+  assert.strictEqual(fs.readFileSync(path.join(second.dir, 'ggml-cuda.dll'), 'utf8'), 'old cuda');
 });
