@@ -264,6 +264,8 @@ function noteFiles() {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       if (e.name.startsWith('.') || e.name === 'node_modules') continue;
       const full = path.join(dir, e.name);
+      // 📘 Skills are instructions, not facts. src/skills.js decides which ones Neko may read.
+      if (full === path.join(md, 'Skills')) continue;
       if (e.isDirectory()) walk(root, full);
       else if (e.name.toLowerCase().endsWith('.md') && out.length < 5000) out.push(full);
     }
@@ -494,7 +496,7 @@ function getStatus() {
 }
 
 module.exports = {
-  configure, save, forget, soulLearn, soulText, soulName, soulFile, soulTemplate, soulVoiceLines, ensureSoulVoiceLines, search, searchTool, buildIndex, scheduleIndex,
+  configure, noteFiles, save, forget, soulLearn, soulText, soulName, soulFile, soulTemplate, soulVoiceLines, ensureSoulVoiceLines, search, searchTool, buildIndex, scheduleIndex,
   stablePrompt, recall, getStatus, memoryDir, chunk, cosine, noteLabel,
   saveImage, showImage, findPicture, isKeptPicture, picturesDir
 };

@@ -10,7 +10,7 @@
 //   "What's on my calendar tomorrow?"
 //        │
 //        ▼
-//   1. Core services are always sent:  web · memory · learn  (small, useful anywhere)
+//   1. Core services are always sent:  web · memory · learn · skills  (small, useful anywhere)
 //   2. Words in your last few messages wake other services:
 //        "calendar" ─► google     "song" ─► music     "GPU" ─► system ...
 //   3. Anything you turned on but we didn't pick is still ONE call away:
@@ -21,7 +21,8 @@
 // ------------------------------------------------------------
 
 // Always offered (when switched on): small, and useful for almost any question.
-const CORE = ['web', 'memory', 'learn'];
+// Skills must always be there: their list is how the model knows it has them.
+const CORE = ['web', 'memory', 'learn', 'skills'];
 
 // Words that wake each service. Matched case-insensitively against your newest
 // messages, so a follow-up like "now make it pink" still has the drawing tools.

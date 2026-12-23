@@ -2,7 +2,7 @@
 
 <!-- Made by `node scripts/ipc-contract.js`. Do not edit by hand: `npm test` checks it. -->
 
-Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 168 bridge functions over 165 channels.
+Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 171 bridge functions over 168 channels.
 Stage 1 of the Rust plan (Tauri) must answer each of these the same way, so nothing on screen notices the change.
 
 ```
@@ -11,7 +11,7 @@ invoke('models:list') ── asks, waits ──► ipcMain.handle('models:list')
 on('chat:token')      ◄── pushed ─────── webContents.send('chat:token')
 ```
 
-## Asks and waits for an answer (135)
+## Asks and waits for an answer (138)
 
 The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[tauri::command]`.
 
@@ -118,6 +118,9 @@ The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[taur
 | `actions:tool` | `actionTool` | src/main.js |
 | `actions:remember` | `actionRemember` | src/main.js |
 | `actions:step` | `actionStep` | src/main.js |
+| `skills:list` | `listSkills` | src/main.js |
+| `skills:open` | `openSkills` | src/main.js |
+| `skills:setEnabled` | `setSkillEnabled` | src/main.js |
 | `localmusic:choose` | `musicFolderChoose` | src/main.js |
 | `localmusic:info` | `musicFolderInfo` | src/main.js |
 | `localmusic:open` | `musicFolderOpen` | src/main.js |

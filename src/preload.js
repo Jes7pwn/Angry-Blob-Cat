@@ -159,6 +159,10 @@ contextBridge.exposeInMainWorld('assistant', {
   actionTool: (name, tool, args) => ipcRenderer.invoke('actions:tool', name, tool, args),
   actionRemember: (name, fact) => ipcRenderer.invoke('actions:remember', name, fact),
   actionStep: (id, index) => ipcRenderer.invoke('actions:step', id, index),
+  // 📘 Skills (how-to guides in <vault>\Angry Blob Cat\Skills)
+  listSkills: () => ipcRenderer.invoke('skills:list'),
+  openSkills: () => ipcRenderer.invoke('skills:open'),
+  setSkillEnabled: (id, on) => ipcRenderer.invoke('skills:setEnabled', id, on),
   musicFolderChoose: () => ipcRenderer.invoke('localmusic:choose'),
   musicFolderInfo: () => ipcRenderer.invoke('localmusic:info'),
   musicFolderOpen: () => ipcRenderer.invoke('localmusic:open'),

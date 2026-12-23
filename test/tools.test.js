@@ -35,7 +35,8 @@ test('every tool has a friendly label for the tool chips', () => {
 
 test('definitions() gives the model every tool when all services are on', () => {
   const defs = tools.definitions(allOn);
-  assert.strictEqual(defs.length, names.length);
+  // "hidden" tools are left out on purpose (skill_use, while there are no skills).
+  assert.strictEqual(defs.length, names.filter((n) => !tools.TOOLS[n].hidden?.()).length);
   for (const d of defs) {
     assert.strictEqual(d.type, 'function');
     assert.ok(d.function.name && d.function.description && d.function.parameters);
