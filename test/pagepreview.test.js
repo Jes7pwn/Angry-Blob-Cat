@@ -109,13 +109,39 @@ test('long files are read in parts that fit together', () => {
 });
 
 test('page tools belong to 3D previews, wake on graphics words, and never ask Yes/No', () => {
-  for (const name of ['page_preview_show', 'page_preview_edit', 'page_preview_read']) {
+  for (const name of ['page_preview_show', 'page_preview_edit', 'page_preview_read', 'page_preview_look']) {
     assert.strictEqual(tools.serviceOf(name), 'preview3d');
     assert.ok(tools.LABELS[name]);
     assert.ok(!tools.isAction(name));
   }
   for (const ask of ['make a ray-marched black hole', 'a WebGL2 fluid with sliders', 'Deliver one self-contained index.html']) {
     assert.ok(toolpick.pick({ preview3d: true }, [ask]).preview3d, ask);
+  }
+});
+
+test('style pictures: newest two, one by name, or none', async () => {
+  const all = ['c.png', 'Forest Mood.jpg', 'a.png'].map((name) => ({ name }));
+  assert.deepStrictEqual(pagepreview.pickReferences(all).map((r) => r.name), ['c.png', 'Forest Mood.jpg']);
+  assert.deepStrictEqual(pagepreview.pickReferences(all, 'forest').map((r) => r.name), ['Forest Mood.jpg']);
+  assert.deepStrictEqual(pagepreview.pickReferences(all, 'none'), []);
+  assert.throws(() => pagepreview.pickReferences(all, 'castle'), /no reference picture called "castle".*c\.png/);
+});
+
+test('looking at a page says clearly when it can not', async () => {
+  await assert.rejects(async () => pagepreview.look({ page: 'x' }), /not set up/);
+  assert.match(pagepreview.lookPrompt('cosy island', 0), /cosy island/);
+  assert.notStrictEqual(pagepreview.lookPrompt('a', 2), pagepreview.lookPrompt('a', 0));
+});
+
+test('every ready-made base starts clean: no internet, only add-ons that are in the app', async () => {
+  assert.ok(pagepreview.bases().includes('cosy-island'));
+  await assert.rejects(pagepreview.show({ base: '../page' }), /no base called/);
+  for (const name of pagepreview.bases()) {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'preview3d', 'bases', `${name}.html`), 'utf8');
+    assert.ok(!/https?:/.test(html), name);
+    for (const [, addon] of html.matchAll(/from 'three\/addons\/([^']+)'/g)) {
+      assert.ok(fs.existsSync(path.join(__dirname, '..', 'node_modules', 'three', 'examples', 'jsm', addon)), addon);
+    }
   }
 });
 

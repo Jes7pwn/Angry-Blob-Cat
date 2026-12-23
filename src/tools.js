@@ -1157,7 +1157,8 @@ const TOOLS = {
       title: { type: 'string', description: 'Short name, like "Black hole"' },
       html: { type: 'string', description: 'The whole page, starting with <!DOCTYPE html>' },
       page: { type: 'string', description: 'Name of a saved page: reopen it, or replace it when you also send html' },
-      path: { type: 'string', description: 'Full path of an .html file in the allowed folders (a copy is opened)' }
+      path: { type: 'string', description: 'Full path of an .html file in the allowed folders (a copy is opened)' },
+      base: { type: 'string', enum: pagepreview.bases(), description: 'Instead of html: start from a copy of a good-looking three.js scene (light, shadows, sky, glow, grass, clouds are done). Then edit it into what the user wants.' }
     } },
     run: pagepreview.show
   },
@@ -1171,6 +1172,18 @@ const TOOLS = {
       replace: { type: 'string', description: 'The new text' }
     }, required: ['page', 'find', 'replace'] },
     run: pagepreview.edit
+  },
+  page_preview_look: {
+    service: 'preview3d',
+    description: 'SEE a page made with page_preview_show: takes a screenshot and gets honest notes on light, colours, framing and mistakes. ' +
+      'Use it after the page runs without errors when looks matter, and whenever the user says it looks bad, plain or wrong. ' +
+      'Pictures the user put in the References folder are compared as style examples.',
+    parameters: { type: 'object', properties: {
+      page: { type: 'string', description: 'The page name, like "black-hole"' },
+      goal: { type: 'string', description: 'What it should show and the mood, like "cosy island at sunset"' },
+      like: { type: 'string', description: 'Optional: one reference picture\'s file name, or "none"' }
+    }, required: ['page'] },
+    run: pagepreview.look
   },
   page_preview_read: {
     service: 'preview3d',
@@ -1396,6 +1409,7 @@ const LABELS = {
   preview_3d_close: '🧊 Closing the previews',
   page_preview_show: '🌐 Running the page',
   page_preview_edit: '🌐 Changing the page',
+  page_preview_look: '👀 Looking at the page',
   page_preview_read: '🌐 Reading the page',
   blender_run: '🧱 Building in Blender',
   blender_import: '🧱 Bringing the model into Blender',
@@ -1460,4 +1474,4 @@ async function runTool(name, args, askUser, enabled) {
 // When one succeeds, you get a notification and the "action" sound.
 const isAction = (name) => !!getTool(name)?.confirm;
 
-module.exports = { definitions, runTool, LABELS, label, isAction, TOOLS, serviceOf, setExternal };
+module.exports = { definitions, runTool, LABELS, label, isAction, TOOLS, serviceOf, getTool, setExternal };

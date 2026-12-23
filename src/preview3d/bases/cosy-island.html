@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Cosy island</title>
+<style>body{margin:0;overflow:hidden;background:#f6c9a0}</style></head><body>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+// CHANGE: the palette. Every colour in the scene comes from here.
+const C = { skyTop: '#2f3b7a', skyLow: '#f0986e', grass: '#5f8f3c', rock: '#75607a', wood: '#7a4526', wall: '#d9c2a3', roof: '#b03a28', leaf: '#1f6650', glow: '#ff9d3c',
+  cloud: '#f3cdbb', flowers: ['#ffd9e8', '#f7b7c9', '#ffe08a'] };
+
+// ---- renderer: soft shadows + film-like tones ----
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; // soft reflections
+scene.environmentIntensity = 0.18;
+
+// ---- sky: a big ball with two colours ----
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(90, 32, 16), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false,
+  uniforms: { a: { value: new THREE.Color(C.skyTop) }, b: { value: new THREE.Color(C.skyLow) } },
+  vertexShader: 'varying vec3 p; void main(){ p = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+  fragmentShader: 'uniform vec3 a, b; varying vec3 p; void main(){ gl_FragColor = vec4(mix(b, a, smoothstep(-.3, .32, p.y)), 1.); }'
+})));
+
+// ---- light: warm low sun + cool sky + cool rim from behind ----
+const sun = new THREE.DirectionalLight('#ffc48a', 3);
+sun.position.set(-7, 8, 6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.radius = 5;
+sun.shadow.normalBias = 0.03;
+Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, far: 30 });
+const rim = new THREE.DirectionalLight('#7f9dff', 1.6);
+rim.position.set(6, 4, -8);
+scene.add(sun, rim, new THREE.HemisphereLight('#8fa6ff', '#c97a5a', 0.45));
+
+// ---- helpers ----
+let seed = 7;
+const rand = (a = 0, b = 1) => { seed = (seed * 16807) % 2147483647; return a + (b - a) * (seed / 2147483647); };
+const mat = (color, more = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...more });
+const world = new THREE.Group();
+scene.add(world);
+function add(geo, material, x = 0, y = 0, z = 0, parent = world) {
+  const m = new THREE.Mesh(geo, material);
+  m.position.set(x, y, z);
+  m.castShadow = m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+function bumpy(geo, amount) { // hand-made look: nudge every corner, same corner = same nudge
+  const p = geo.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const n = Math.sin(v.x * 5.1 + v.y * 3.7) * Math.cos(v.z * 4.3 - v.y * 2.9);
+    p.setXYZ(i, v.x * (1 + n * amount), v.y + n * amount * 0.4, v.z * (1 + n * amount));
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// ---- CHANGE from here: the subject ----
+add(bumpy(new THREE.CylinderGeometry(4.2, 4, 0.5, 40, 1), 0.04), mat(C.grass), 0, -0.25);
+add(bumpy(new THREE.ConeGeometry(3.75, 4.2, 14, 5), 0.1), mat(C.rock, { flatShading: true }), 0, -2.55).rotation.x = Math.PI;
+
+const house = new THREE.Group();
+house.position.set(0.7, 0, -0.6);
+house.rotation.y = -0.35;
+world.add(house);
+add(new RoundedBoxGeometry(2, 1.5, 1.7, 4, 0.08), mat(C.wall), 0, 0.72, 0, house);
+const roof = add(new THREE.CylinderGeometry(0.01, 1.62, 1.1, 4).rotateY(Math.PI / 4), mat(C.roof), 0, 1.98, 0, house);
+roof.scale.z = 0.88;
+add(new RoundedBoxGeometry(0.32, 0.9, 0.32, 3, 0.04), mat(C.rock), 0.55, 2.1, -0.25, house);
+add(new RoundedBoxGeometry(0.46, 0.86, 0.1, 3, 0.04), mat(C.wood), 0, 0.42, 0.85, house);
+const lit = mat(C.glow, { emissive: C.glow, emissiveIntensity: 1.6 }); // glows because of bloom
+for (const x of [-0.62, 0.62]) {
+  add(new RoundedBoxGeometry(0.44, 0.44, 0.08, 3, 0.03), mat(C.wood), x, 0.85, 0.84, house);
+  add(new RoundedBoxGeometry(0.32, 0.32, 0.1, 3, 0.03), lit, x, 0.85, 0.85, house);
+}
+const lamp = new THREE.PointLight(C.glow, 2.5, 4);
+lamp.position.set(0, 0.7, 1.9);
+house.add(lamp);
+
+const trees = [[-2.3, -1.5, 1.3], [-2.9, 0.2, 0.95], [2.9, -1.4, 1.15], [-1.1, -2.7, 1.1], [3.1, 0.9, 0.75]].map(([x, z, s]) => {
+  const t = new THREE.Group();
+  t.position.set(x, 0, z);
+  t.scale.setScalar(s);
+  world.add(t);
+  add(new THREE.CylinderGeometry(0.09, 0.14, 0.6, 8), mat(C.wood), 0, 0.3, 0, t);
+  [[0.75, 0.95], [0.58, 1.45], [0.38, 1.9]].forEach(([r, y], i) =>
+    add(bumpy(new THREE.ConeGeometry(r, 0.85, 9, 2), 0.06), mat(new THREE.Color(C.leaf).offsetHSL(0, 0, i * 0.035), { flatShading: true }), 0, y, 0, t));
+  return t;
+});
+for (let i = 0; i < 9; i++) { // stepping stones to the door, then rocks
+  const path = i < 5, a = rand(0, 6.28);
+  const r = add(bumpy(new THREE.IcosahedronGeometry(path ? 0.24 : rand(0.15, 0.32), 1), 0.12), mat(path ? '#a8968a' : C.rock, { flatShading: true }),
+    path ? 0.35 - i * 0.16 : Math.cos(a) * 3.4, 0.02, path ? 0.75 + i * 0.52 : Math.sin(a) * 3.4);
+  if (path) r.scale.y = 0.25;
+}
+// many copies of one shape = one draw call. place(o) sets where each copy goes
+const o = new THREE.Object3D(), tint = new THREE.Color(), tmp = new THREE.Vector3();
+function many(geo, material, count, color, vary, place, parent = world) {
+  const m = new THREE.InstancedMesh(geo, material, count);
+  for (let i = 0; i < count; i++) {
+    place(o, i);
+    o.updateMatrix();
+    m.setMatrixAt(i, o.matrix);
+    m.setColorAt(i, tint.set(Array.isArray(color) ? color[i % color.length] : color).offsetHSL(rand(-vary, vary) * 0.3, 0, rand(-vary, vary)));
+  }
+  m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+const free = (x, z) => Math.hypot(x - 0.7, z + 0.6) > 1.5 && Math.abs(x - 0.35 + (z - 0.75) * 0.31) + (z < 0.4 ? 9 : 0) > 0.32; // not in the house or on the path
+function onGrass(q, max = 3.8) {
+  let x, z;
+  do { const a = rand(0, 6.28), d = Math.sqrt(rand()) * max; x = Math.cos(a) * d; z = Math.sin(a) * d; } while (!free(x, z));
+  q.position.set(x, 0, z);
+}
+many(new THREE.ConeGeometry(0.03, 0.22, 4).translate(0, 0.1, 0), mat('#ffffff'), 2600, C.grass, 0.06, (q) => {
+  onGrass(q);
+  q.rotation.set(rand(-0.35, 0.35), rand(0, 3), rand(-0.35, 0.35));
+  q.scale.setScalar(rand(0.5, 1.3));
+});
+many(new THREE.IcosahedronGeometry(0.055, 0), mat('#ffffff'), 70, C.flowers, 0.03, (q) => { onGrass(q, 3.6); q.position.y = rand(0.16, 0.26); q.rotation.set(0, 0, 0); q.scale.setScalar(rand(0.7, 1.2)); });
+// clouds: groups of soft balls behind and below
+const cloudMat = mat(C.cloud, { roughness: 1, emissive: C.skyLow, emissiveIntensity: 0.25 });
+const clouds = [[-7, -2.2, -6, 1.2], [7.5, -1.2, -7, 1.5], [12, 2.6, -11, 1.4], [-9, 3.6, -13, 1.3], [4.6, -3.6, 1, 0.75]].map(([x, y, z, s]) => {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.scale.setScalar(s);
+  scene.add(g);
+  many(new THREE.IcosahedronGeometry(0.7, 3), cloudMat, 6, '#ffffff', 0, (q, i) => { q.position.set((i - 2.5) * 0.62, Math.sin(i * 1.3) * 0.18, rand(-0.3, 0.3)); q.rotation.set(0, 0, 0); q.scale.setScalar(1.05 - Math.abs(i - 2.5) * 0.24).multiply(tmp.set(1, 0.72, 1)); }, g).receiveShadow = false;
+  return g;
+});
+const smoke = Array.from({ length: 5 }, () => { const m = add(new THREE.IcosahedronGeometry(0.16, 2), cloudMat, 0.55, 2.6, -0.25, house); m.castShadow = false; return m; });
+// fireflies
+const dots = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: 40 }, () => [rand(-4, 4), rand(0.3, 3), rand(-4, 4)]).flat(), 3));
+const flies = new THREE.Points(dots, new THREE.PointsMaterial({ color: new THREE.Color(C.glow).multiplyScalar(3), size: 0.07 }));
+world.add(flies);
+
+// ---- camera: long lens, slightly above, subject a bit off centre ----
+const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 200);
+camera.position.set(-5.5, 4, 13.2);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0, 0);
+Object.assign(controls, { enableDamping: true, autoRotate: true, autoRotateSpeed: 0.5, maxPolarAngle: 1.65, minDistance: 6, maxDistance: 26 });
+
+// ---- finish: a little glow, then tones ----
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.6, 1));
+composer.addPass(new OutputPass());
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.fov = camera.aspect < 1 ? 50 : 32;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+renderer.setAnimationLoop((ms) => {
+  const t = ms / 1000;
+  world.position.y = Math.sin(t * 0.7) * 0.12;
+  trees.forEach((tree, i) => { tree.rotation.z = Math.sin(t * 1.2 + i) * 0.02; });
+  clouds.forEach((c, i) => { c.position.x += Math.sin(t * 0.15 + i) * 0.0015; });
+  smoke.forEach((m, i) => { // rise, grow, then shrink away
+    const k = (t * 0.22 + i / 5) % 1;
+    m.position.set(0.55 + k * 0.5, 2.6 + k * 1.3, -0.25);
+    m.scale.setScalar(Math.sin(k * Math.PI) * 1.3 + 0.001);
+  });
+  flies.position.y = Math.sin(t * 0.5) * 0.3;
+  controls.update();
+  composer.render();
+});
+</script></body></html>

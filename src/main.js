@@ -848,11 +848,13 @@ async function runChat(history, io) {
   if (plug.plugin) io.onTool?.(`🧩 /${plug.plugin}`);
   // 📘 "/skill-name …" or a skill's "when:" phrase: its how-to goes on the end of this message (src/skills.js).
   // Otherwise the model can still pick one by itself with skill_use.
+  let skillText = '';
   if (newest?.role === 'user' && enabled.skills && !plug.plugin && !plug.side) {
     const hit = skills.applyToMessage(String(newest.content || ''));
     if (hit.skill) {
       recent[recent.length - 1] = { ...newest, content: hit.text, original: hit.query };
       io.onTool?.(`📘 Skill: ${hit.skill.name}`);
+      skillText = hit.skill.prompt;
     }
   }
   // ⚡ prompt "..." steps of your actions: added to this message (this PC's chats only).
@@ -867,6 +869,8 @@ async function runChat(history, io) {
     : s.speed.toolPicking === false
       ? { ...enabled }
       : toolpick.pick(enabled, history.filter((m) => m.role === 'user').map((m) => String(m.content || '')));
+  // 📘 A started skill brings the tools it names, even if your words didn't ("it looks flat" ─► page_preview_look).
+  if (skillText) Object.assign(active, toolpick.named(enabled, skillText, (name) => tools.getTool(name)?.service));
   // 🧩 Which model answers (src/providers.js): your pick, or the quick model for a
   // short everyday message if you set one. The default is always a local model.
   // A short or old name (e.g. "gpt-oss:20b") finds the closest llama.cpp model.
@@ -1974,7 +1978,17 @@ app.whenReady().then(() => {
   // 🧱 ☁️ Blender and Meshy save into one 3D folder; the 3D viewer may open files from it.
   const models3dFolder = () => settings.load().models3dFolder || path.join(app.getPath('documents'), 'Angry Blob Cat 3D');
   preview3d.configure({ icon: path.join(__dirname, '..', 'assets', 'icon-256.png'), extraFolders: () => [models3dFolder()] });
-  pagepreview.configure({ folder: () => path.join(models3dFolder(), 'Pages') }); // 🌐 live web pages
+  // 🌐 live web pages, and 👀 looking at them with the model that can see
+  pagepreview.configure({
+    folder: () => path.join(models3dFolder(), 'Pages'),
+    references: () => path.join(models3dFolder(), 'References'),
+    image: (file) => nativeImage.createFromPath(file),
+    see: ({ prompt, images: pictures }) => {
+      const { vision } = settings.load();
+      if (!vision.model) throw new Error('no vision model is set, so the page can\'t be looked at (Settings → 🦙 Models → 👀 Vision).');
+      return localAi.describe({ model: vision.model, prompt, images: pictures, keepAlive: vision.keepAlive || '5m' });
+    }
+  });
   // A rendered picture or Meshy thumbnail shows in the chat like a drawn picture.
   const show3dPicture = (file, caption) => {
     const dataUrl = `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`;

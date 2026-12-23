@@ -1,7 +1,9 @@
 // test/toolpick.test.js
 // ⚡ Sending fewer tools: the right services are picked for a message.
+require('./stub-electron');
 const test = require('node:test');
 const assert = require('node:assert');
+const tools = require('../src/tools');
 const toolpick = require('../src/toolpick');
 
 const allOn = { google: true, web: true, obsidian: true, pc: true, code: true, music: true, images: true,
@@ -49,4 +51,11 @@ test('an MCP tool server wakes when you name it, and waits behind tools_enable o
   const p = toolpick.pick(enabled, ['hello']);
   assert.ok(!p.mcp_notion);
   assert.deepStrictEqual(toolpick.leftOut(enabled, p), ['mcp_notion']);
+});
+
+test('a skill brings the tools it names, but never one you switched off', () => {
+  const serviceOf = (name) => tools.getTool(name)?.service;
+  const text = 'Use page_preview_look, then `gmail_search`. Ignore some_other_word.';
+  assert.deepStrictEqual(toolpick.named({ preview3d: true, google: false, web: true }, text, serviceOf), { preview3d: true });
+  assert.deepStrictEqual(toolpick.named({ google: true }, 'no tools, just snake_case words', serviceOf), {});
 });

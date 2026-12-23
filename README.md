@@ -821,9 +821,21 @@ Safety: the window is sandboxed, has no Node.js and **no internet** (a Content-S
 1. **Make one:** ask for anything visual: shaders, particles, three.js worlds, canvas games, animated pages.
 2. **Change it:** say what to change ("slower, and more blue"). The model edits the saved page instead of writing it all again.
 3. **Open it again:** *"open my black hole page"*. The version before the last change is next to it as `.html.bak`.
-4. **Slow?** Pick the NVIDIA card in "Draw 3D with" and restart the app. It shares memory with the model.
+4. **Make it prettier:** say *"start from the cosy island and make it a snowy village"* (a good-looking scene that comes with the app), or *"look at it and make it look better"*.
+5. **Show it your taste:** drop one or two pictures you like into `Documents\Angry Blob Cat 3D\References`. The model compares its page with the newest two.
+6. **Slow?** Pick the NVIDIA card in "Draw 3D with" and restart the app. It shares memory with the model.
 
-Safety: the page runs in a locked box: no internet, no files, no pop-ups and no way to reach the app. three.js (with its add-ons, like bloom) comes from inside the app, so links to the usual three.js download sites still work. Other online libraries and fonts are blocked, and the model is told. The 🦀 Tauri preview can't take the "is it blank?" picture yet.
+<img src="docs/images/page-base.png" width="560" alt="The cosy island base: a floating island at sunset with a cottage, glowing windows, pine trees, flowers, clouds and chimney smoke">
+
+```
+ page_preview_look:  📸 screenshot + your References ──► 👀 vision model ──► "too dark, flat grass"
+                            ▲                                                      │
+                            └────────── page_preview_edit fixes the worst ◄────────┘   (twice at most)
+```
+
+Looking needs a model that can see (Settings → 🦙 Models → 👀 Vision). The pictures stay on this PC, unless you picked a cloud model for vision.
+
+Safety: the page runs in a locked box: no internet, no files, no pop-ups and no way to reach the app. three.js (with its add-ons, like bloom) comes from inside the app, so links to the usual three.js download sites still work. Other online libraries and fonts are blocked, and the model is told. The 🦀 Tauri preview can't take pictures yet, so the "is it blank?" check and looking don't work there.
 
 ---
 
