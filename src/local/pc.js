@@ -16,6 +16,7 @@ const os = require('os');
 const path = require('path');
 const { shell, powerMonitor } = require('electron');
 const { isInside, realNearest } = require('./safepath');
+const { isLinux, distroName } = require('./linux');
 
 const MAX_READ_BYTES = 2 * 1024 * 1024;
 const MAX_TEXT = 24000;     // one answer of pc_read_file (about 7,000 tokens); the rest comes with from_line
@@ -173,7 +174,7 @@ async function open({ target }) {
 async function systemInfo() {
   const info = {
     computer: os.hostname(),
-    windows: `${os.version()} (${os.release()})`,
+    ...(isLinux ? { linux: `${distroName()} (kernel ${os.release()})` } : { windows: `${os.version()} (${os.release()})` }),
     cpu: `${os.cpus()[0]?.model || 'unknown'} × ${os.cpus().length}`,
     memory: `${sizeText(os.totalmem() - os.freemem())} used of ${sizeText(os.totalmem())}`,
     upTime: `${Math.floor(os.uptime() / 3600)} h ${Math.floor((os.uptime() % 3600) / 60)} min`,

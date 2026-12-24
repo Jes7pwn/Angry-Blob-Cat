@@ -1020,7 +1020,7 @@ async function showLlamaStatus() {
   refreshLlamaUpdate().catch(() => {});
   const st = await window.assistant.localAiStatus();
   const lines = [];
-  lines.push(st.exe ? `✅ llama-server: ${st.exe}` : '⚠️ llama-server not found. In a terminal run: winget install llama.cpp (or pick it in 🔧 llama-server setup below).');
+  lines.push(st.exe ? `✅ llama-server: ${st.exe}` : `⚠️ llama-server not found. In a terminal run: ${window.onLinux ? 'sudo pacman -S llama-cpp ggml-cuda' : 'winget install llama.cpp'} (or pick it in 🔧 llama-server setup below).`);
   if (st.modelsDir && !st.modelsDirFound) lines.push(`⚠️ Your own models folder is gone, so it's skipped: ${st.modelsDir}\nEmpty that box in 🔧 llama-server setup below, or pick another folder.`);
   else if (st.modelsDir) lines.push(`📁 ${st.models} model${st.models === 1 ? '' : 's'} in your own models folder`);
   if (st.server.running) lines.push(`▶️ Started by the app (process ${st.server.pid})`);
@@ -1863,7 +1863,7 @@ async function micClick() {
       mic.classList.add('recording');
       mic.title = 'Listening… click to stop';
     } catch (err) {
-      addBubble('error', `Couldn't use the microphone (${err.message}). Check Windows Settings → Privacy & security → Microphone. Tip: Win+H also lets you dictate into any box.`);
+      addBubble('error', `Couldn't use the microphone (${err.message}). ${window.onLinux ? 'Check your sound settings: is a microphone picked, and not muted?' : 'Check Windows Settings → Privacy & security → Microphone. Tip: Win+H also lets you dictate into any box.'}`);
     }
     return;
   }
@@ -1874,7 +1874,7 @@ async function micClick() {
     const text = await window.voice.stopListening({
       onProgress: (pct) => { inputEl.placeholder = `⬇️ Downloading the voice model (first time only)… ${pct}%`; }
     });
-    if (!text) addBubble('error', 'I didn\'t catch anything. Try talking a little longer, or check your microphone in Windows Settings → Sound.');
+    if (!text) addBubble('error', `I didn't catch anything. Try talking a little longer, or check your microphone in ${window.onLinux ? 'your sound settings' : 'Windows Settings → Sound'}.`);
     if (text) {
       inputEl.value = (inputEl.value ? inputEl.value + ' ' : '') + text;
       const s = await window.assistant.getSettings();
@@ -1882,7 +1882,7 @@ async function micClick() {
       else inputEl.focus();
     }
   } catch (err) {
-    addBubble('error', `Voice input didn't work: ${err.message}. Tip: press Win+H to use Windows dictation instead.`);
+    addBubble('error', `Voice input didn't work: ${err.message}.${window.onLinux ? '' : ' Tip: press Win+H to use Windows dictation instead.'}`);
   } finally {
     mic.classList.remove('working', 'recording');
     mic.title = 'Talk instead of typing (click to start, click again to stop)';
@@ -1994,7 +1994,7 @@ async function showSoundRows(s) {
 function fillVoiceList(selected) {
   const list = window.voice.voices();
   $('voiceName').replaceChildren(
-    new Option('Windows default voice', ''),
+    new Option(window.onLinux ? 'System default voice' : 'Windows default voice', ''),
     ...list.map((v) => new Option(`${v.name} (${v.lang})`, v.name))
   );
   $('voiceName').value = list.some((v) => v.name === selected) ? selected : '';
@@ -2033,7 +2033,7 @@ async function fillSoundTab(s) {
   $('micOn').checked = s.voiceInput.enabled;
   $('autoSend').checked = s.voiceInput.autoSend;
   $('sttModel').value = s.voiceInput.model;
-  $('sttEngine').value = s.voiceInput.engine === 'whisper' ? 'whisper' : 'windows';
+  $('sttEngine').value = window.onLinux || s.voiceInput.engine === 'whisper' ? 'whisper' : 'windows';
   $('sttModelRow').hidden = $('sttEngine').value !== 'whisper' && !s.wake.enabled;
 
   $('wakeOn').checked = s.wake.enabled;
@@ -2239,7 +2239,7 @@ function readSoundTab() {
 $('testVoice').addEventListener('click', () => {
   const name = (window.CHARACTERS[editedCharacter] || window.CHARACTERS.cat).name;
   window.voice.speak(`Hi! I'm ${name}. This is how I sound.`, { force: true, override: readSoundTab().voice, character: editedCharacter })
-    .then((r) => { if (r && !r.ok && r.error) $('settingsNote').textContent = `Custom voice didn't work (${r.error}), so you heard the Windows voice.`; });
+    .then((r) => { if (r && !r.ok && r.error) $('settingsNote').textContent = `Custom voice didn't work (${r.error}), so you heard the system voice.`; });
 });
 
 

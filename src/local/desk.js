@@ -1,6 +1,6 @@
 // local/desk.js
 // ------------------------------------------------------------
-// 👀 "See and act" on your desk (Windows):
+// 👀 "See and act" on your desk (Windows; the Linux way of each is in linux.js):
 //
 //   screen_look     📸 take a screenshot → the local vision model looks at it
 //   clipboard_read  📋 what you copied        clipboard_write  📋 copy text for you
@@ -22,8 +22,10 @@
 
 const fs = require('fs');
 const path = require('path');
-const { app, clipboard, desktopCapturer, screen, shell } = require('electron');
+const { app, clipboard, desktopCapturer, nativeImage, screen, shell } = require('electron');
 const { runPS } = require('./system');
+const linux = require('./linux');
+const { isLinux } = linux;
 
 let ctx = {
   settings: null,
@@ -38,6 +40,16 @@ const isWin = process.platform === 'win32';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- 📸 Screen ----------
+// 🐧 The desktop's own screenshot tool, cut down to the screen we want. null = it has none.
+async function linuxShot(target, all) {
+  const file = await linux.screenshot();
+  if (!file) return null;
+  try {
+    const pic = nativeImage.createFromBuffer(fs.readFileSync(file));
+    if (pic.isEmpty()) return null;
+    return all.length > 1 ? pic.crop(linux.cropFor(target, all, pic.getSize())) : pic;
+  } finally { fs.rmSync(path.dirname(file), { recursive: true, force: true }); }
+}
 async function screenLook({ question = '', display = 'main' } = {}) {
   const showAgain = await ctx.hideWindows();
   let shot;
@@ -45,13 +57,19 @@ async function screenLook({ question = '', display = 'main' } = {}) {
     await wait(350); // let the windows finish hiding
     const all = screen.getAllDisplays();
     const target = display === 'main' || !display ? screen.getPrimaryDisplay() : all[Number(display) - 1] || screen.getPrimaryDisplay();
+    if (isLinux) shot = await linuxShot(target, all);
     // Grab at real size (capped), then shrink to max 1536 px for the vision model.
-    const { width, height } = target.size;
-    const sf = target.scaleFactor || 1;
-    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(width * sf), height: Math.round(height * sf) } });
-    const src = sources.find((s) => String(s.display_id) === String(target.id)) || sources[0];
-    if (!src || src.thumbnail.isEmpty()) throw new Error('Windows didn\'t give me a screenshot.');
-    shot = src.thumbnail;
+    if (!shot) {
+      const { width, height } = target.size;
+      const sf = target.scaleFactor || 1;
+      const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(width * sf), height: Math.round(height * sf) } });
+      const src = sources.find((s) => String(s.display_id) === String(target.id)) || sources[0];
+      if (!src || src.thumbnail.isEmpty()) {
+        throw new Error(isLinux ? 'I couldn\'t take a screenshot. Install your desktop\'s screenshot tool: spectacle (KDE) or grim (Hyprland, Sway, Niri).'
+          : 'Windows didn\'t give me a screenshot.');
+      }
+      shot = src.thumbnail;
+    }
   } finally {
     showAgain();
   }
@@ -123,6 +141,7 @@ const norm = (t) => String(t).toLowerCase().replace(/\.(lnk|url|exe)$/, '').repl
 
 // Best match: exact name, then "starts with", then "contains". Shorter names win ties.
 function findApp(name) {
+  if (isLinux) return linux.findApp(name);
   let want = norm(name);
   if (!want) throw new Error('Which app?');
   want = ALIASES[want] || want;
@@ -136,14 +155,15 @@ function findApp(name) {
 
 async function appCheck({ name }) {
   if (/^\s*(youtube|yt)\s*music\s*$/i.test(String(name || ''))) return;
-  if (!isWin) throw new Error('Opening apps only works on Windows.');
+  if (!isWin && !isLinux) throw new Error('Opening apps only works on Windows and Linux.');
   findApp(name);
 }
 async function appOpen({ name }) {
   // "YouTube Music" is built in: open the 🎵 music window, not a browser shortcut.
   if (/^\s*(youtube|yt)\s*music\s*$/i.test(String(name || ''))) return require('../music').openUrl('https://music.youtube.com/');
   const found = findApp(name);
-  if (/^[a-z-]+:/i.test(found.target) && !/^[a-z]:\\/i.test(found.target)) await shell.openExternal(found.target);
+  if (isLinux) await linux.openApp(found);
+  else if (/^[a-z-]+:/i.test(found.target) && !/^[a-z]:\\/i.test(found.target)) await shell.openExternal(found.target);
   else if (/\.exe$/i.test(found.target) && !found.target.includes('\\')) {
     require('child_process').spawn(found.target, [], { detached: true, stdio: 'ignore', shell: false }).unref();
   } else {
@@ -160,6 +180,7 @@ function appPreview({ name }) {
 // 🛡️ As administrator: only from an action file's allow-admin list (actions.js),
 // after a Yes/No, and Windows still shows its own UAC prompt.
 async function appOpenAdmin({ name }) {
+  if (isLinux) throw new Error('On Linux apps don\'t start as administrator. Open it the normal way: it asks for your password itself when it needs to.');
   if (!isWin) throw new Error('Opening apps only works on Windows.');
   const found = findApp(name);
   if (/^[a-z-]+:/i.test(found.target) && !/^[a-z]:\\/i.test(found.target)) throw new Error(`${found.name} is a Windows page, not a program, so it can't run as administrator.`);
@@ -186,20 +207,21 @@ for ($i = 0; $i -lt ${times}; $i++) { [W.K]::keybd_event(${code}, 0, 1, [UIntPtr
 }
 
 async function mediaKey({ key, times = 1 }) {
-  if (!isWin) throw new Error('Media keys only work on Windows.');
+  if (!isWin && !isLinux) throw new Error('Media keys only work on Windows and Linux.');
   const code = KEYS[key];
   if (!code) throw new Error(`Unknown key "${key}". Use: ${Object.keys(KEYS).join(', ')}.`);
   const n = /^volume/.test(key) ? Math.min(50, Math.max(1, Number(times) || 1)) : 1;
-  await pressKeys(code, n);
+  await (isLinux ? linux.mediaKey(key, n) : pressKeys(code, n));
   return /^volume/.test(key) ? `Pressed ${key.replace('_', ' ')} ${n} time${n > 1 ? 's' : ''} (each press is about 2%).` : `Pressed ${key.replace('_', ' ')}.`;
 }
 
 // Windows has no simple "set volume" command, so: all the way down, then up.
 // Each press is 2%, so 50 presses = 100%.
 async function volumeSet({ percent }) {
-  if (!isWin) throw new Error('Volume only works on Windows.');
+  if (!isWin && !isLinux) throw new Error('Volume only works on Windows and Linux.');
   const p = Math.min(100, Math.max(0, Math.round(Number(percent))));
   if (Number.isNaN(p)) throw new Error('Give a number from 0 to 100.');
+  if (isLinux) { await linux.volumeSet(p); return `Volume set to ${p}%.`; }
   await pressKeys(KEYS.volume_down, 50);
   if (p > 0) await pressKeys(KEYS.volume_up, Math.round(p / 2));
   return `Volume set to about ${p}%.`;

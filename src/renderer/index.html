@@ -92,7 +92,7 @@
       <section class="panel" data-panel="general">
         <label class="check">
           <input type="checkbox" id="startWithWindows" />
-          Start with Windows (opens as the floating buddy; installed version only)
+          <span data-linux="Start when I log in (opens as the floating buddy; installed version only)">Start with Windows (opens as the floating buddy; installed version only)</span>
         </label>
         <label class="check">
           <input type="checkbox" id="roam" />
@@ -220,7 +220,7 @@
           <label>Home town (for "what's the weather?") <input id="weatherPlace" placeholder="e.g. Philadelphia" /></label>
           <label>Temperature
             <select id="weatherUnits">
-              <option value="auto">Automatic (from Windows region)</option>
+              <option value="auto" data-linux="Automatic (from your system region)">Automatic (from Windows region)</option>
               <option value="fahrenheit">°F</option>
               <option value="celsius">°C</option>
             </select>
@@ -309,14 +309,14 @@
             <label class="switch"><input type="checkbox" id="svcPreview3d" /> On</label>
           </summary>
           <p class="note">The cat can open a 3D window you spin with the mouse: it builds a three.js scene from your idea ("show me a low-poly planet"), or opens a .glb .gltf .obj .stl .ply .fbx .3mf file from your allowed PC folders. You can also drop a 3D file onto the window. The window has no internet and no access to your PC.</p>
-          <p class="note">🌐 It also runs whole web pages live: ask "make a black hole in WebGL with sliders". Errors go back to the cat so it can fix them. Pages are saved in the Pages folder inside your 3D folder (Documents\Angry Blob Cat 3D unless you changed it).</p>
-          <label>Draw 3D with
+          <p class="note">🌐 It also runs whole web pages live: ask "make a black hole in WebGL with sliders". Errors go back to the cat so it can fix them. Pages are saved in the Pages folder inside your 3D folder (<span data-linux="Documents/Angry Blob Cat 3D">Documents\Angry Blob Cat 3D</span> unless you changed it).</p>
+          <label data-windows-only>Draw 3D with
             <select id="preview3dGpu">
               <option value="igpu">Built-in graphics (Radeon / Intel in the CPU): keeps NVIDIA memory for the model</option>
               <option value="nvidia">NVIDIA graphics card (fastest, shares memory with the model)</option>
             </select>
           </label>
-          <p class="note">Restart the app after changing this. If the chip can't draw, the 3D window switches to the CPU by itself. Each 3D window shows which chip is drawing it (🎮 in its top bar).</p>
+          <p class="note" data-windows-only>Restart the app after changing this. If the chip can't draw, the 3D window switches to the CPU by itself. Each 3D window shows which chip is drawing it (🎮 in its top bar).</p>
         </details>
 
         <details class="service">
@@ -325,7 +325,7 @@
             <label class="switch"><input type="checkbox" id="svcBlender" /> On</label>
           </summary>
           <p class="note"><b>Quick tip:</b> install Blender free from blender.org, turn this on, then ask "make a low-poly tree in Blender". Blender runs hidden (no Blender window) and the result opens in the cat's 3D viewer. Each script asks Yes/No first and shows the code.</p>
-          <label>Blender program (blender.exe)</label>
+          <label data-linux="Blender program">Blender program (blender.exe)</label>
           <div class="row left">
             <input id="blenderExe" placeholder="found automatically" />
             <button type="button" id="blenderFind">Check</button>
@@ -373,10 +373,10 @@
             <strong>👀 Desk</strong>
             <label class="switch"><input type="checkbox" id="svcDesk" /> On</label>
           </summary>
-          <p class="note">Look at your screen when you ask (the screenshot only goes to your local vision model), read or fill your clipboard, open apps (asks first), media keys and volume for any player, and ⏰ timers and reminders as Windows notifications.</p>
+          <p class="note">Look at your screen when you ask (the screenshot only goes to your local vision model), read or fill your clipboard, open apps (asks first), media keys and volume for any player, and ⏰ timers and reminders as notifications.</p>
         </details>
 
-        <details class="service">
+        <details class="service" data-windows-only>
           <summary class="service-head">
             <strong>🖱️ Computer control</strong>
             <label class="switch"><input type="checkbox" id="svcControl" /> On</label>
@@ -399,11 +399,11 @@
             <select id="codeEditor">
               <option value="vscode">VS Code</option>
               <option value="zed">Zed</option>
-              <option value="system">Windows default app</option>
+              <option value="system" data-linux="Your default app">Windows default app</option>
             </select>
           </label>
           <p class="note">🐍 Python: <span id="pythonInfo">…</span></p>
-          <label>Python program (leave empty to find it) <input id="coachPython" placeholder="py, python, or C:\path\to\python.exe" /></label>
+          <label>Python program (leave empty to find it) <input id="coachPython" placeholder="py, python, or C:\path\to\python.exe" data-linux-placeholder="python3, or /path/to/python" /></label>
           <label>Stop a run after (seconds) <input id="coachTimeout" type="number" min="1" max="120" /></label>
           <label class="check"><input type="checkbox" id="coachEnabled" /> 🧑‍🏫 Coach mode: hints before answers, step-by-step lessons, mini quizzes, progress notes (or type /coach)</label>
           <label>My level
@@ -577,16 +577,16 @@
 
         <details class="service">
           <summary class="service-head"><strong>🔧 llama-server setup</strong></summary>
-          <p class="note"><b>Quick tip:</b> install llama.cpp once in a terminal with <code>winget install llama.cpp</code>. The rest is optional.</p>
+          <p class="note"><b>Quick tip:</b> install llama.cpp once in a terminal with <code data-linux="sudo pacman -S llama-cpp ggml-cuda">winget install llama.cpp</code>. The rest is optional.</p>
           <div id="llamaBox">
             <label class="check"><input type="checkbox" id="llamaManage" /> Start llama-server for me (it stops when the app closes)</label>
-            <label>llama-server.exe</label>
+            <label data-linux="llama-server">llama-server.exe</label>
             <div class="row left"><input id="llamaExe" placeholder="found automatically" /> <button type="button" id="llamaPickExe">Browse…</button></div>
             <label>Download folder</label>
             <div class="row left"><input id="llamaCache" placeholder="llama.cpp's default" /> <button type="button" id="llamaPickCache">Browse…</button></div>
-            <p class="note">A Hugging Face cache folder (one with a <code>hub</code> folder inside, like <code>D:\hf-cache</code>) works too.</p>
+            <p class="note">A Hugging Face cache folder (one with a <code>hub</code> folder inside, like <code data-linux="~/.cache/huggingface">D:\hf-cache</code>) works too.</p>
             <label>Your own models folder (.gguf files, optional)</label>
-            <div class="row left"><input id="llamaModelsDir" placeholder="D:\AI\models" /> <button type="button" id="llamaPickModels">Browse…</button></div>
+            <div class="row left"><input id="llamaModelsDir" placeholder="D:\AI\models" data-linux-placeholder="/home/you/models" /> <button type="button" id="llamaPickModels">Browse…</button></div>
             <p class="note">👀 A model that can see pictures goes in its own folder, next to its <code>mmproj-….gguf</code> file.</p>
             <label>Context size (how much chat it reads at once, in tokens; more = more memory) <input id="llamaCtx" type="number" min="2048" max="262144" step="1024" /></label>
             <label>Address <input id="llamaUrl" placeholder="http://127.0.0.1:9931" /></label>
@@ -660,7 +660,7 @@
                 <option value="cozy">Cozy</option>
                 <option value="roomy">Roomy</option>
               </select></label>
-            <label>Window glass (Windows 11)
+            <label data-windows-only>Window glass (Windows 11)
               <select id="lookGlass">
                 <option value="none">Solid</option>
                 <option value="mica">Mica (soft see-through)</option>
@@ -741,7 +741,7 @@
           <label>Style
             <select id="voiceStyle">
               <option value="babble">🐾 Animal babble (cute gibberish)</option>
-              <option value="words">🗣️ Real words (Windows voice)</option>
+              <option value="words" data-linux="🗣️ Real words (system voice)">🗣️ Real words (Windows voice)</option>
               <option value="piper">🎙️ My own voice (Piper .onnx)</option>
             </select>
           </label>
@@ -755,14 +755,14 @@
               <span id="piperModelName">Voice: none picked</span>
               <button type="button" id="piperChoose">📂 Choose .onnx…</button>
             </div>
-            <p class="note">Pick <b>name.onnx</b>. Its <b>name.onnx.json</b> must sit in the same folder. Runs on your PC's CPU, no VRAM. If it can't speak, the Windows voice takes over.</p>
+            <p class="note">Pick <b>name.onnx</b>. Its <b>name.onnx.json</b> must sit in the same folder. Runs on your PC's CPU, no VRAM. If it can't speak, the system voice takes over.</p>
           </div>
           <label class="check" id="shortenRow"><input type="checkbox" id="shorten" /> Shorter babble (first and last letter of each word)</label>
           <label>Speed <input type="range" id="voiceRate" min="0.6" max="1.8" step="0.05" /></label>
           <label class="check"><input type="checkbox" id="charPitch" /> Use the character's own pitch</label>
           <label>Pitch <input type="range" id="voicePitch" min="0.5" max="2" step="0.05" /></label>
           <div class="row left"><button type="button" id="testVoice">▶ Test voice</button></div>
-          <p class="note" id="voiceMore">More voices: Windows Settings → Time &amp; language → Speech → Add voices.</p>
+          <p class="note" id="voiceMore" data-linux="Real-words voices come from speech-dispatcher. In a terminal: sudo pacman -S speech-dispatcher espeak-ng, then restart the app.">More voices: Windows Settings → Time &amp; language → Speech → Add voices.</p>
         </fieldset>
 
         <fieldset>
@@ -784,7 +784,7 @@
           <label class="check"><input type="checkbox" id="autoSend" /> Send automatically when I stop talking</label>
           <label>Listen with
             <select id="sttEngine">
-              <option value="windows">Windows dictation (same as Win+H), recommended</option>
+              <option value="windows" data-windows-only>Windows dictation (same as Win+H), recommended</option>
               <option value="whisper">Whisper on this PC (offline after a one-time download)</option>
             </select>
           </label>
@@ -959,6 +959,7 @@
   <script src="../../node_modules/marked/lib/marked.umd.js"></script>
   <script src="../../node_modules/dompurify/dist/purify.min.js"></script>
   <script src="../../node_modules/@highlightjs/cdn-assets/highlight.min.js"></script>
+  <script src="platform.js"></script>
   <script src="markdown.js"></script>
   <script src="buddy.js"></script>
   <script src="buddy-moods.js"></script>

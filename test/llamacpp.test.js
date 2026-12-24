@@ -184,7 +184,7 @@ test('a missing llama-server says how to install it', async () => {
   try {
     const r = await llamaServer.start({ speed: {}, llamacpp: { url: 'http://127.0.0.1:1', manage: true, exePath: '' } });
     assert.strictEqual(r.ok, false);
-    assert.match(r.message, /winget install llama\.cpp/);
+    assert.match(r.message, process.platform === 'linux' ? /pacman -S llama-cpp ggml-cuda/ : /winget install llama\.cpp/);
   } finally { process.env.PATH = saved; }
 });
 

@@ -15,6 +15,7 @@
 //                         show "Update now" button
 //                                 |
 //                       you click it -> app closes, installs, reopens
+//                       (Linux package: asks for your password, then pacman installs it)
 //
 // Uses the "electron-updater" package. Where to look is set in
 // package.json under "build" -> "publish".
@@ -37,7 +38,9 @@ function report(status) {
 function init(sendStatus) {
   send = sendStatus;
   autoUpdater.autoDownload = true;          // download as soon as an update is found
-  autoUpdater.autoInstallOnAppQuit = true;  // if you quit without clicking, install then
+  // If you quit without clicking, install then. Not for the Linux package: pacman needs your
+  // password, and a password box right after "Quit" would be a nasty surprise.
+  autoUpdater.autoInstallOnAppQuit = process.platform !== 'linux' || !!process.env.APPIMAGE;
 
   autoUpdater.on('checking-for-update', () => report({ state: 'checking' }));
   autoUpdater.on('update-not-available', () => report({ state: 'none' }));

@@ -1,6 +1,6 @@
 # Angry Blob Cat 😾
 
-A grumpy-but-helpful chibi cat (called **Neko**) that lives on your Windows desktop. It's a personal assistant that runs on a **free AI model on your own PC** through [llama.cpp](https://github.com/ggml-org/llama.cpp), so your chats stay on your PC.
+A grumpy-but-helpful chibi cat (called **Neko**) that lives on your Windows or Linux desktop. It's a personal assistant that runs on a **free AI model on your own PC** through [llama.cpp](https://github.com/ggml-org/llama.cpp), so your chats stay on your PC.
 
 <table>
 <tr>
@@ -25,6 +25,8 @@ flowchart LR
     C --> D["4. Say hi"]
     D --> E["5. Turn on services<br/>(Settings → Services)"]
 ```
+
+> 🐧 **On CachyOS, Arch or another Linux?** Follow **[docs/LINUX.md](docs/LINUX.md)** instead of these steps.
 
 1. **Install llama.cpp.** Open PowerShell and run:
    ```powershell
@@ -1698,6 +1700,7 @@ npm start
 - `npm test` runs the smoke tests (every tool, the folder fence, tool picking, providers, MCP, computer control helpers).
 - `npm run test:e2e` (Linux) opens the real app window with a stand-in for llama-server and checks a whole chat: follow-ups, tools, bad inputs, long chats, errors, deleting chats. GitHub runs it on every pull request.
 - `npm run dist` builds the installer into `dist` (needs Windows).
+- `npm run dist:linux` builds the `.pacman` and `.AppImage` into `dist` (needs Linux, with `bsdtar`: package `libarchive` on Arch, `libarchive-tools` on Ubuntu).
 
 ### How it works
 
@@ -1742,6 +1745,8 @@ flowchart TB
 | `src/alerts.js` | Notifications and which sound to play |
 | `src/music.js` | Hidden YouTube Music window and its controls |
 | `src/images.js` | ComfyUI picture drawing |
+| `src/local/linux.js`, `src/local/linux-system.js` | 🐧 Linux: apps, media keys, volume, screenshots, login start, hardware and network checks |
+| `src/renderer/platform.js` | 🐧 Swaps the Windows words in the windows for Linux ones |
 | `src/dictation.js` | Presses Win+H for Windows dictation |
 | `src/web.js` | Web fetching with safety checks |
 | `src/updater.js` | Auto-updates from GitHub Releases |
@@ -1782,7 +1787,7 @@ flowchart TB
 | `src/local/piper.js` | 🎙️ Your own voice: downloads and runs piper.exe |
 | `src/renderer/player.js` | The music player bar |
 | `src/renderer/mini.*` | The floating buddy and its mini chat |
-| `.github/workflows/build-windows.yml` | Builds the installer on GitHub |
+| `.github/workflows/build-windows.yml` | Builds the Windows installer and the Linux packages on GitHub |
 
 **Adding your own animal:** in `src/renderer/buddy.js`, draw an SVG that uses the same class names (`blob`, `ear`, `eyes`, `eye`, `mouth-w`, `mouth-open`, `dots`…) so the animations and colors work. Add it to `CHARACTERS`, and add its personality to `PERSONAS` in `src/main.js`.
 

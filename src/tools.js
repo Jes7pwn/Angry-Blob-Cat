@@ -47,6 +47,9 @@ const learn = require('./learn');
 const video = require('./video');
 const control = require('./local/control');
 const gpuReset = require('./local/gpu-reset');
+const { isLinux } = require('./local/linux');
+// An example path in this PC's own style, so the model copies the right one.
+const docs = (...parts) => (isLinux ? ['/home/me/Documents', ...parts].join('/') : ['C:\\Users\\me\\Documents', ...parts].join('\\'));
 const preview3d = require('./preview3d');
 const pagepreview = require('./pagepreview');
 const blender = require('./local/blender');
@@ -155,6 +158,7 @@ const TOOLS = {
   },
   gpu_reset_driver: {
     service: 'system',
+    hidden: () => isLinux, // the reset script is for Windows
     description: 'Restart the NVIDIA graphics driver and then llama.cpp, to recover after a GPU driver crash ' +
       '(screen flicker, "display driver stopped responding", models suddenly slow or on the CPU, nvidia-smi errors). ' +
       'Windows shows an admin pop-up and the screen goes black for a few seconds. Only use it when the user asks to reset ' +
@@ -530,7 +534,7 @@ const TOOLS = {
     parameters: {
       type: 'object',
       properties: {
-        path: { type: 'string', description: 'Full path including the file name, e.g. C:\\Users\\me\\Documents\\site\\index.html' },
+        path: { type: 'string', description: 'Full path including the file name, e.g. ' + docs('site', 'index.html') },
         content: { type: 'string', description: 'The whole file content.' },
         overwrite: { type: 'boolean', description: 'true to replace an existing file. Default false.' }
       },
@@ -702,7 +706,8 @@ const TOOLS = {
   },
   app_open: {
     service: 'desk',
-    description: 'Open an app on the PC by name (Discord, Steam, VS Code, Notepad, Calculator, Spotify, Settings, Task Manager...). Finds it in the Start menu.',
+    description: 'Open an app on the PC by name (Discord, Steam, VS Code, Notepad, Calculator, Spotify, Settings, Task Manager...). ' +
+      (isLinux ? 'Finds it in the app menu.' : 'Finds it in the Start menu.'),
     parameters: { type: 'object', properties: { name: { type: 'string', description: 'The app name, like "Discord".' } }, required: ['name'] },
     run: desk.appOpen,
     precheck: desk.appCheck,
@@ -725,7 +730,7 @@ const TOOLS = {
   },
   reminder_set: {
     service: 'desk',
-    description: 'Set a timer or reminder on this PC: a Windows notification + the cat reacts. Use for "remind me in 20 minutes to...", ' +
+    description: 'Set a timer or reminder on this PC: a notification + the cat reacts. Use for "remind me in 20 minutes to...", ' +
       '"set a 5 minute timer", "remind me at 5pm". when: "in 20 minutes", "in 1h 30m", "at 17:30", "tomorrow 9:00", or a date.',
     parameters: { type: 'object', properties: {
       when: { type: 'string' }, text: { type: 'string', description: 'What to remind them about.' } }, required: ['when', 'text'] },
@@ -801,7 +806,7 @@ const TOOLS = {
   pc_list_folder: {
     service: 'pc',
     description: 'List files and folders in one allowed folder (or a folder inside it). Needs a full path.',
-    parameters: { type: 'object', properties: { path: { type: 'string', description: 'Full path, e.g. C:\\Users\\me\\Documents' } }, required: ['path'] },
+    parameters: { type: 'object', properties: { path: { type: 'string', description: 'Full path, e.g. ' + docs() } }, required: ['path'] },
     run: pc.listFolder
   },
   pc_search_files: {
@@ -837,14 +842,14 @@ const TOOLS = {
   },
   pc_open: {
     service: 'pc',
-    description: 'Open a file or folder (inside allowed folders) in its normal Windows app, or open an https link in the browser.',
+    description: 'Open a file or folder (inside allowed folders) in its normal app, or open an https link in the browser.',
     parameters: { type: 'object', properties: { target: { type: 'string', description: 'Full path or https:// link.' } }, required: ['target'] },
     run: pc.open,
     confirm: (a) => `Open this?\n\n${a.target}`
   },
   pc_system_info: {
     service: 'pc',
-    description: 'Get info about the PC: Windows version, CPU, memory use, free disk space, battery, uptime.',
+    description: 'Get info about the PC: ' + (isLinux ? 'Linux' : 'Windows') + ' version, CPU, memory use, free disk space, battery, uptime.',
     parameters: { type: 'object', properties: {} },
     run: pc.systemInfo
   },
@@ -1240,7 +1245,7 @@ const TOOLS = {
       'path is optional: with no path it goes into the cat\'s 3D folder; a full path must be inside the user\'s allowed PC folders.',
     parameters: { type: 'object', properties: {
       format: { type: 'string', enum: ['glb', 'gltf', 'fbx', 'obj', 'stl', 'blend'] },
-      path: { type: 'string', description: 'Optional full path, like C:\\Users\\me\\Documents\\tree.stl' }
+      path: { type: 'string', description: 'Optional full path, like ' + docs('tree.stl') }
     } },
     precheck: async (args) => { args._target = blender.exportTarget(args).full; },
     confirm: (args) => `🧱 Save the Blender scene to:\n${args._target}`,

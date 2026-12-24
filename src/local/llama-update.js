@@ -21,6 +21,10 @@
 //
 // Installed with winget? Then winget owns the folder: we only tell you
 // "winget upgrade llama.cpp" (copying files into it would confuse winget).
+//
+// 🐧 Linux: the same steps with llama.cpp's "ubuntu" .tar.gz downloads. Installed with pacman
+// (/usr/bin/llama-server)? Then pacman owns it and updates it with the rest of your system.
+// Built it yourself? Then we leave it alone too (see managedBy).
 // ------------------------------------------------------------
 
 const fs = require('fs');
@@ -32,6 +36,7 @@ const RELEASES_URL = 'https://api.github.com/repos/ggml-org/llama.cpp/releases?p
 const MAX_PAGES = 3;
 const PAGE_URL = 'https://github.com/ggml-org/llama.cpp/releases';
 const DAY = 24 * 60 * 60 * 1000;
+const isLinux = process.platform === 'linux';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- Which build do you have? ----------
@@ -65,8 +70,18 @@ async function installedInfo(exe, run = runVersion) {
 //   cublas64_13.dll ─► CUDA 13     cublas64_12.dll ─► CUDA 12
 //   ggml-vulkan.dll ─► Vulkan      ggml-hip.dll ─► AMD (HIP)     ggml-sycl.dll ─► Intel (SYCL)
 //   none of these   ─► CPU only
+// On Linux the same parts are called libggml-cuda.so, libggml-vulkan.so…
 function flavorOf(files) {
   const has = (re) => files.some((f) => re.test(f));
+  if (files.some((f) => /^libggml.*\.so/.test(f))) {
+    if (has(/^libggml-cuda\.so/)) {
+      const major = has(/^lib(cublas|cudart)\.so\.12/) ? 12 : 13;
+      return { os: 'linux', kind: 'cuda', major, label: `CUDA ${major} (NVIDIA)` };
+    }
+    if (has(/^libggml-vulkan\.so/)) return { os: 'linux', kind: 'vulkan', label: 'Vulkan' };
+    if (has(/^libggml-(hip|sycl|openvino)\.so/)) return { os: 'linux', kind: 'other', label: 'AMD/Intel' };
+    return { os: 'linux', kind: 'cpu', label: 'CPU only' };
+  }
   if (has(/^ggml-cuda\.dll$/i) || has(/^cublas64_\d+\.dll$/i)) {
     if (has(/^(cublas|cudart)64_12\.dll$/i)) return { kind: 'cuda', major: 12, label: 'CUDA 12 (NVIDIA)' };
     return { kind: 'cuda', major: 13, label: 'CUDA 13 (NVIDIA)' };
@@ -110,6 +125,23 @@ function flavorOfFolder(dir) {
 // winget keeps its copy under …\WinGet\Packages\… and links it from …\WinGet\Links.
 const isWinget = (exe) => /[\\/]WinGet[\\/](Packages|Links)[\\/]/i.test(String(exe || ''));
 
+// Does something else look after this llama.cpp? Returns the sentence to show, or ''.
+//   Windows: winget      Linux: pacman (anything in /usr except /usr/local), or a build of your own
+//   (llama.cpp's own downloads always have the libggml….so files next to llama-server)
+function managedBy(exe, { linux = isLinux } = {}) {
+  if (isWinget(exe)) return 'It was installed with winget: run "winget upgrade llama.cpp" in a terminal.';
+  if (!linux || !exe || /\.exe$/i.test(exe)) return '';
+  let real = exe;
+  try { real = fs.realpathSync(exe); } catch { /* gone: judge by its name */ }
+  if (/^\/usr\/(?!local\/)/.test(real)) return 'pacman installed it, so it updates with your system: run "sudo pacman -Syu" in a terminal.';
+  let files = [];
+  try { files = fs.readdirSync(path.dirname(real)); } catch { /* not readable */ }
+  if (fs.existsSync(path.join(path.dirname(real), '..', 'CMakeCache.txt')) || !files.some((f) => /^libggml.*\.so/.test(f))) {
+    return 'You built it yourself, so update it the way you built it (git pull, then build again).';
+  }
+  return '';
+}
+
 // ---------- Which download fits? ----------
 // Release file names (from llama.cpp's release workflow):
 //   llama-b7412-bin-win-cuda-13.5-x64.zip   +   cudart-llama-bin-win-cuda-13.5-x64.zip (the CUDA DLLs)
@@ -118,6 +150,14 @@ const isWinget = (exe) => /[\\/]WinGet[\\/](Packages|Links)[\\/]/i.test(String(e
 function assetsFor(release, flavor) {
   const list = (release?.assets || []).map((a) => ({ name: a.name, url: a.browser_download_url, size: a.size || 0 }));
   const find = (re) => list.find((a) => re.test(a.name));
+  // Linux: llama-b12939-bin-ubuntu-cuda-13.5-x64.tar.gz + cudart-llama-b12939-bin-ubuntu-cuda-13.5-x64.tar.gz
+  if (flavor.os === 'linux') {
+    const middle = { cuda: `cuda-${flavor.major}(\\.\\d+)*-`, vulkan: 'vulkan-', cpu: '' }[flavor.kind];
+    const main = middle !== undefined && find(new RegExp(`^llama-b\\d+-bin-ubuntu-${middle}x64\\.tar\\.gz$`));
+    if (!main) return null;
+    const rt = flavor.kind === 'cuda' && list.find((a) => a.name === `cudart-${main.name}`);
+    return rt ? [main, rt] : [main];
+  }
   if (flavor.kind === 'cuda') {
     const main = find(new RegExp(`^llama-b\\d+-bin-win-cuda-${flavor.major}(\\.\\d+)*-x64\\.zip$`, 'i'));
     if (!main) return null;
@@ -192,7 +232,10 @@ async function check({ exe, serverUrl = '', minAgeDays = 3, fetchFn, run, now = 
   const info = await installedInfo(exe, run);
   const installed = info.build || await buildFromServer(serverUrl, fetchFn);
   const line = info.line;
-  const winget = isWinget(exe);
+  const managed = managedBy(exe);
+  const winget = !!managed; // the window hides its Update button when this is true
+  // 🐧 pacman or your own build: GitHub's downloads don't apply, so don't even ask.
+  if (managed && isLinux) return { ok: true, exe, folder, installed, flavor, winget, latest: null, freshest: null, newer: false, checkedAt: new Date(now).toISOString(), message: `You have ${installed ? `b${installed}` : line || 'llama.cpp'}. ${managed}` };
   let releases;
   try { releases = await fetchReleases(fetchFn, { minAgeDays, now }); } catch (err) {
     return { ok: false, exe, folder, installed, flavor, winget, message: `Could not check for updates: ${err.message}` };
@@ -208,7 +251,7 @@ async function check({ exe, serverUrl = '', minAgeDays = 3, fetchFn, run, now = 
     const fresher = freshest && freshest.build > installed ? ` Newer builds exist (${freshest.tag}, ${ageDays(freshest.date, now)} days old) but are newer than your ${minAgeDays}-day rule.` : '';
     return { ...base, message: `✅ You have ${yours}, up to date.${fresher}` };
   }
-  const how = winget ? ' It was installed with winget: run "winget upgrade llama.cpp" in a terminal.' : '';
+  const how = managed ? ` ${managed}` : '';
   return { ...base, message: `🔄 ${pick.tag} is out (${shortDate(pick.date)}, ${ageDays(pick.date, now)} days old). You have ${yours}.${how}` };
 }
 
@@ -260,6 +303,10 @@ function newFilesRoot(dir) {
 
 // Windows 10+ has tar.exe, which also opens .zip files (the same trick the Piper voice install uses).
 function extractZip(zip, dest) {
+  if (/\.tar\.gz$/.test(zip)) {
+    return new Promise((resolve, reject) =>
+      execFile('tar', ['-xzf', zip, '-C', dest], { timeout: 5 * 60 * 1000 }, (err) => (err ? reject(new Error(`Could not unpack ${path.basename(zip)}: ${err.message}`)) : resolve())));
+  }
   const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'unzip';
   const args = process.platform === 'win32' ? ['-xf', zip, '-C', dest] : ['-o', '-q', zip, '-d', dest];
   return new Promise((resolve, reject) =>
@@ -299,6 +346,7 @@ async function doUpdate({ exe, latest, installed = 0, stopServers = async () => 
   fetchFn = fetch, extract = extractZip, run, onProgress = () => {}, serverUrl = '', serverWaits = 45, waitMs = 2000 }) {
   if (!exe || !fs.existsSync(exe)) throw new Error('llama-server was not found.');
   if (isWinget(exe)) throw new Error('This llama.cpp was installed with winget. Run "winget upgrade llama.cpp" in a terminal instead.');
+  if (managedBy(exe)) throw new Error(`Not updated. ${managedBy(exe)}`);
   if (!latest?.assets?.length) throw new Error('No download was picked. Click "Check now" first.');
   const folder = path.dirname(exe);
   const exeName = path.basename(exe);
@@ -397,6 +445,6 @@ const backupInfo = (exe) => {
 };
 
 module.exports = {
-  RELEASES_URL, PAGE_URL, parseBuild, installedBuild, flavorOf, flavorOfFolder, isWinget, assetsFor, pickRelease,
+  RELEASES_URL, PAGE_URL, parseBuild, installedBuild, flavorOf, flavorOfFolder, isWinget, managedBy, assetsFor, pickRelease,
   fetchReleases, check, cudaMajorInside, buildFromServer, update, isBusy, rollback, backupInfo, newFilesRoot, listFiles
 };

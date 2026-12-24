@@ -107,7 +107,7 @@ async function doInstall(onProgress) {
   await new Promise((resolve, reject) =>
     execFile(tar, ['-xf', archive, '-C', engineDir()], { windowsHide: true }, (err) => (err ? reject(err) : resolve())));
   fs.rmSync(archive, { force: true });
-  if (!fs.existsSync(bundledExe())) throw new Error('The download did not contain piper.exe.');
+  if (!fs.existsSync(bundledExe())) throw new Error('The download did not contain Piper.');
   return bundledExe();
 }
 
@@ -160,7 +160,7 @@ const lengthScale = (rate) => String(Math.round((1 / Math.min(2, Math.max(0.5, N
 
 function start(exe, model, rate) {
   const key = `${exe}|${model}|${lengthScale(rate)}`;
-  if (proc && proc.key === key && proc.child.exitCode === null) return proc;
+  if (proc && proc.key === key && proc.child.exitCode === null && !proc.child.signalCode) return proc;
   stop();
   fs.mkdirSync(outDir(), { recursive: true });
   const child = spawn(exe, ['--model', model, '--config', engineConfig(model), '--json-input', '--length_scale', lengthScale(rate), '--sentence_silence', '0.15'], {

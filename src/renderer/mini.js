@@ -274,7 +274,7 @@ micEl.addEventListener('click', async () => {
       await window.voice.startListening();
       micEl.classList.add('recording');
     } catch (err) {
-      replyEl.textContent = `😾 Couldn't use the microphone (${err.message}). Tip: Win+H dictates too.`;
+      replyEl.textContent = `😾 Couldn't use the microphone (${err.message}).${window.onLinux ? '' : ' Tip: Win+H dictates too.'}`;
     }
     return;
   }

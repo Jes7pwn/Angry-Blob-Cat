@@ -18,6 +18,7 @@ const google = require('./google/auth');
 const github = require('./github');
 const discordBot = require('./discord');
 const voicelines = require('./local/voicelines');
+const linux = require('./local/linux');
 
 // The names shown for each service (browser dashboard cards, and the
 // "switched off now" line in the system prompt).
@@ -92,6 +93,9 @@ function buildSystemPrompt(s, enabled, allowed = enabled) {
   // Only the DATE here (the exact time is added to the newest message instead). Keeping this text
   // the same message after message lets llama.cpp reuse its work on it, which makes answers start faster.
   text += `\n\nToday's date is ${now.toLocaleDateString('en-CA')} (time zone ${zone}).`;
+  if (linux.isLinux) {
+    text += `\n\nThis PC runs ${linux.distroName()} (Linux). Give Linux steps, paths and commands, not Windows ones, even if your soul or an old note says Windows.`;
+  }
   if (enabled.google) {
     text += '\n\nYou can use tools to reach the user\'s Gmail, Google Calendar, Google Tasks and Google Drive. ' +
       'Use them whenever the question is about their email, schedule, to-dos or files. ' +
@@ -159,7 +163,7 @@ function buildSystemPrompt(s, enabled, allowed = enabled) {
   if (enabled.desk) {
     text += '\n\nYou can act on the user\'s desk: screen_look (screenshot + vision, only when they ask you to look at their screen), ' +
       'clipboard_read / clipboard_write, app_open (asks first), media_key and volume_set for any app\'s music or video, and ' +
-      'reminder_set / reminder_list / reminder_cancel for timers and reminders on this PC (Windows notification). ' +
+      'reminder_set / reminder_list / reminder_cancel for timers and reminders on this PC (shown as a notification). ' +
       'For "remind me" use reminder_set unless they say Discord or phone.';
   }
   if (enabled.learn) text += LEARN_PROMPT;
@@ -211,7 +215,8 @@ function enabledServices(s, { guest = false, from = 'app' } = {}) {
     desk: s.services.desk,
     learn: s.services.learn,
     // 🖱️ Clicking and typing only from this PC's own windows, never from Discord or the browser dashboard.
-    control: s.services.control && from === 'app',
+    // Windows only: it uses Windows' own list of buttons and boxes.
+    control: s.services.control && from === 'app' && !linux.isLinux,
     // 🧊 3D windows open on this PC, so only when you're chatting on it.
     preview3d: s.services.preview3d && from === 'app',
     // 🧱 Blender runs scripts on this PC and ☁️ Meshy spends credits: only from this PC's own chat.

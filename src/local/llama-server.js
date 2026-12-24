@@ -63,8 +63,11 @@ const catalog = require('./model-catalog');
 const { serverReason, readTail } = require('./model-errors');
 
 const isWin = process.platform === 'win32';
+const isLinux = process.platform === 'linux';
 const DEFAULT_URL = 'http://127.0.0.1:9931'; // llama-server's own default port
 const EXE = isWin ? 'llama-server.exe' : 'llama-server';
+// llama-cpp is in Arch's own repo; ggml-cuda is the part that uses an NVIDIA card.
+const INSTALL_HINT = isLinux ? 'sudo pacman -S llama-cpp ggml-cuda' : 'winget install llama.cpp';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let child = null;        // the server we started (null = none, or someone else's)
@@ -77,17 +80,24 @@ function configure({ userData }) { if (userData) userDataDir = userData; }
 
 // ---------- Where is llama-server? ----------
 //   1. the path in Settings   2. PATH (winget adds a link there)   3. common install folders
+// 🐧 A link (~/.local/bin/llama-server ─► ~/llama.cpp/…) is followed, so we find the files next to it.
+const realFile = (p) => { if (!isLinux) return p; try { return fs.realpathSync(p); } catch { return p; } };
 function findExe(cfg = {}) {
-  if (cfg.exePath && fs.existsSync(cfg.exePath)) return cfg.exePath;
+  if (cfg.exePath && fs.existsSync(cfg.exePath)) return realFile(cfg.exePath);
   const dirs = String(process.env.PATH || '').split(path.delimiter).filter(Boolean);
   const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
   if (isWin) {
     dirs.push(path.join(local, 'Microsoft', 'WinGet', 'Links'),
       path.join(local, 'Programs', 'llama.cpp'), path.join(local, 'llama.cpp'), 'C:\\llama.cpp', 'D:\\llama.cpp', 'C:\\Program Files\\llama.cpp');
   }
+  // 🐧 pacman puts it in /usr/bin (already in PATH). These are for a downloaded or self-built one.
+  if (isLinux) {
+    const home = os.homedir();
+    dirs.push('/usr/bin', '/usr/local/bin', path.join(home, '.local', 'bin'), '/opt/llama.cpp', path.join(home, 'llama.cpp'), path.join(home, 'llama.cpp', 'build', 'bin'));
+  }
   for (const d of dirs) {
     const p = path.join(d, EXE);
-    if (fs.existsSync(p)) return p;
+    if (fs.existsSync(p)) return realFile(p);
   }
   return '';
 }
@@ -249,7 +259,7 @@ function stoppedText(who, code, logFile) {
   return why ? `${who} stopped: ${why}` : `${who} stopped (code ${code}). Open log shows its last messages.`;
 }
 
-const isOurs = () => !!child && child.exitCode === null;
+const isOurs = () => !!child && child.exitCode === null && !child.signalCode;
 function status() {
   return { running: isOurs(), pid: child?.pid || null, error: lastError, log: path.join(userDataDir, 'llama-server.log'), memory: embedStatus() };
 }
@@ -274,7 +284,7 @@ function embedArgs(s) {
   return a;
 }
 const embedConfigKey = (s) => JSON.stringify([embedArgs(s), s.llamacpp?.cacheDir, s.llamacpp?.exePath]);
-const isEmbedOurs = () => !!embedChild && embedChild.exitCode === null;
+const isEmbedOurs = () => !!embedChild && embedChild.exitCode === null && !embedChild.signalCode;
 function embedStatus() {
   return { running: isEmbedOurs(), repo: embedRepo.lastValue || '', error: embedError, log: path.join(userDataDir, 'llama-embed.log') };
 }
@@ -337,7 +347,7 @@ async function startChat(s) {
 
   const exe = findExe(cfg);
   if (!exe) {
-    lastError = 'llama-server was not found. Install llama.cpp (in a terminal: winget install llama.cpp) or pick llama-server.exe in Settings → 🦙 Models → llama-server setup.';
+    lastError = `llama-server was not found. Install llama.cpp (in a terminal: ${INSTALL_HINT}) or pick ${EXE} in Settings → 🦙 Models → llama-server setup.`;
     return { ok: false, ours: false, message: lastError };
   }
   repairRefs(cfg); // before the start: llama-server reads its download folder only once
@@ -354,7 +364,12 @@ async function startChat(s) {
   }
   startedKey = configKey(s);
   child.on('error', (err) => { lastError = `llama-server could not start: ${err.message}`; });
-  child.on('exit', (code) => { if (code) lastError = stoppedText('llama-server', code, logFile); });
+  const started = child;
+  child.on('exit', (code, signal) => {
+    if (code) lastError = stoppedText('llama-server', code, logFile);
+    // 🐧 Linux ends a program with a "signal" and no code. SIGKILL that we didn't send = out of RAM.
+    else if (signal && child === started) lastError = `llama-server was stopped by the system (${signal}).${signal === 'SIGKILL' ? ' Usually that means the PC ran out of RAM: try a smaller model or context size.' : ''}`;
+  });
 
   for (let i = 0; i < 60 && isOurs(); i++) {
     await sleep(500);

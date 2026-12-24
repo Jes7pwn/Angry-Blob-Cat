@@ -11,6 +11,7 @@
 // Windows answers through small PowerShell commands. We always pass
 // arguments as a list (execFile), never glue your text into a command,
 // and host names are checked first, so nothing can sneak in.
+// On Linux the answers come from linux-system.js.
 // ------------------------------------------------------------
 
 const os = require('os');
@@ -19,6 +20,8 @@ const net = require('net');
 const { execFile } = require('child_process');
 
 const isWin = process.platform === 'win32';
+const { isLinux } = require('./linux');
+const linux = require('./linux-system'); // 🐧 the same checks on Linux
 
 // Run a program and return its text output.
 function run(file, args, timeout = 15000) {
@@ -83,6 +86,7 @@ async function gpuInfo() {
 //   2. OpenHardwareMonitor (older version of the same)
 //   3. the motherboard's ACPI "thermal zone" (often missing, needs admin)
 async function cpuTemps() {
+  if (isLinux) return linux.cpuTemps();
   if (!isWin) return 'Needs Windows.';
   for (const ns of ['root/LibreHardwareMonitor', 'root/OpenHardwareMonitor']) {
     try {
@@ -117,6 +121,7 @@ async function hardwareStatus() {
 }
 
 async function storage() {
+  if (isLinux) return linux.storage();
   if (!isWin) {
     return { note: 'Detailed drive info needs Windows.' };
   }
@@ -141,6 +146,7 @@ async function storage() {
 
 async function topProcesses({ by = 'memory', count = 8 } = {}) {
   count = Math.min(20, Math.max(3, Number(count) || 8));
+  if (isLinux) return { sortedBy: by === 'cpu' ? 'total CPU time' : 'memory', apps: await linux.topProcesses(by, count) };
   if (!isWin) throw new Error('This check needs Windows.');
   const sort = by === 'cpu' ? 'CPU' : 'WorkingSet64';
   const procs = list(await ps(`Get-Process | Sort-Object ${sort} -Descending | Select-Object -First ${count} ` +
@@ -156,6 +162,7 @@ async function networkInfo({ public_ip: publicIp = true } = {}) {
     const v4 = addrs.find((a) => a.family === 'IPv4' && !a.internal);
     if (v4) info.adapters.push({ name, ip: v4.address, mac: v4.mac });
   }
+  if (isLinux) Object.assign(info, await linux.networkConfig());
   if (isWin) {
     try {
       info.config = list(await ps('Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | ForEach-Object { ' +
@@ -211,6 +218,7 @@ function portCheck({ host, port }) {
 
 async function traceroute({ host }) {
   const h = checkHost(host);
+  if (isLinux) return linux.traceroute(h);
   const out = await run(isWin ? 'tracert' : 'traceroute', isWin ? ['-d', '-h', '20', '-w', '800', h] : ['-n', '-m', '20', h], 90000);
   return out.trim();
 }
@@ -234,6 +242,7 @@ async function speedTest() {
 
 // Which programs are listening for connections on this PC (good for "is my dev server running?").
 async function openPorts() {
+  if (isLinux) return linux.openPorts();
   if (!isWin) throw new Error('This check needs Windows.');
   const rows = list(await ps('Get-NetTCPConnection -State Listen | Sort-Object LocalPort -Unique | Select-Object -First 60 LocalAddress, LocalPort, ' +
     '@{n="App";e={(Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).Name}} | ConvertTo-Json -Compress', 25000));

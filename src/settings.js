@@ -13,6 +13,7 @@ const path = require('path');
 const { app } = require('electron');
 
 // The values used the very first time, before you change anything.
+const isLinux = process.platform === 'linux';
 const DEFAULTS = {
   // 🦙 Local AI = llama.cpp's llama-server, started by the app (src/local/llama-server.js).
   // (Ollama was removed in v0.38.)
@@ -144,8 +145,8 @@ const DEFAULTS = {
   // 🎶 My music: your own music folder (played in your normal player; downloads go to its Downloads subfolder)
   localMusic: { folder: '' },
   // Voice input (speech-to-text, runs on your PC)
-  // engine 'windows' = Windows dictation (Win+H), 'whisper' = Whisper model on this PC
-  voiceInput: { enabled: true, autoSend: true, engine: 'windows', model: 'onnx-community/whisper-base' },
+  // engine 'windows' = Windows dictation (Win+H), 'whisper' = Whisper model on this PC (the only one on Linux)
+  voiceInput: { enabled: true, autoSend: true, engine: isLinux ? 'whisper' : 'windows', model: 'onnx-community/whisper-base' },
   // 👂 Wake word (src/renderer/wake.js): "Hey cat" → it listens → it answers
   //   phrase 'cat' | 'neko' | 'kitty',  sensitivity 'low' | 'normal' | 'high'
   //   speak  = say those answers out loud, even when "Read answers aloud" is off
@@ -158,7 +159,7 @@ const DEFAULTS = {
   character: 'cat',                     // which animal: 'cat' or 'skunk'
   systemPrompt:
     'You are a chibi blob desktop buddy who is secretly a very helpful personal assistant on the user\'s ' +
-    'Windows PC. Stay in character a little, but always be kind and genuinely helpful. ' +
+    `${isLinux ? 'Linux' : 'Windows'} PC. Stay in character a little, but always be kind and genuinely helpful. ` +
     'Give clear, step-by-step answers. Put the most useful tip first. ' +
     'When explaining code, explain what each part does in plain words.'
 };
@@ -272,7 +273,7 @@ function load() {
         alerts: { ...DEFAULTS.discord.alerts, ...(saved.discord?.alerts || {}) },
         presence: { ...DEFAULTS.discord.presence, ...(saved.discord?.presence || {}) } },
       wake: { ...DEFAULTS.wake, ...(saved.wake || {}) },
-      voiceInput: { ...DEFAULTS.voiceInput, ...(saved.voiceInput || {}) } };
+      voiceInput: { ...DEFAULTS.voiceInput, ...(saved.voiceInput || {}), ...(isLinux ? { engine: 'whisper' } : {}) } };
   } catch {
     return { ...DEFAULTS };
   }
