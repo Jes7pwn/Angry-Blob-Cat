@@ -849,6 +849,7 @@ async function openSettings() {
   window.assistant.githubStatus().then(showGithubStatus);
   $('roam').checked = s.roam;
   $('miniAttach').checked = s.miniAttach;
+  $('spellcheck').checked = s.spellcheck;
   fillVision(s.vision);
   $('buddyFocus').checked = s.buddy.focus;
   $('buddyIdleMoods').checked = s.buddy.idleMoods;
@@ -1444,6 +1445,7 @@ async function saveSettings(event) {
     preview3dGpu: $('preview3dGpu').value,
     roam: $('roam').checked,
     miniAttach: $('miniAttach').checked,
+    spellcheck: $('spellcheck').checked,
     search: readSearch(),
     vision: { ...s0Vision(), model: $('visionModel').value.trim() },
     buddy: { focus: $('buddyFocus').checked, idleMoods: $('buddyIdleMoods').checked, reactions: $('buddyReactions').checked, sleepAfter: Number($('buddySleepAfter').value), size: Number($('buddySize').value) || 1, clickAction: $('buddyClick').value },
@@ -1456,6 +1458,7 @@ async function saveSettings(event) {
     ...readMemoryTab(),
     ...readDiscordTab()
   });
+  showSpellcheck(saved);
   window.voice.refresh(); // use the new sound/voice settings right away
   applyVoiceButtons();
   savedTheme = editedTheme;
@@ -1472,6 +1475,13 @@ async function saveSettings(event) {
   $('buddyStatus').textContent = statusNote;
   setTimeout(() => { statusNote = ''; if (!busy) $('buddyStatus').textContent = greeting(); }, 2500);
 }
+
+// ✏️ Red underlines only where you write sentences (the rest of the page says spellcheck="false").
+// The right-click menu with the fixes is made in src/spellcheck.js.
+function showSpellcheck(s) {
+  for (const box of [inputEl, $('systemPrompt')]) box.spellcheck = s.spellcheck;
+}
+window.assistant.getSettings().then(showSpellcheck);
 
 // ---------- Wire up buttons and keys ----------
 
