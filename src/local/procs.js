@@ -63,14 +63,16 @@ function startServer(exe, args, { cwd, env = {}, logFile }) {
 
 // Stop a server and every process it started. Waits (up to 5 s) until it's gone.
 async function stopServer(c) {
-  if (!c || c.exitCode !== null) return;
+  if (!c || c.exitCode !== null || c.signalCode) return;
   if (c instanceof EventEmitter && c._id !== undefined && host) {
     if (c._id === null) c._stopAsked = true; // still starting: stop as soon as Rust answers
     else await host.call('proc.kill', { id: c._id }).catch(() => {});
   } else if (isWin) {
     await new Promise((r) => execFile('taskkill', ['/PID', String(c.pid), '/T', '/F'], { windowsHide: true }, () => r()));
   } else c.kill();
-  for (let i = 0; i < 20 && c.exitCode === null; i++) await sleep(250);
+  for (let i = 0; i < 20 && c.exitCode === null && !c.signalCode; i++) await sleep(250);
+  // 🐧 Asked nicely (SIGTERM) and still there after 5 s: end it, so it doesn't keep the VRAM.
+  if (!isWin && !host && c.exitCode === null && c.signalCode === null) c.kill('SIGKILL');
 }
 
 module.exports = { useHost, viaRust, onExit, startServer, stopServer };

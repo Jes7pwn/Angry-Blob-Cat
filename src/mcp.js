@@ -45,7 +45,7 @@ const EXAMPLE = {
   mcpServers: {
     example: {
       command: 'npx',
-      args: ['-y', '@modelcontextprotocol/server-filesystem', 'C:\\Users\\YOU\\Documents'],
+      args: ['-y', '@modelcontextprotocol/server-filesystem', process.platform === 'linux' ? '/home/YOU/Documents' : 'C:\\Users\\YOU\\Documents'],
       disabled: true
     }
   }

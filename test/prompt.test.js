@@ -45,7 +45,8 @@ test('clicking, Blender and 3D windows only work from this PC\'s own chat', () =
   Object.assign(s.services, { control: true, blender: true, preview3d: true });
   const app = prompt.enabledServices(s, { from: 'app' });
   const discord = prompt.enabledServices(s, { from: 'discord' });
-  assert.ok(app.control && app.blender && app.preview3d);
+  assert.ok(app.blender && app.preview3d);
+  assert.strictEqual(app.control, process.platform !== 'linux', 'computer control is Windows only');
   assert.ok(!discord.control && !discord.blender && !discord.preview3d);
 });
 

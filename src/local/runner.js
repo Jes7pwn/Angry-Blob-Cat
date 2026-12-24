@@ -53,7 +53,7 @@ async function findPython() {
     const hit = await tryPython(cmd, args);
     if (hit) { found = { ...hit, custom }; return found; }
   }
-  throw new Error('Python isn\'t installed (or not found). Install it from python.org (tick "Add python.exe to PATH"), ' +
+  throw new Error(`Python isn't installed (or not found). ${isWin ? 'Install it from python.org (tick "Add python.exe to PATH")' : 'Install it in a terminal: sudo pacman -S python'}, ` +
     'or set the Python path in Settings → Services → Code.');
 }
 

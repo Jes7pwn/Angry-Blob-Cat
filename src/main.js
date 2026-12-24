@@ -23,6 +23,21 @@ const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, nativeImage, di
 // (otherwise Windows would use a new folder named after "Desktop Assistant"
 // and you'd lose your settings and Google sign-in).
 app.setPath('userData', path.join(app.getPath('appData'), 'desktop-assistant'));
+// 🐧 Linux: the floating cat can only move and stay on top as an X11 window (src/local/linux.js
+// says why), so on Wayland we start once more with that switch. If the app is already open,
+// we carry on: the "only one copy" check below hands over to it and quits.
+const linux = require('./local/linux');
+if (linux.isLinux) {
+  // Saved keys sit in this folder. Without KWallet/GNOME Keyring they can't be encrypted, so only you may open it.
+  try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.chmodSync(app.getPath('userData'), 0o700); } catch { /* not ours to change */ }
+  app.commandLine.appendSwitch('enable-speech-dispatcher'); // real-words voice
+  app.commandLine.appendSwitch('enable-features', 'GlobalShortcutsPortal'); // the show/hide hotkey on Wayland
+  if (linux.needsX11() && app.requestSingleInstanceLock()) {
+    app.releaseSingleInstanceLock();
+    app.relaunch({ execPath: linux.appFile(), args: [...process.argv.slice(1), linux.X11_FLAG] });
+    app.exit(0);
+  }
+}
 app.setAppUserModelId('com.jes7pwn.desktopassistant'); // groups the taskbar icon correctly
 
 const settings = require('./settings');
@@ -186,6 +201,7 @@ const startHidden = process.argv.includes('--hidden');
 // Only works in the installed version (not with "npm start").
 function applyStartWithWindows(on) {
   if (!app.isPackaged) return;
+  if (linux.isLinux) return linux.setAutostart(!!on);
   app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden'] });
 }
 
@@ -193,7 +209,9 @@ function applyStartWithWindows(on) {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', showWindow);
+  // "angry-blob-cat --toggle" = show or hide the window. On Linux you can put that on any key
+  // in your desktop's own shortcut settings.
+  app.on('second-instance', (_event, argv) => (argv.includes('--toggle') ? toggleWindow() : showWindow()));
 }
 
 // ---------- Window ----------
@@ -487,10 +505,10 @@ function createTray() {
       ...(dashboard.info().running ? [{ label: '🌐 Open in browser', click: () => shell.openExternal(dashboard.link()) }] : []),
       ...(settings.load().services.control ? [{ label: '🛑 Stop computer control', click: stopControl }] : []),
       { label: '💤 Unload models now (free RAM + VRAM)', click: () => unloadNow() },
-      { label: '🛠️ GPU', submenu: [
+      ...(linux.isLinux ? [] : [{ label: '🛠️ GPU', submenu: [
         { label: 'Reset NVIDIA driver…', click: trayResetGpu },
         { label: 'Copy reset script to Desktop', click: trayCopyGpuScript }
-      ] },
+      ] }]),
       { type: 'separator' },
       { label: 'Quit', click: () => { quitting = true; app.quit(); } }
     ])
@@ -777,7 +795,7 @@ ipcMain.handle('localai:remove', async (_e, id) => {
 ipcMain.handle('localai:pickCache', async () => (await pickFolder('Pick the folder for downloaded models')) || '');
 ipcMain.handle('localai:openLog', () => shell.openPath(llamaServer.status().log));
 ipcMain.handle('localai:pickExe', async () => {
-  const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Find llama-server.exe',
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: linux.isLinux ? 'Find llama-server' : 'Find llama-server.exe',
     properties: ['openFile'], filters: [{ name: 'llama-server', extensions: process.platform === 'win32' ? ['exe'] : ['*'] }] });
   return canceled ? '' : filePaths[0];
 });
@@ -2133,6 +2151,11 @@ app.whenReady().then(() => {
     hideWindows: async () => {
       const shown = [win, buddyWin].filter((w) => w && !w.isDestroyed() && w.isVisible());
       const focused = win && win.isFocused();
+      // 🐧 Linux can't make a window see-through this way, so there we really hide them.
+      if (linux.isLinux) {
+        shown.forEach((w) => w.hide());
+        return () => { shown.forEach((w) => w.showInactive()); if (focused) win.focus(); };
+      }
       shown.forEach((w) => w.setOpacity(0));
       return () => { shown.forEach((w) => w.setOpacity(1)); if (focused) win.focus(); };
     },

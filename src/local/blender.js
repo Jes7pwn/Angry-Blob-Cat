@@ -73,7 +73,9 @@ function candidates() {
     for (const steam of ['C:\\Program Files (x86)\\Steam', 'D:\\SteamLibrary', 'D:\\Steam']) out.push(path.join(steam, 'steamapps', 'common', 'Blender', 'blender.exe'));
     if (process.env.LOCALAPPDATA) out.push(path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WindowsApps', 'blender.exe'));
   } else {
-    out.push('/usr/bin/blender', '/usr/local/bin/blender', '/snap/bin/blender', '/Applications/Blender.app/Contents/MacOS/Blender');
+    for (const steam of ['.local/share/Steam', '.steam/steam']) out.push(path.join(os.homedir(), steam, 'steamapps', 'common', 'Blender', 'blender'));
+    out.push('/var/lib/flatpak/exports/bin/org.blender.Blender', path.join(os.homedir(), '.local', 'share', 'flatpak', 'exports', 'bin', 'org.blender.Blender'));
+    out.unshift('/usr/bin/blender', '/usr/local/bin/blender', '/snap/bin/blender', '/Applications/Blender.app/Contents/MacOS/Blender');
   }
   return [...new Set(out)];
 }
@@ -94,7 +96,7 @@ async function findBlender() {
     if (version) { found = { exe, version, custom }; return found; }
   }
   throw new Error(custom
-    ? `Blender didn't start from "${custom}". Check the path in Settings → Services → 🧱 Blender (it should end in blender.exe).`
+    ? `Blender didn't start from "${custom}". Check the path in Settings → Services → 🧱 Blender (it should end in ${isWin ? 'blender.exe' : '/blender'}).`
     : 'Blender isn\'t installed (or not found). Install it free from blender.org, or set its path in Settings → Services → 🧱 Blender.');
 }
 

@@ -1,5 +1,6 @@
 # Builds the Windows installer (Angry-Blob-Cat-Setup-x.y.z.exe) on a
-# Windows computer that GitHub lends us.
+# Windows computer that GitHub lends us, and then the Linux packages
+# (.pacman for CachyOS/Arch, .AppImage for the others) on a Linux one.
 #
 # When does it run?
 #   - Every push to main          -> the installer is saved under "Artifacts" on the run page
@@ -71,6 +72,54 @@ jobs:
             dist/*.exe
             dist/*.exe.blockmap
             dist/latest.yml
+
+  # 🐧 Linux: Angry-Blob-Cat-x.y.z-x86_64.pacman and .AppImage. Runs after the Windows job, so
+  # the Release is there already (two jobs making the same Release at once can clash).
+  linux:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # bsdtar makes the .pacman file, and pacman itself checks it below.
+      - name: Install the packaging tools
+        run: sudo apt-get update && sudo apt-get install -y libarchive-tools pacman-package-manager
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Build the packages
+        run: npx electron-builder --linux --x64 --publish never
+
+      - name: Check that pacman can install it
+        run: |
+          mkdir -p /tmp/root/var/lib/pacman
+          printf '[options]\nArchitecture = x86_64\nSigLevel = Never\nLocalFileSigLevel = Never\n' > /tmp/pacman.conf
+          sudo pacman --config /tmp/pacman.conf --root /tmp/root --dbpath /tmp/root/var/lib/pacman -U -dd --noconfirm --noscriptlet dist/*.pacman
+          test -x "/tmp/root/opt/Angry Blob Cat/angry-blob-cat"
+
+      - name: Save the packages on the run page
+        uses: actions/upload-artifact@v4
+        with:
+          name: Angry-Blob-Cat-Linux
+          path: |
+            dist/*.pacman
+            dist/*.AppImage
+
+      # latest-linux.yml tells the app's update checker about the newest Linux version.
+      - name: Add them to the Release (tags only)
+        if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.pacman
+            dist/*.AppImage
+            dist/latest-linux.yml
 
   # 🦀 The Tauri preview goes on the same Release (with latest-tauri.json for its updates).
   preview:

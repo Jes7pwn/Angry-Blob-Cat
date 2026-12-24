@@ -22,7 +22,7 @@ Add-Type -Namespace AngryBlob -Name Keys -MemberDefinition '[DllImport("user32.d
 
 function pressWinH() {
   return new Promise((resolve, reject) => {
-    if (process.platform !== 'win32') return reject(new Error('Windows dictation only works on Windows.'));
+    if (process.platform !== 'win32') return reject(new Error('Windows dictation only works on Windows. Pick Whisper in Settings → Sound → Voice input.'));
     const encoded = Buffer.from(SCRIPT, 'utf16le').toString('base64');
     execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
       { windowsHide: true, timeout: 15000 },

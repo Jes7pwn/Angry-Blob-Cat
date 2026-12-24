@@ -130,6 +130,7 @@ const windowsGpuValue = (choice) => `GpuPreference=${normalizeGpu(choice) === 'n
 function applyGpuChoice(choice) {
   gpuChoice = normalizeGpu(choice);
   app.commandLine.appendSwitch('enable-unsafe-swiftshader'); // CPU safety net
+  if (process.platform === 'linux') return; // 🐧 the desktop picks the chip there; these flags are for Windows
   if (gpuChoice === 'igpu') app.commandLine.appendSwitch('force_low_power_gpu');
   if (gpuChoice === 'nvidia') app.commandLine.appendSwitch('force_high_performance_gpu');
   setWindowsGpuPreference(gpuChoice).catch(() => {});

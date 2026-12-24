@@ -95,6 +95,10 @@ async function makeFolder({ path: p }) {
 // If it's not there, we try the command your editor adds to PATH
 // ("code" for VS Code, "zed" for Zed).
 
+// 🐧 On Linux there are no fixed places: each "commands" name is tried in order
+// (Arch calls them "code" for Code OSS, "codium" for VSCodium and "zeditor" for Zed).
+
+const isLinux = os.platform() === 'linux';
 const EDITORS = {
   vscode: {
     name: 'VS Code',
@@ -102,7 +106,8 @@ const EDITORS = {
       path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Microsoft VS Code', 'Code.exe'),
       path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Microsoft VS Code', 'Code.exe')
     ],
-    command: 'code'
+    command: 'code',
+    commands: ['code', 'code-oss', 'codium', 'code-insiders']
   },
   zed: {
     name: 'Zed',
@@ -110,7 +115,8 @@ const EDITORS = {
       path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Zed', 'Zed.exe'),
       path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Zed', 'Zed.exe')
     ],
-    command: 'zed'
+    command: 'zed',
+    commands: ['zeditor', 'zed']
   }
 };
 
@@ -129,9 +135,16 @@ async function openInEditor({ path: p }) {
   const editor = EDITORS[choice];
 
   if (!editor) {
-    const err = await shell.openPath(target); // Windows' default app
+    const err = await shell.openPath(target); // the PC's default app
     if (err) throw new Error(err);
     return `Opened ${path.basename(target)} with its default app.`;
+  }
+
+  if (isLinux) {
+    for (const cmd of editor.commands) {
+      try { await launch(cmd, [target], false); return `Opened ${path.basename(target)} in ${editor.name}.`; } catch { /* not installed: try the next name */ }
+    }
+    throw new Error(`I couldn't find ${editor.name}. Install it, or pick another editor in ⚙ Settings -> Services -> Code.`);
   }
 
   const exe = editor.exes.find((e) => e && fs.existsSync(e));
