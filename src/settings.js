@@ -84,6 +84,7 @@ const DEFAULTS = {
   roam: true,
   // 😺 Moods: focus = hold perfectly still; sleepAfter = minutes before napping (0 = never)
   miniAttach: true,
+  spellcheck: true,                     // ✏️ red underlines + right-click fixes in the chat boxes (src/spellcheck.js)
   // 🧑‍💻 Coding coach: teach mode (hints before answers), Python path ('' = find it), run time limit
   coach: { enabled: false, python: '', timeout: 30, level: 'beginner' },
   // 🌐 Browser dashboard (src/dashboard.js): a private web page at http://127.0.0.1:<port>.
