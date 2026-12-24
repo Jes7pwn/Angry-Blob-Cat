@@ -210,8 +210,9 @@ function cropFor(target, displays, size) {
 
 // ---------- 🔑 Start when you log in ----------
 const autostartFile = (env = process.env) => path.join(env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'autostart', 'angry-blob-cat.desktop');
-// In a .desktop file, quotes, backslashes, $ and ` need a backslash, and % is written %%.
-const quoteExec = (p) => `"${String(p).replace(/(["\\$`])/g, '\\$1').replace(/\\/g, '\\\\').replace(/%/g, '%%')}"`;
+// In a .desktop file's Exec line, " \ $ and ` need a backslash, the file format then wants every
+// backslash written twice, and % is written %%. One pass, so nothing gets escaped again.
+const quoteExec = (p) => `"${String(p).replace(/["\\$`%]/g, (c) => (c === '%' ? '%%' : c === '\\' ? '\\\\\\\\' : `\\\\${c}`))}"`;
 function setAutostart(on, { file = autostartFile(), exe = appFile() } = {}) {
   if (!on) { fs.rmSync(file, { force: true }); return; }
   fs.mkdirSync(path.dirname(file), { recursive: true });
