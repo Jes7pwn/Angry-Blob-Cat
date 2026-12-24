@@ -131,12 +131,13 @@ function setChatOpen(open) {
 // ---------- 📎 Attachments in the mini box (Settings → General, optional) ----------
 window.attach.setup({ trayEl: $('miniTray'), dropZone: chatEl, button: $('miniAttach'), pasteTarget: askEl });
 window.attach.onError = (msg) => { replyEl.textContent = `📎 ${msg}`; };
-async function showMiniAttach() {
+async function showMiniOptions() {
   const s = await window.assistant.getSettings();
   $('miniAttach').hidden = !s.miniAttach;
+  askEl.spellcheck = s.spellcheck; // ✏️ red underlines (fixes: right-click, src/spellcheck.js)
 }
-showMiniAttach();
-window.assistant.onThemeChanged(showMiniAttach); // Settings were saved
+showMiniOptions();
+window.assistant.onThemeChanged(showMiniOptions); // Settings were saved
 
 // "New" chat in the big window: forget the old answer here too.
 window.assistant.onMiniClear(() => {

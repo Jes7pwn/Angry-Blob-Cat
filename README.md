@@ -219,6 +219,7 @@ Already have `.gguf` files? **Settings → 🦙 Models → 🔧 llama-server set
 - Hover over an answer for **Copy** and **🔊 Listen**.
 - **Tool chips** above an answer show what the cat did, like "✓ Checking your calendar".
 - **New** starts a fresh chat. **Stop** cancels an answer.
+- **Spellcheck** (v0.72): right-click a word with a red underline and pick the right spelling, or **➕ Add to the dictionary**. Works in the mini chat too. Turn it off in **Settings → General**. Your text is checked on this PC; only the word list is downloaded, once.
 
 ### 🧩 Slash-command plugins
 

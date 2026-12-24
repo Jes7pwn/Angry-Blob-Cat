@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" spellcheck="false">
 <head>
   <meta charset="UTF-8" />
   <!-- Content-Security-Policy: only allow our own files. Blocks injected scripts. -->
@@ -101,6 +101,10 @@
         <label class="check">
           <input type="checkbox" id="miniAttach" />
           📎 Attach button in the floating cat's mini chat (Ctrl+V pictures works there too)
+        </label>
+        <label class="check">
+          <input type="checkbox" id="spellcheck" />
+          ✏️ Check my spelling in the chat (right-click a red underlined word to fix it)
         </label>
         <fieldset class="moods-box">
           <legend>😺 Moods</legend>
@@ -222,7 +226,7 @@
             </select>
           </label>
           <label>News feeds, one per line as "Name | RSS link"
-            <textarea id="newsFeeds" rows="4" spellcheck="false"></textarea>
+            <textarea id="newsFeeds" rows="4"></textarea>
           </label>
         </details>
 

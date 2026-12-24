@@ -22,7 +22,7 @@
 | Works | Not yet |
 | --- | --- |
 | Chat window, Settings, streaming answers, tools | Clicking a Windows notification (it shows, but a click does nothing) |
-| Floating cat window and its click menu (no browser right-click menu) | |
+| Floating cat window and its click menu (no browser right-click menu, except spelling fixes in text boxes) | |
 | Tray icon and its menu | |
 | Ctrl+Shift+Space and the Stop hotkey | |
 | Yes/No pop-ups, folder and file pickers | |

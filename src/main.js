@@ -37,6 +37,7 @@ const rust = require('./host/rust'); // 🦀 Tauri preview: Rust runs the chat r
 const usage = require('./local/usage');
 const toolpick = require('./toolpick');
 const plugins = require('./plugins');
+const spellcheck = require('./spellcheck');
 const skills = require('./skills');
 const timecap = require('./timecap');
 const fitchat = require('./fitchat');
@@ -219,6 +220,7 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   applyGlass(settings.load().look);
   openLinksOutside(win);
+  safely('spellcheck', () => spellcheck.attach(win));
   win.once('ready-to-show', () => {
     if (startHidden) buddyWin.showInactive(); // started with Windows: just the buddy
     else win.show();
@@ -275,6 +277,7 @@ function createBuddyWindow() {
   });
   buddyWin.loadFile(path.join(__dirname, 'renderer', 'mini.html'));
   openLinksOutside(buddyWin);
+  safely('spellcheck', () => spellcheck.attach(buddyWin));
   buddyWin.on('close', (event) => {
     if (!quitting) { event.preventDefault(); buddyWin.hide(); }
   });
