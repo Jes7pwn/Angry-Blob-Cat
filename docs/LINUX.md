@@ -78,4 +78,4 @@ flowchart LR
 
 - **Why X11?** Wayland doesn't let an app choose where its window goes, so a cat in a Wayland window couldn't walk. The app sees Wayland and starts itself with `--ozone-platform=x11`. To try native Wayland anyway: `ABC_WAYLAND=1 "/opt/Angry Blob Cat/angry-blob-cat"` (the cat then stays where the desktop puts it).
 - **Moving over from Windows:** Soul.md, Memories.md and your notes come along if you use the same Obsidian vault. Settings can be copied from `%APPDATA%\desktop-assistant\settings.json`, but pick your folders again. Keys and sign-ins don't copy: they're locked to the Windows PC.
-- **Keys and sign-ins** are encrypted with KWallet or GNOME Keyring. With neither, they're saved unencrypted in `~/.config/desktop-assistant`, a folder only your user can open.
+- **Keys and sign-ins** are encrypted with KWallet or GNOME Keyring. With neither, they're saved unencrypted in `~/.config/desktop-assistant`, a folder only your user can open, and Settings shows a 🔓 warning. Turn a keyring on and restart the app: it locks them by itself.

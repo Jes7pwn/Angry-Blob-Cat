@@ -922,7 +922,7 @@ function setDirty(on) {
   if (on) $('settingsNote').textContent = '';
 }
 // Not settings: the find box, and boxes with their own button (keys, tokens, a download name).
-const NOT_SAVED = '#settingsFind, #customModel, #githubToken, #claudeKey, #openaiKey, #meshyKey, #discordToken';
+const NOT_SAVED = '#settingsFind, #customModel, #githubToken, #claudeKey, #openaiKey, #meshyKey, #braveKey, #discordToken';
 for (const type of ['input', 'change']) {
   $('settings').addEventListener(type, (e) => { if (e.isTrusted && !e.target.matches(NOT_SAVED)) setDirty(true); });
 }
@@ -945,7 +945,7 @@ document.addEventListener('keydown', (e) => {
 $('settings').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   // Enter in a box with its own button presses that button. Anywhere else in a box, Enter = Save.
-  const own = { customModel: 'customDownload', githubToken: 'githubSaveToken', claudeKey: 'claudeSaveKey', openaiKey: 'openaiSaveKey', meshyKey: 'meshySaveKey', discordToken: 'discordSaveToken' }[e.target.id];
+  const own = { customModel: 'customDownload', githubToken: 'githubSaveToken', claudeKey: 'claudeSaveKey', openaiKey: 'openaiSaveKey', meshyKey: 'meshySaveKey', braveKey: 'braveSaveKey', discordToken: 'discordSaveToken' }[e.target.id];
   if (own) { e.preventDefault(); $(own).click(); } else if (e.target.id === 'settingsFind') e.preventDefault();
 });
 
@@ -2266,7 +2266,6 @@ let savedSearch = {};
 function fillSearch(sr) {
   savedSearch = sr;
   $('searchEngine').value = sr.engine;
-  $('braveKey').value = sr.braveKey;
   $('searxngUrl').value = sr.searxngUrl;
   $('weatherPlace').value = sr.place;
   $('weatherUnits').value = sr.units;
@@ -2283,7 +2282,7 @@ function readSearch() {
     const [name, url] = line.includes('|') ? line.split('|').map((x) => x.trim()) : [line.trim(), line.trim()];
     return /^https?:\/\//i.test(url || '') ? { name: name || url, url } : null;
   }).filter(Boolean);
-  return { ...savedSearch, engine: $('searchEngine').value, braveKey: $('braveKey').value.trim(), searxngUrl: $('searxngUrl').value.trim() || 'http://127.0.0.1:8080',
+  return { ...savedSearch, engine: $('searchEngine').value, searxngUrl: $('searxngUrl').value.trim() || 'http://127.0.0.1:8080',
     place: $('weatherPlace').value.trim(), units: $('weatherUnits').value, feeds };
 }
 
@@ -2430,6 +2429,8 @@ function fillModelPicker(el, value, offText) {
 }
 async function showProviderKeys() {
   const st = await window.assistant.providersStatus();
+  $('weakKeys').hidden = !st.weakKeys;
+  $('braveKey').placeholder = st.braveKey ? 'Key saved (type a new one to replace it)' : 'API key';
   $('claudeBadge').textContent = st.claudeKey ? 'Key saved' : 'No key';
   $('claudeBadge').className = `badge ${st.claudeKey ? 'ok' : ''}`;
   $('meshyBadge').textContent = st.meshyKey ? 'Key saved' : 'No key';
@@ -2445,7 +2446,7 @@ function fillModelsTab(s) {
   $('claudeEffort').value = s.providers?.claude?.effort || 'medium';
   showProviderKeys();
 }
-for (const [kind, input, save, forget] of [['claude', 'claudeKey', 'claudeSaveKey', 'claudeForget'], ['openai', 'openaiKey', 'openaiSaveKey', 'openaiForget'], ['meshy', 'meshyKey', 'meshySaveKey', 'meshyForget']]) {
+for (const [kind, input, save, forget] of [['claude', 'claudeKey', 'claudeSaveKey', 'claudeForget'], ['openai', 'openaiKey', 'openaiSaveKey', 'openaiForget'], ['meshy', 'meshyKey', 'meshySaveKey', 'meshyForget'], ['brave', 'braveKey', 'braveSaveKey', 'braveForget']]) {
   $(save).addEventListener('click', async () => {
     const key = $(input).value.trim();
     if (!key) return;

@@ -25,7 +25,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { app, safeStorage, powerMonitor } = require('electron');
+const { app, powerMonitor } = require('electron');
+const secrets = require('./secrets');
 
 let D = null; // the discord.js library, loaded only when the bot is turned on
 let client = null;
@@ -48,19 +49,10 @@ const cfg = () => ctx.settings.load().discord;
 const setState = (next) => { state = { ...state, ...next }; ctx.onStatus(state); };
 
 // ---------- The token (encrypted on disk) ----------
-const tokenFile = () => path.join(app.getPath('userData'), 'discord-token.bin');
-function saveToken(token) {
-  const t = String(token || '').trim();
-  if (!t) { try { fs.unlinkSync(tokenFile()); } catch { /* none */ } return; }
-  fs.writeFileSync(tokenFile(), safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(t) : Buffer.from(t));
-}
-function loadToken() {
-  try {
-    const buf = fs.readFileSync(tokenFile());
-    return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(buf) : buf.toString();
-  } catch { return ''; }
-}
-const hasToken = () => fs.existsSync(tokenFile());
+const TOKEN = 'discord-token.bin';
+const saveToken = (token) => secrets.save(TOKEN, String(token || '').trim());
+const loadToken = () => secrets.read(TOKEN);
+const hasToken = () => secrets.has(TOKEN);
 
 // ---------- Conversations ----------
 // Each DM / channel has its own short conversation (separate from the chat window).

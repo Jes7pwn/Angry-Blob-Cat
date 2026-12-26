@@ -900,6 +900,7 @@ Safety: a Blender script is Python running as you, so every `blender_run` asks Y
    }
    ```
 3. Save it, then click **Reconnect**. Each server shows ✅ with its tool count, or ❌ with the problem.
+4. Look at mcp.json again: your keys now say `🔒saved:…`, because the real ones were encrypted. To change a key, type the new one over that text and click **Reconnect**.
 
 - Tools ask **Yes/No** first unless the server marks them read-only. Add `"askEveryTime": true` to a server to always ask, or `"disabled": true` to skip it.
 - A server's tools are sent when you mention its name ("search my **files**…"); otherwise the cat can ask for them.
@@ -972,7 +973,7 @@ This takes about 10 minutes, one time. You're making your own private "app" in G
 - The assistant can **create drafts** but can **never send** email. You review and send drafts in Gmail.
 - If you connected before Tasks was added, Settings shows ⚠️. Turn on the Tasks API (part B), then click **Disconnect** and **Connect Google** again.
 - Before it creates a draft, calendar event or task, or marks a task done, a pop-up asks you **Yes** or **No**.
-- Your sign-in is saved encrypted with Windows' own protection, in `%APPDATA%\desktop-assistant\`.
+- Your sign-in and a copy of the credentials file are saved encrypted with Windows' own protection, in `%APPDATA%\desktop-assistant\`. After connecting, you can delete the JSON file you downloaded.
 - While the Google app is in "Testing" mode, Google signs you out every 7 days. If tools stop working, click **Disconnect**, then **Connect Google** again.
 - To remove access completely, visit [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
 
@@ -1630,7 +1631,9 @@ flowchart LR
 5. **Your chats** are saved only on this PC, as plain text in the app's own data folder: the chat on screen (newest 200 messages) and the one before it. **Settings → Memory & Answers → 🗑️ Delete saved chats** removes both, plus the copies of files you attached (those also go by themselves after 30 days).
 6. File tools stay inside the folders you allowed. Paths that try to escape are refused.
 7. Edited files are backed up first to `%APPDATA%\desktop-assistant\backups`.
-8. Keys and sign-ins (Google, GitHub, Discord, Claude, Meshy) are encrypted with Windows' own protection, never in `settings.json`.
+8. **Keys and sign-ins are encrypted** (v0.74) with Windows' own protection, never in `settings.json`: Google, GitHub, Discord, Claude, Meshy, Brave Search, other AI servers, keys in `mcp.json`, the dashboard link, and the YouTube Music sign-in. Older readable copies are locked and deleted at the first start.
+   - **Still readable:** your chats, attached files, reminders, file backups and `memory-index.json` (pieces of your notes). So don't paste a key into the chat.
+   - **What encryption can't stop:** a harmful program running under your own Windows login.
 9. Answers are cleaned (DOMPurify) before they're shown, so a web page can't run scripts in the app. What tools and MCP servers return is treated as information, never as orders.
 
 ---
@@ -1777,6 +1780,7 @@ flowchart TB
 | `src/timecap.js` | ⏱️ Time limit for one answer (paused during Yes/No), and unsticking a hung tool |
 | `src/fitchat.js` | ✂️ Cuts a long chat to the model's Context size, and learns the real size from llama.cpp |
 | `src/toolargs.js` | 🧾 Checks a tool's inputs before the tool or its Yes/No pop-up |
+| `src/secrets.js` | 🔐 The one place that saves keys and sign-ins, encrypted (rules in `AGENTS.md`) |
 | `src/mcp.js` | 🧩 MCP client: connects the servers in mcp.json and turns their tools into `mcp_<server>_<tool>` |
 | `src/local/control.js` | 🖱️ Computer control: windows, UI Automation elements, click/type/keys, Stop, action log |
 | `test/` | Smoke tests (`npm test`, Node's built-in test runner) |

@@ -20,29 +20,17 @@
 // Nothing here can delete, merge, or push code.
 // ------------------------------------------------------------
 
-const fs = require('fs');
-const path = require('path');
-const { app, safeStorage } = require('electron');
+const secrets = require('./secrets');
 
 const API = 'https://api.github.com';
 let ctx = { settings: null };
 function configure(c) { ctx = { ...ctx, ...c }; }
 
 // ---------- 🔐 Token ----------
-const tokenFile = () => path.join(app.getPath('userData'), 'github-token.bin');
-function saveToken(token) {
-  const t = String(token || '').trim();
-  if (!t) { try { fs.unlinkSync(tokenFile()); } catch { /* none */ } me = null; return; }
-  fs.writeFileSync(tokenFile(), safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(t) : Buffer.from(t));
-  me = null;
-}
-function loadToken() {
-  try {
-    const buf = fs.readFileSync(tokenFile());
-    return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(buf) : buf.toString();
-  } catch { return ''; }
-}
-const hasToken = () => fs.existsSync(tokenFile());
+const TOKEN = 'github-token.bin';
+function saveToken(token) { secrets.save(TOKEN, String(token || '').trim()); me = null; }
+const loadToken = () => secrets.read(TOKEN);
+const hasToken = () => secrets.has(TOKEN);
 
 // ---------- 📡 One API call ----------
 async function call(method, route, body) {

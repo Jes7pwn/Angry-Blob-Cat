@@ -24,14 +24,11 @@
 // (Ollama support was removed in v0.38: llama.cpp is faster.)
 // ------------------------------------------------------------
 
-const fs = require('fs');
-const path = require('path');
 const llamacpp = require('./llamacpp');
 const fitchat = require('./fitchat'); // ✂️ a long chat is cut to the model's Context size
 const rust = require('./host/rust'); // the Tauri preview: Rust streams llama.cpp answers
 
-let electron = null;
-try { electron = require('electron'); } catch { /* tests run without Electron */ }
+const secrets = require('./secrets'); // 🔐 the only place that saves keys
 
 // ☁️ Claude models offered when Claude is turned on (newest first).
 const CLAUDE_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
@@ -51,24 +48,13 @@ function parseSpec(spec = '') {
 const isCloud = (spec) => parseSpec(spec).provider === 'claude';
 const isLocal = (spec) => parseSpec(spec).provider === 'llamacpp';
 
-// ---------- 🔐 API keys (encrypted on disk, never in settings.json) ----------
-let keyDir = () => (electron?.app ? electron.app.getPath('userData') : require('os').tmpdir());
-const keyFile = (kind) => path.join(keyDir(), `${kind}-key.bin`);
+// ---------- 🔐 API keys (encrypted by src/secrets.js, never in settings.json) ----------
+const KEYS = ['claude', 'openai', 'meshy', 'brave'];
 function saveKey(kind, key) {
-  if (!['claude', 'openai', 'meshy'].includes(kind)) throw new Error('Unknown provider');
-  const k = String(key || '').trim().replace(/^(Authorization:\s*)?Bearer\s+/i, '').replace(/^x-api-key:\s*/i, '');
-  if (!k) { try { fs.unlinkSync(keyFile(kind)); } catch {} return; }
-  const ss = electron?.safeStorage;
-  fs.mkdirSync(path.dirname(keyFile(kind)), { recursive: true });
-  fs.writeFileSync(keyFile(kind), ss?.isEncryptionAvailable() ? ss.encryptString(k) : Buffer.from(k));
+  if (!KEYS.includes(kind)) throw new Error('Unknown provider');
+  secrets.save(`${kind}-key.bin`, String(key || '').trim().replace(/^(Authorization:\s*)?Bearer\s+/i, '').replace(/^x-api-key:\s*/i, ''));
 }
-function readKey(kind) {
-  try {
-    const buf = fs.readFileSync(keyFile(kind));
-    const ss = electron?.safeStorage;
-    return ss?.isEncryptionAvailable() ? ss.decryptString(buf) : buf.toString();
-  } catch { return ''; }
-}
+const readKey = (kind) => secrets.read(`${kind}-key.bin`);
 const hasKey = (kind) => !!readKey(kind);
 
 // ---------- 📋 Every model you can pick ----------
@@ -531,5 +517,5 @@ module.exports = {
   closestEffort, llamaRequest,
   parseSpec, isCloud, isLocal, llamaUrl, DEFAULT_URL, listAll, chooseModel, canUseTools, canSee, capabilities, routeSpec, chat, saveKey, hasKey, readKey, CLAUDE_MODELS,
   // for tests
-  _test: { withIds, toOpenAI, toClaude, readOpenAIStream, claudeTools, rescueToolCalls, toolTextFilter, withRescue, setKeyDir: (fn) => { keyDir = fn; } }
+  _test: { withIds, toOpenAI, toClaude, readOpenAIStream, claudeTools, rescueToolCalls, toolTextFilter, withRescue }
 };

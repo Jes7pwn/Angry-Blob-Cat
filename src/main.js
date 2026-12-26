@@ -28,7 +28,7 @@ app.setPath('userData', path.join(app.getPath('appData'), 'desktop-assistant'));
 // we carry on: the "only one copy" check below hands over to it and quits.
 const linux = require('./local/linux');
 if (linux.isLinux) {
-  // Saved keys sit in this folder. Without KWallet/GNOME Keyring they can't be encrypted, so only you may open it.
+  // Saved keys sit in this folder. Without KWallet/GNOME Keyring they can't be encrypted (src/secrets.js), so only you may open it.
   try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.chmodSync(app.getPath('userData'), 0o700); } catch { /* not ours to change */ }
   app.commandLine.appendSwitch('enable-speech-dispatcher'); // real-words voice
   app.commandLine.appendSwitch('enable-features', 'GlobalShortcutsPortal'); // the show/hide hotkey on Wayland
@@ -57,6 +57,7 @@ const skills = require('./skills');
 const timecap = require('./timecap');
 const fitchat = require('./fitchat');
 const providers = require('./providers');
+const secrets = require('./secrets'); // 🔐 the only place that saves keys and sign-ins
 const mcp = require('./mcp');
 const control = require('./local/control');
 const tools = require('./tools');
@@ -76,7 +77,7 @@ const discordBot = require('./discord');
 const presence = require('./discord-presence');
 const system = require('./local/system');
 const search = require('./search');
-search.configure({ settings });
+search.configure({ settings, braveKey: () => providers.readKey('brave') });
 const runner = require('./local/runner');
 const github = require('./github');
 const dashboard = require('./dashboard');
@@ -897,7 +898,8 @@ ipcMain.handle('vision:status', async (_e, model) => {
   const s = settings.load();
   return localAi.visionStatus(model === undefined ? s : { ...s, vision: { ...s.vision, model } });
 });
-const keyStatus = () => ({ claudeKey: providers.hasKey('claude'), openaiKey: providers.hasKey('openai'), meshyKey: providers.hasKey('meshy') });
+// weakKeys: this PC has nothing to lock keys with, so Settings shows a warning
+const keyStatus = () => ({ weakKeys: !secrets.strong(), braveKey: providers.hasKey('brave'), claudeKey: providers.hasKey('claude'), openaiKey: providers.hasKey('openai'), meshyKey: providers.hasKey('meshy') });
 ipcMain.handle('providers:status', () => keyStatus());
 ipcMain.handle('providers:saveKey', (_e, kind, key) => { providers.saveKey(kind, key); return keyStatus(); });
 // 🧱 Is Blender found? (Settings → Services → Blender shows the answer.)
@@ -2060,8 +2062,36 @@ ipcMain.handle('dashboard:open', () => { const l = dashboard.link(); if (l) shel
 ipcMain.handle('dashboard:copyLink', () => { const l = dashboard.link(); if (l) clipboard.writeText(l); return !!l; });
 ipcMain.handle('dashboard:newLink', () => { dashboard.newSecret(); return dashboard.info(); });
 
+// ---------- 🔐 Lock what older versions left readable ----------
+//   settings.json (Brave key) · google-credentials.json · dashboard-secret.txt · mcp.json · website sign-ins
+// Each step stands alone: one that fails is tried again at the next start.
+const SAVED_SECRETS = ['claude-key.bin', 'openai-key.bin', 'meshy-key.bin', 'brave-key.bin', 'github-token.bin', 'discord-token.bin', 'google-token.bin', 'google-credentials.bin', 'dashboard-secret.bin'];
+function lockOldSecrets() {
+  const step = (name, fn) => { try { fn(); } catch (e) { console.error(`[secrets] ${name}:`, e.message); } }; // never the secret itself
+  step('Brave key', () => settings.moveKeyOut((key) => {
+    providers.saveKey('brave', key);
+    if (!providers.hasKey('brave')) throw new Error('could not be read back');
+  }));
+  step('Google credentials', () => google.lockOldFile());
+  if (secrets.strong()) for (const f of SAVED_SECRETS) secrets.read(f); // saved before there was a keyring? read() locks it
+  // Only the installed app has the cookie lock switched on (package.json → electronFuses).
+  if (app.isPackaged && !settings.load().cookiesLocked) {
+    const { session } = require('electron');
+    Promise.all([session.defaultSession, session.fromPartition('persist:ytmusic')].map(secrets.relockCookies))
+      .then((done) => { if (done.every(Boolean)) settings.save({ cookiesLocked: true }); })
+      .catch((e) => console.error('[secrets] cookies:', e.message));
+  }
+}
+// 🐧 No keyring on this PC, but keys are saved: say so once. Settings keeps showing it.
+function warnWeakKeys() {
+  if (secrets.strong() || settings.load().weakKeysTold || !SAVED_SECRETS.some(secrets.has)) return;
+  alerts.notify('🔓 Your saved keys aren\'t encrypted', 'This PC has no KWallet or GNOME Keyring running. Open Settings to see how to fix it.');
+  settings.save({ weakKeysTold: true });
+}
+
 // ---------- Start-up and shut-down ----------
 app.whenReady().then(() => {
+  safely('secrets', lockOldSecrets); // first: everything below reads its keys from there
   // 🧠 Memory: where to keep files, then build the meaning-search index in the
   // background (20 s after start, then every 15 minutes, only changed notes).
   memory.configure({
@@ -2166,6 +2196,7 @@ app.whenReady().then(() => {
     onReminder: () => { alerts.play('notify'); reactBuddy('startled'); }
   });
   safely('desk', () => desk.start());
+  safely('weak keys', warnWeakKeys);
 
   // 🚦 Crosswalk was removed: delete its old saved key, if one is still on this PC.
   try { fs.unlinkSync(path.join(app.getPath('userData'), 'crosswalk-key.bin')); } catch { /* none saved */ }
@@ -2175,6 +2206,7 @@ app.whenReady().then(() => {
     configDir: () => app.getPath('userData'),
     onChange: () => { tools.setExternal(mcp.toolEntries()); win?.webContents.send('mcp:status', mcp.status()); }
   });
+  safely('mcp keys', () => mcp.lockKeys()); // also when the service is off
   if (settings.load().services.mcp) mcp.start().catch((e) => console.error('[mcp]', e));
 
   // 🖱️ Computer control (only if you turned it on in Settings → Services).
@@ -2203,6 +2235,7 @@ app.whenReady().then(() => {
     isOurPicture: (f) => images.isOurPicture(f),
     onState: (st) => win?.webContents.send('dashboard:state', { ...st, link: dashboard.link() })
   });
+  safely('dashboard link', () => dashboard.lockOldFile());
   safely('dashboard', () => dashboard.start().then(() => createTray.refresh?.()).catch((e) => console.error('[dashboard]', e)));
 
   // 💬 Discord bot and 🎮 Rich Presence (only if you turned them on).
@@ -2222,7 +2255,7 @@ app.whenReady().then(() => {
   }));
 });
 
-app.on('before-quit', () => { quitting = true; music.setQuitting(); music.flushCookies(); });
+app.on('before-quit', () => { quitting = true; music.setQuitting(); music.flushCookies(); safely('mcp keys', () => mcp.lockKeys()); });
 app.on('will-quit', () => { globalShortcut.unregisterAll(); piper.stop(); wakeword.stop(); mcp.stop().catch(() => {}); llamaServer.stop().catch(() => {}); });
 
 // Keep running in the tray even when the window is hidden.
