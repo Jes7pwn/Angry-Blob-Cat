@@ -27,12 +27,18 @@
 // Safety:
 //   - A tool asks Yes/No first unless its server says it only reads (readOnlyHint).
 //     "askEveryTime": true makes every tool of that server ask.
+//   - 🔐 Keys don't stay readable in mcp.json. At start, on Reconnect and when the app closes, each one
+//     moves to mcp-secrets.bin (encrypted), and mcp.json keeps a stand-in:
+//        "Authorization": "Bearer msy_abc"  ─►  "Authorization": "🔒saved:0f3a…"
+//     To change a key, type the new one over the stand-in and click Reconnect.
 //   - What a tool returns is DATA. The system prompt tells the model never to
 //     follow instructions found inside it.
 // ------------------------------------------------------------
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
+const secrets = require('./secrets');
 
 let ctx = {
   configDir: () => require('os').tmpdir(),
@@ -70,6 +76,85 @@ function toolName(server, tool) {
   return name.length <= 64 ? name : name.slice(0, 64);
 }
 const serviceName = (server) => `mcp_${slug(server)}`;
+
+// ---------- 🔐 Keys in mcp.json ----------
+const STORE = 'mcp-secrets.bin';                       // { id: secret }, encrypted
+const storeFile = () => path.join(ctx.configDir(), STORE);
+const MARK = /🔒saved:([0-9a-f]{16})/g;
+const isMarked = (text) => text.includes('🔒saved:');
+function readStore() { try { return JSON.parse(secrets.read(storeFile())); } catch { return {}; } }
+
+const SECRET_NAME = '[\\w.-]*(?:key|token|secret|passw|pwd|auth|cookie|credential|signature)[\\w.-]*';
+// Places in an argument or address that hold a secret: [pattern, which group is the secret].
+const HIDING_PLACES = [
+  [new RegExp(`^(-{0,2}${SECRET_NAME}\\s*[=:]\\s*)(.+)$`, 'i')],      // --api-key=…   KEY=…   Authorization: Bearer …
+  [new RegExp(`([?&]${SECRET_NAME}=)([^&#\\s]+)`, 'gi')],              // https://x.com/mcp?token=…
+  [/(:\/\/[^/\s:@]*:)([^/\s@]+)(?=@)/g],                              // postgres://me:password@host
+  [/(:\/\/)([^/\s:@]+)(?=@)/g],                                       // https://token@host
+  [/(^|[^\w-])((?:sk-|gh[pousr]_|github_pat_|glpat-|msy_|xox[a-z]-|hf_|npm_|AIza)[\w-]{12,})/g] // well-known key shapes
+];
+// Some services put the key inside the address: https://x.com/s/<long random text>/mcp
+const LONG_PART = /(\/)((?=[\w-]*\d)[\w-]{24,}={0,2})(?=[/?#]|$)/g;
+
+// One server's settings with every secret replaced by hide(secret).
+// All "env" and "headers" values count as secret: guessing wrong would leave a key readable.
+function hideSecrets(c, hide) {
+  if (!c || typeof c !== 'object') return c;
+  const whole = (v) => (typeof v === 'string' && v && !isMarked(v) ? hide(v) : v);
+  const inside = (text, places) => places.reduce((t, [re]) => t.replace(re, (all, before, secret) => (isMarked(secret) ? all : before + hide(secret))), text);
+  const group = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, whole(v)]));
+  const out = { ...c };
+  for (const k of ['env', 'headers']) if (c[k] && typeof c[k] === 'object') out[k] = group(c[k]);
+  if (typeof c.url === 'string') out.url = inside(c.url, [...HIDING_PLACES, [LONG_PART]]);
+  if (Array.isArray(c.args)) {
+    const flag = new RegExp(`^-{1,2}${SECRET_NAME}$`, 'i');
+    out.args = c.args.map((a, i) => {
+      if (typeof a !== 'string') return a;
+      if (flag.test(c.args[i - 1] || '') && !a.startsWith('-')) return whole(a);        // "--token", "abc"
+      return inside(a, /^https?:/i.test(a) ? [...HIDING_PLACES, [LONG_PART]] : HIDING_PLACES);
+    });
+  }
+  return out;
+}
+
+// Move every readable key out of mcp.json. Without a keyring (Linux) there is nothing safer to
+// move them to, so they stay where you typed them.
+function lockKeys() {
+  if (!secrets.strong() || !fs.existsSync(configPath())) return;
+  let data;
+  try { data = JSON.parse(fs.readFileSync(configPath(), 'utf8')); } catch { return; } // start() reports the mistake
+  if (!data?.mcpServers || typeof data.mcpServers !== 'object') return;
+  const old = readStore();
+  const added = {};
+  const hide = (secret) => { const id = crypto.randomBytes(8).toString('hex'); added[id] = secret; return `🔒saved:${id}`; };
+  const mcpServers = Object.fromEntries(Object.entries(data.mcpServers).map(([n, c]) => [n, hideSecrets(c, hide)]));
+  const text = JSON.stringify({ ...data, mcpServers }, null, 2);
+  // First the encrypted file, then mcp.json: a crash in between loses nothing.
+  if (Object.keys(added).length) {
+    const next = JSON.stringify({ ...old, ...added });
+    secrets.save(storeFile(), next);
+    if (secrets.read(storeFile()) !== next) throw new Error('the keys in mcp.json could not be locked');
+    secrets.writeWhole(configPath(), text);
+  }
+  // Forget keys mcp.json no longer uses (you removed the server or typed a new key).
+  const used = new Set([...text.matchAll(MARK)].map((m) => m[1]));
+  const all = { ...old, ...added };
+  const kept = Object.fromEntries(Object.entries(all).filter(([id]) => used.has(id)));
+  if (Object.keys(kept).length !== Object.keys(all).length) secrets.save(storeFile(), Object.keys(kept).length ? JSON.stringify(kept) : '');
+}
+
+// The real values again, in memory only, for the moment a server starts.
+function withKeys(value, store) {
+  if (typeof value === 'string') {
+    return value.replace(MARK, (_all, id) => {
+      if (!(id in store)) throw new Error('its saved key can\'t be unlocked on this PC. Type the key again in mcp.json, then Reconnect.');
+      return store[id];
+    });
+  }
+  if (Array.isArray(value)) return value.map((v) => withKeys(v, store));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withKeys(v, store)]));
+  return value;
+}
 
 // ---------- Connections ----------
 // name -> { client, tools: [{ name, mcpName, description, inputSchema, readOnly }], error, askEveryTime }
@@ -112,6 +197,8 @@ async function connectOne(name, cfg) {
 // (Re)connect everything in mcp.json. Each server's problem stays its own.
 async function start() {
   await stop();
+  try { lockKeys(); } catch (err) { console.warn('[mcp]', err.message); }
+  const store = readStore();
   let cfg;
   try { cfg = readConfig(); } catch (err) {
     servers.set('(mcp.json)', { tools: [], error: `mcp.json has a mistake: ${err.message}` });
@@ -120,7 +207,7 @@ async function start() {
   }
   await Promise.all(Object.entries(cfg).map(async ([name, c]) => {
     if (c.disabled) return;
-    try { servers.set(name, await connectOne(name, c)); } catch (err) {
+    try { servers.set(name, await connectOne(name, withKeys(c, store))); } catch (err) {
       servers.set(name, { tools: [], error: err.message });
     }
   }));
@@ -190,4 +277,4 @@ function resultText(res) {
   return res.isError ? `Error: ${text}` : text;
 }
 
-module.exports = { configure, start, stop, status, toolEntries, services, serverNames, configPath, readConfig, _test: { toolName, resultText, slug } };
+module.exports = { configure, start, stop, status, lockKeys, toolEntries, services, serverNames, configPath, readConfig, _test: { hideSecrets, toolName, resultText, slug } };

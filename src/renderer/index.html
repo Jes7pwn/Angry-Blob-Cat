@@ -77,6 +77,9 @@
         <input id="settingsFind" type="search" placeholder="🔎 Find a setting…" aria-label="Find a setting" autocomplete="off" />
       </div>
       <p id="settingsNone" class="note" hidden>Nothing matches. Try one word, like "voice" or "folder".</p>
+      <p id="weakKeys" class="note" role="alert" hidden>
+        <span data-linux="🔓 Your saved keys aren't encrypted: no KWallet or GNOME Keyring is running. Turn one on, log out and back in, then restart the app. It locks your keys by itself.">🔓 Windows' encryption isn't answering, so new keys can't be saved. Restart the app.</span>
+      </p>
       <nav class="tabs" role="tablist">
         <button type="button" class="tab active" data-tab="general">General</button>
         <button type="button" class="tab" data-tab="models">🦙 Models</button>
@@ -215,7 +218,14 @@
               <option value="searxng">SearXNG (my own private search server)</option>
             </select>
           </label>
-          <label id="braveKeyRow">Brave API key (free at api-dashboard.search.brave.com) <input id="braveKey" type="password" autocomplete="off" /></label>
+          <div id="braveKeyRow">
+            <p class="note">Brave API key: free at api-dashboard.search.brave.com. It's saved encrypted on this PC.</p>
+            <div class="row left">
+              <input id="braveKey" type="password" autocomplete="off" placeholder="API key" aria-label="Brave API key" />
+              <button type="button" id="braveSaveKey">Save key</button>
+              <button type="button" id="braveForget">Forget</button>
+            </div>
+          </div>
           <label id="searxRow">SearXNG address <input id="searxngUrl" placeholder="http://127.0.0.1:8080" /></label>
           <label>Home town (for "what's the weather?") <input id="weatherPlace" placeholder="e.g. Philadelphia" /></label>
           <label>Temperature
@@ -459,7 +469,7 @@
             <strong>🧩 Outside tools (MCP)</strong> <span id="mcpBadge" class="badge">Off</span>
             <label class="switch"><input type="checkbox" id="svcMcp" /> On</label>
           </summary>
-          <p class="note"><strong>Quick tip:</strong> copy a server's setup from its README into mcp.json, save, then click Reconnect.</p>
+          <p class="note"><strong>Quick tip:</strong> copy a server's setup from its README into mcp.json, save, then click Reconnect. Keys you paste there are encrypted when you do, and mcp.json shows 🔒saved instead.</p>
           <p class="note">Plug in ready-made MCP tool servers (files, databases, notes apps…). Their tools ask Yes/No first unless the server marks them read-only. Add <code>"askEveryTime": true</code> to a server to always ask.</p>
           <div class="row left">
             <button type="button" id="mcpOpenConfig">Open mcp.json</button>

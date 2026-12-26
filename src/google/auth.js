@@ -20,7 +20,8 @@
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
-const { app, shell, safeStorage } = require('electron');
+const { app, shell } = require('electron');
+const secrets = require('../secrets');
 const { OAuth2Client } = require('google-auth-library');
 
 // What we ask Google for. Each "scope" is one permission.
@@ -32,48 +33,37 @@ const SCOPES = [
   'https://www.googleapis.com/auth/tasks'            // read, add and complete Google Tasks
 ];
 
-const credentialsPath = () => path.join(app.getPath('userData'), 'google-credentials.json');
-const tokenPath = () => path.join(app.getPath('userData'), 'google-token.bin');
+const CREDENTIALS = 'google-credentials.bin'; // your Google Cloud app: its id and secret
+const TOKENS = 'google-token.bin';            // your sign-in
 
 let client = null; // the signed-in Google client, once we have one
 
 // ---------- The credentials file from Google Cloud ----------
 
-// Copy the JSON file you downloaded from Google Cloud into the app's folder.
+// Keep an encrypted copy of the JSON file you downloaded from Google Cloud.
 function importCredentials(filePath) {
   const json = JSON.parse(fs.readFileSync(filePath, 'utf8'));
   if (!json.installed?.client_id) {
     throw new Error('That file is not a "Desktop app" OAuth client. See the README, Step 2 setup.');
   }
-  fs.mkdirSync(path.dirname(credentialsPath()), { recursive: true });
-  fs.writeFileSync(credentialsPath(), JSON.stringify(json));
+  secrets.save(CREDENTIALS, JSON.stringify(json));
 }
 
 function readCredentials() {
-  try {
-    return JSON.parse(fs.readFileSync(credentialsPath(), 'utf8')).installed;
-  } catch {
-    return null;
-  }
+  try { return JSON.parse(secrets.read(CREDENTIALS)).installed; } catch { return null; }
 }
 
-// ---------- Saving tokens safely ----------
-// safeStorage uses Windows' own encryption (DPAPI), tied to your Windows login.
-
-function saveTokens(tokens) {
-  const text = JSON.stringify(tokens);
-  const data = safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(text) : Buffer.from(text);
-  fs.writeFileSync(tokenPath(), data);
+// Before v0.74 the credentials file was a readable copy. Lock it, then delete that copy.
+function lockOldFile() {
+  const old = path.join(app.getPath('userData'), 'google-credentials.json');
+  if (fs.existsSync(old)) secrets.moveIn(old, CREDENTIALS, JSON.stringify(JSON.parse(fs.readFileSync(old, 'utf8'))));
 }
+
+// ---------- Saving tokens safely (src/secrets.js encrypts them) ----------
+function saveTokens(tokens) { secrets.save(TOKENS, JSON.stringify(tokens)); }
 
 function loadTokens() {
-  try {
-    const data = fs.readFileSync(tokenPath());
-    const text = safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(data) : data.toString();
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
+  try { return JSON.parse(secrets.read(TOKENS)); } catch { return null; }
 }
 
 function makeClient(creds, redirectUri) {
@@ -158,7 +148,7 @@ async function connect() {
 }
 
 function disconnect() {
-  try { fs.unlinkSync(tokenPath()); } catch { /* already gone */ }
+  secrets.remove(TOKENS);
   client = null;
   return status();
 }
@@ -185,4 +175,4 @@ async function googleRequest(url, options = {}) {
   }
 }
 
-module.exports = { SCOPES, importCredentials, status, connect, disconnect, getClient, googleRequest };
+module.exports = { SCOPES, importCredentials, lockOldFile, status, connect, disconnect, getClient, googleRequest };

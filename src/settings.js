@@ -10,6 +10,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { writeWhole } = require('./secrets');
 const { app } = require('electron');
 
 // The values used the very first time, before you change anything.
@@ -95,7 +96,6 @@ const DEFAULTS = {
   search: {
     engine: 'duckduckgo',                 // duckduckgo | searxng | brave
     searxngUrl: 'http://127.0.0.1:8080',
-    braveKey: '',
     region: 'us-en',
     place: '',                            // your home town, for "what's the weather?"
     units: 'auto',                        // auto | fahrenheit | celsius
@@ -156,6 +156,8 @@ const DEFAULTS = {
   look: {},
   theme: null,                          // colors from the theme editor (null = default preset)
   themePreset: 'Midnight Blob',
+  cookiesLocked: false,                 // 🍪 old website sign-ins were written again, encrypted (main.js lockOldSecrets)
+  weakKeysTold: false,                  // 🐧 you were told once that this PC has no keyring to lock keys with
   character: 'cat',                     // which animal: 'cat' or 'skunk'
   systemPrompt:
     'You are a chibi blob desktop buddy who is secretly a very helpful personal assistant on the user\'s ' +
@@ -279,12 +281,29 @@ function load() {
   }
 }
 
+// 🔐 Before v0.74 the Brave Search key was in settings.json. `keep(key)` saves it encrypted; only
+// when that worked is it taken out of settings.json AND its backup.
+function moveKeyOut(keep) {
+  const found = [settingsPath(), `${settingsPath()}.bak`].map((file) => ({ file, s: readJson(file) }))
+    .filter(({ s }) => s?.search && 'braveKey' in s.search);
+  const key = found.map(({ s }) => s.search.braveKey).find(Boolean);
+  if (key) keep(key);
+  for (const { file, s } of found) {
+    delete s.search.braveKey;
+    writeWhole(file, JSON.stringify(s, null, 2));
+  }
+}
+
 // Merge new values into the current settings and write them to disk.
 // A group ({ speed: { thinking } }) is merged too, so saving one value never drops its neighbors.
 // Colors and look are whole sets: those are replaced.
 const WHOLE = ['theme', 'look'];
 function save(changes) {
   const before = load();
+  if (changes.search?.braveKey !== undefined) { // 🔐 keys belong in src/secrets.js, never in this file
+    const { braveKey, ...search } = changes.search;
+    changes = { ...changes, search };
+  }
   const next = { ...before, ...changes };
   for (const [k, v] of Object.entries(changes)) {
     if (!WHOLE.includes(k) && isGroup(v) && isGroup(before[k])) next[k] = { ...before[k], ...v };
@@ -298,4 +317,4 @@ function save(changes) {
   return next;
 }
 
-module.exports = { load, save, DEFAULTS, migrateFromOllama };
+module.exports = { moveKeyOut, load, save, DEFAULTS, migrateFromOllama };

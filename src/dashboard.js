@@ -9,7 +9,7 @@
 //   🌐 your browser tab:  chat (streams live) · Yes/No approvals · status cards
 //
 // How a browser gets in (the "secret link"):
-//   1. The app makes a random secret once and saves it in userData/dashboard-secret.txt.
+//   1. The app makes a random secret once and saves it in userData/dashboard-secret.bin (encrypted).
 //   2. "Open in browser" opens  http://127.0.0.1:4815/?key=<secret>
 //   3. The server checks the secret, gives the browser a cookie, and
 //      redirects to the plain address (so the secret leaves the address bar).
@@ -39,6 +39,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const secrets = require('./secrets');
 
 let ctx = {
   settings: null,     // settings module (load/save)
@@ -54,20 +55,28 @@ let ctx = {
 function configure(c) { ctx = { ...ctx, ...c }; }
 
 // ---------- 🔑 The secret ----------
-const secretFile = () => path.join(ctx.userData, 'dashboard-secret.txt');
+const secretFile = () => path.join(ctx.userData, 'dashboard-secret.bin');
+let current = '';
 function secret() {
-  try {
-    const s = fs.readFileSync(secretFile(), 'utf8').trim();
-    if (s.length >= 32) return s;
-  } catch { /* make one */ }
+  if (current) return current;
+  current = secrets.read(secretFile());
+  if (current.length < 32) current = makeSecret();
+  return current;
+}
+function makeSecret() {
   const s = crypto.randomBytes(24).toString('hex');
-  fs.writeFileSync(secretFile(), s);
+  try { secrets.save(secretFile(), s); } catch (e) { console.warn('dashboard link not saved:', e.message); } // works until the app closes
   return s;
 }
 // "Make a new link": old links and logged-in tabs stop working.
-function newSecret() {
-  try { fs.unlinkSync(secretFile()); } catch { /* none */ }
-  return secret();
+function newSecret() { current = makeSecret(); return current; }
+// Before v0.74 it was a readable .txt file. Lock it (your links keep working), then delete that file.
+function lockOldFile() {
+  const old = path.join(ctx.userData, 'dashboard-secret.txt');
+  if (!fs.existsSync(old)) return;
+  const s = fs.readFileSync(old, 'utf8').trim();
+  if (s.length >= 32) secrets.moveIn(old, secretFile(), s); else secrets.remove(old);
+  current = '';
 }
 // Compare without leaking how many characters matched (timing-safe).
 function same(a, b) {
@@ -318,4 +327,4 @@ async function start() {
 const link = () => (state.running ? `${state.url}?key=${secret()}` : '');
 const info = () => ({ ...state, link: link() });
 
-module.exports = { configure, start, stop, info, link, newSecret, broadcast };
+module.exports = { configure, lockOldFile, start, stop, info, link, newSecret, broadcast };

@@ -18,7 +18,7 @@
 
 const { decodeEntities, stripTags } = require('./htmltext');
 
-let ctx = { settings: null };
+let ctx = { settings: null, braveKey: () => '' }; // braveKey: providers.readKey('brave')
 function configure(c) { ctx = { ...ctx, ...c }; }
 const cfg = () => ctx.settings.load().search;
 
@@ -85,7 +85,7 @@ async function searxng(query) {
 }
 
 async function brave(query) {
-  const key = cfg().braveKey;
+  const key = ctx.braveKey();
   if (!key) throw new Error('Add your Brave Search API key in Settings → Services → Web (free at api-dashboard.search.brave.com).');
   const res = await fetch(`https://api.search.brave.com/res/v1/web/search?${new URLSearchParams({ q: query, count: '10' })}`, {
     headers: { Accept: 'application/json', 'X-Subscription-Token': key },
