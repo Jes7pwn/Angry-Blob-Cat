@@ -73,7 +73,7 @@ function remove(name) {
 // read back, and only then delete the old file.
 function moveIn(oldFile, name, text) {
   save(name, text);
-  if (read(name) !== text) throw new Error(`${name} could not be read back`);
+  if (read(name) !== text) throw new Error('the locked copy could not be read back');
   remove(oldFile);
 }
 
