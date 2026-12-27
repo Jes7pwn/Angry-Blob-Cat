@@ -29,6 +29,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const images = require('./images');
+const modelLog = require('./local/model-log');
 
 let ctx = {
   settings: null,
@@ -145,6 +146,7 @@ async function modelNames() {
 // Send the job. If ComfyUI doesn't like the .mp4 nodes, try once more without them.
 async function submit(build) {
   const send = async (wf) => {
+    modelLog.write('COMFYUI JOB SENT', 'video', 'ComfyUI loads its own model now');
     const res = await fetch(`${images.cleanUrl(imgCfg().comfyUrl)}/prompt`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt: wf, client_id: 'angry-blob-cat' }), signal: AbortSignal.timeout(20000)
@@ -287,6 +289,7 @@ async function animateNow({ prompt, from_image: fromImage, seconds, shape, quali
   }
 
   if (imgCfg().freeVram) {
+    modelLog.write('COMFYUI UNLOAD ASKED', 'video model', 'the video is done');
     images.comfy('/free', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ unload_models: true, free_memory: true }) }).catch(() => {});
   }

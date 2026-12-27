@@ -19,6 +19,7 @@
 
 const llamacpp = require('./llamacpp');
 const llamaServer = require('./local/llama-server');
+const modelLog = require('./local/model-log');
 const providers = require('./providers');
 const catalog = require('./local/model-catalog');
 
@@ -45,8 +46,10 @@ async function warmUp(spec, s = load()) {
 
 // Free the graphics card (before ComfyUI draws). The router loads them again when needed.
 // force = "💤 Unload now" (frees RAM too, so it runs even in RAM mode).
-async function unloadAll(s = load(), { force = false } = {}) {
+// why = the reason written in the load log (model-loads.log).
+async function unloadAll(s = load(), { force = false, why = 'to make room for ComfyUI' } = {}) {
   if (s.speed.device === 'ram' && !force) return; // the models aren't on the graphics card anyway
+  modelLog.unloadAsked(why);
   return llamacpp.unloadAll(url(s));
 }
 

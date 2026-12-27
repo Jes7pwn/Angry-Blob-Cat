@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('assistant', {
   localAiStatus: () => ipcRenderer.invoke('localai:status'),
   localAiRestart: () => ipcRenderer.invoke('localai:restart'),
   localAiOpenLog: () => ipcRenderer.invoke('localai:openLog'),
+  localAiOpenLoadLog: () => ipcRenderer.invoke('localai:openLoadLog'),
   localAiPickExe: () => ipcRenderer.invoke('localai:pickExe'),
   localAiPickModels: () => ipcRenderer.invoke('localai:pickModels'),
   localAiPickDraft: () => ipcRenderer.invoke('localai:pickDraft'),

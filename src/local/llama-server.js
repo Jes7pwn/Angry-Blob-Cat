@@ -61,6 +61,7 @@ const procs = require('./procs'); // starts/stops the servers (Node, or Rust in 
 const llamacpp = require('../llamacpp');
 const catalog = require('./model-catalog');
 const { serverReason, readTail } = require('./model-errors');
+const modelLog = require('./model-log'); // 📒 model-loads.log: when each model was loaded and unloaded
 
 const isWin = process.platform === 'win32';
 const isLinux = process.platform === 'linux';
@@ -323,13 +324,33 @@ async function ensureEmbedNow(s) {
     return { ok: false, message: embedError };
   }
   embedKey = embedConfigKey(s);
+  logEmbed(embedChild, embedUrl(s));
   embedChild.on('error', (err) => { embedError = `The memory-search server could not start: ${err.message}`; });
   embedChild.on('exit', (code) => { if (code) embedError = stoppedText('The memory-search server', code, logFile); });
   return { ok: true, message: 'Starting (the first time it downloads ~300 MB).' };
 }
 
+// 📒 This server holds one model for as long as it runs: started = loading, answers = loaded, ended = unloaded.
+async function logEmbed(c, url) {
+  const name = `${catalog.EMBED_ALIAS} (memory search)`;
+  let over = false;
+  const end = (code) => { if (!over) { over = true; modelLog.seen(name, 'unloaded', c === embedChild ? { exitCode: code, own: true, why: 'its server stopped by itself' } : { own: true, why: 'Neko stopped its server' }); } };
+  c.on('error', () => end(-1));
+  c.on('exit', (code) => end(code));
+  modelLog.seen(name, 'loading', { own: true });
+  while (!over && !(await llamacpp.health(url).catch(() => false))) await sleep(1000);
+  if (!over) modelLog.seen(name, 'loaded', { own: true });
+}
+
 // Stop a server and the model processes it started (procs.js knows how).
 const killTree = (c) => procs.stopServer(c);
+// The chat server. 📒 The line is written first, because stopping it unloads its models.
+async function stopChat(why) {
+  const c = child;
+  if (isOurs()) modelLog.write('SERVER STOPPING', 'llama-server', why);
+  child = null;
+  await killTree(c);
+}
 async function stopEmbed() { const c = embedChild; embedChild = null; await killTree(c); }
 
 // Start the servers if we should. Returns { ok, ours, message } for the chat server.
@@ -365,7 +386,11 @@ async function startChat(s) {
   startedKey = configKey(s);
   child.on('error', (err) => { lastError = `llama-server could not start: ${err.message}`; });
   const started = child;
+  modelLog.write('SERVER STARTED', 'llama-server', `models go in ${s.speed?.device === 'ram' ? 'RAM' : 'the graphics card'}`);
+  modelLog.kick();
   child.on('exit', (code, signal) => {
+    if (child === started) modelLog.write('SERVER STOPPED', 'llama-server', `by itself, ${signal ? `signal ${signal}` : `code ${code}`}`);
+    modelLog.serverGone('llama-server stopped');
     if (code) lastError = stoppedText('llama-server', code, logFile);
     // 🐧 Linux ends a program with a "signal" and no code. SIGKILL that we didn't send = out of RAM.
     else if (signal && child === started) lastError = `llama-server was stopped by the system (${signal}).${signal === 'SIGKILL' ? ' Usually that means the PC ran out of RAM: try a smaller model or context size.' : ''}`;
@@ -379,29 +404,28 @@ async function startChat(s) {
 }
 
 // Stop the server we started (and the model processes it started under it).
-async function stop() {
-  const c = child;
-  child = null;
-  await Promise.all([killTree(c), stopEmbed()]);
+async function stop(why = 'the app asked') {
+  await Promise.all([stopChat(why), stopEmbed()]);
 }
 
-async function restart(s) { await stop(); return start(s); }
+async function restart(s) { await stop('restart'); return start(s); }
 
 // 🔄 While llama.cpp is updated (src/local/llama-update.js): stop both servers and keep them
 // stopped, even when the 30-second check notices llama.cpp is gone. hold('') lets them start again.
 async function hold(reason) {
   held = reason ? String(reason) : '';
-  if (held) await stop();
+  if (held) await stop('llama.cpp is being updated');
 }
 const isHeld = () => !!held;
 
 // After Settings are saved: restart only if something it was started with changed.
 async function applySettings(s) {
   ensureEmbed(s).catch(() => {}); // restarts only if the memory model or its folder changed
-  if (s.llamacpp?.manage === false) { const c = child; child = null; await killTree(c); return; }
+  modelLog.kick(); // the address may have changed
+  if (s.llamacpp?.manage === false) { await stopChat('"Start llama-server for me" was switched off'); return; }
   if (held) return;
   if (isOurs() && configKey(s) === startedKey) return;
-  const c = child; child = null; await killTree(c);
+  await stopChat('settings or model changed');
   await startChat(s);
 }
 

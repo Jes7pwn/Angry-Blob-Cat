@@ -44,6 +44,7 @@ const settings = require('./settings');
 const localAi = require('./localai');
 const llamacpp = require('./llamacpp');
 const llamaServer = require('./local/llama-server');
+const modelLog = require('./local/model-log');
 const llamaUpdate = require('./local/llama-update'); // 🔄 newer llama.cpp? one-click update with backup
 const modelErrors = require('./local/model-errors'); // 🩺 "needs a newer llama.cpp" instead of "answered 500"
 const modelSlots = require('./model-slots'); // ⇄ Main + Second model, switch any time
@@ -246,6 +247,8 @@ function createWindow() {
   });
 
   // The minimize button turns the window into the floating buddy.
+  // Windows is shutting down or signing out (the app gets no normal goodbye then).
+  win.on('session-end', () => modelLog.shutdown(llamaServer.status().running));
   win.on('minimize', (event) => {
     event.preventDefault();
     minimizeToBuddy();
@@ -550,7 +553,7 @@ ipcMain.handle('usage:get', async () => lastUsage || refreshUsage().then(() => l
 
 // 💤 Unload every model now (tray, chip, Settings). They load again on the next message.
 async function unloadNow() {
-  await localAi.unloadAll(settings.load(), { force: true }).catch(() => {});
+  await localAi.unloadAll(settings.load(), { force: true, why: 'you clicked Unload' }).catch(() => {});
   setTimeout(refreshUsage, 1500);
   return { ok: true };
 }
@@ -567,7 +570,7 @@ ipcMain.handle('models:swap', async (_event, { pick } = {}) => {
   const r = modelSlots.swap(s, { pick, names });
   if (!r.ok) return r;
   settings.save(r.changes);
-  if (providers.isLocal(s.model)) await localAi.unloadAll(settings.load(), { force: true }).catch(() => {});
+  if (providers.isLocal(s.model)) await localAi.unloadAll(settings.load(), { force: true, why: 'switching the Main model' }).catch(() => {});
   applyLlamaSettings(s, settings.load()); // ⚡ a speed-up can belong to one chat model only
   for (const w of [win, buddyWin]) w?.webContents.send('models:changed', { main: r.main, second: r.second });
   setTimeout(refreshUsage, 1500);
@@ -798,6 +801,8 @@ ipcMain.handle('localai:remove', async (_e, id) => {
 });
 ipcMain.handle('localai:pickCache', async () => (await pickFolder('Pick the folder for downloaded models')) || '');
 ipcMain.handle('localai:openLog', () => shell.openPath(llamaServer.status().log));
+// 📒 Every model load and unload, with date and time (src/local/model-log.js).
+ipcMain.handle('localai:openLoadLog', () => shell.openPath(modelLog.path()));
 ipcMain.handle('localai:pickExe', async () => {
   const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: linux.isLinux ? 'Find llama-server' : 'Find llama-server.exe',
     properties: ['openFile'], filters: [{ name: 'llama-server', extensions: process.platform === 'win32' ? ['exe'] : ['*'] }] });
@@ -2119,6 +2124,8 @@ app.whenReady().then(() => {
   // 🦙 llama.cpp: start llama-server first (if the app manages it), then keep watching.
   localAi.configure({ settings });
   llamaServer.configure({ userData: app.getPath('userData') });
+  // (A second copy of the app closes again at once: it must not write in the log.)
+  if (app.hasSingleInstanceLock?.() !== false) safely('model log', () => modelLog.start({ userData: app.getPath('userData'), version: app.getVersion(), url: () => providers.llamaUrl(settings.load()) }));
   watchAi();
   // 🔄 Is there a newer llama.cpp? (once a day at most; Settings → 🦙 Models can turn it off)
   setTimeout(dailyLlamaUpdateCheck, 2 * 60 * 1000);
@@ -2256,7 +2263,7 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => { quitting = true; music.setQuitting(); music.flushCookies(); safely('mcp keys', () => mcp.lockKeys()); });
-app.on('will-quit', () => { globalShortcut.unregisterAll(); piper.stop(); wakeword.stop(); mcp.stop().catch(() => {}); llamaServer.stop().catch(() => {}); });
+app.on('will-quit', () => { modelLog.close(llamaServer.status().running); globalShortcut.unregisterAll(); piper.stop(); wakeword.stop(); mcp.stop().catch(() => {}); llamaServer.stop().catch(() => {}); });
 
 // Keep running in the tray even when the window is hidden.
 app.on('window-all-closed', () => {});
