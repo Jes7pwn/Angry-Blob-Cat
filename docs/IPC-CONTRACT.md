@@ -2,7 +2,7 @@
 
 <!-- Made by `node scripts/ipc-contract.js`. Do not edit by hand: `npm test` checks it. -->
 
-Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 179 bridge functions over 176 channels.
+Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 180 bridge functions over 177 channels.
 Stage 1 of the Rust plan (Tauri) must answer each of these the same way, so nothing on screen notices the change.
 
 ```
@@ -11,7 +11,7 @@ invoke('models:list') ── asks, waits ──► ipcMain.handle('models:list')
 on('chat:token')      ◄── pushed ─────── webContents.send('chat:token')
 ```
 
-## Asks and waits for an answer (144)
+## Asks and waits for an answer (145)
 
 The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[tauri::command]`.
 
@@ -34,6 +34,7 @@ The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[taur
 | `localai:status` | `localAiStatus` | src/main.js |
 | `localai:restart` | `localAiRestart` | src/main.js |
 | `localai:openLog` | `localAiOpenLog` | src/main.js |
+| `localai:openLoadLog` | `localAiOpenLoadLog` | src/main.js |
 | `localai:pickExe` | `localAiPickExe` | src/main.js |
 | `localai:pickModels` | `localAiPickModels` | src/main.js |
 | `localai:pickDraft` | `localAiPickDraft` | src/main.js |

@@ -643,6 +643,7 @@ Behind the scenes it goes into `llama-presets.ini`: `spec-type = draft-mtp`, `sp
    - **Any model works:** everything in your models folder and in the download folder (for example `D:\hf-cache`) can go in either slot.
    - **When a model won't load,** the cat reads `llama-server.log` and says why in plain words: *needs a newer llama.cpp*, *download missing or unfinished*, *can't find its file*, *not a GGUF file*, or *didn't fit in memory*.
    - **Damaged download record:** a crash can blank the tiny `refs\main` file that tells llama.cpp where a model is. The cat repairs it before it starts llama.cpp, so you don't download the model again.
+   - **📒 Load history:** every model load and unload is written to `model-loads.log` with its date and time, also when llama.cpp does it by itself. Open it in **Settings → 🦙 Models → 📒 Load history**. Each line is saved to the disk at once, so it's still there after a crash. It holds model names and reasons, never chat text or keys.
 5. **🤖 Helpers (sub-agents).** For big jobs ("compare these 3 laptops"), the cat can send out up to 4 helpers at once with `agent_run`. Each one gets a fresh chat with only its task, uses the same tools, and reports back. Then the cat writes you one answer. Helpers run on Main (fastest, because it's already loaded), your ⇄ Second model, or the Quick model. They still ask you Yes/No before changing anything, and **Stop** stops them too. Turn them off in **Settings → Services → 🤖 Helpers**.
 6. **Other servers.** Tick **Also use an OpenAI-compatible server** and enter its address: LM Studio `http://127.0.0.1:1234/v1`, llama.cpp `http://127.0.0.1:8080/v1`, vLLM `http://127.0.0.1:8000/v1`. Its models show as `name (server)`.
 7. **☁️ Claude (optional).** Off by default. Tick **Allow Claude**, save a key from platform.claude.com, and Claude models appear with ☁️. They're never picked for you. When one answers, your message, matching memories, tool results and picture descriptions go to Anthropic.
@@ -1656,6 +1657,7 @@ flowchart LR
 | Google stopped working | In "Testing" mode Google signs you out every 7 days: **Disconnect**, then **Connect Google**. |
 | 🎤 does nothing | Use **Windows dictation** in Settings → Sounds & Voice, and allow the microphone in Windows privacy settings. |
 | Music won't start | Click 🎵 and make sure you're signed in. An ad may be playing first. |
+| Games or the PC crash after a model unloads | 1. Open **⚙ Settings → 🦙 Models → 📒 Load history**. 2. Look at the last lines before `NEKO STARTED`. 3. Compare their times with **Event Viewer → Windows Logs → System**. |
 | Pictures fail | Start ComfyUI first, then **Test connection** in Settings → Services → 🎨 Images. |
 | Glass looks solid | Mica/Acrylic need Windows 11 with transparency effects on (Settings → Personalization → Colors). |
 

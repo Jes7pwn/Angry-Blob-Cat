@@ -21,6 +21,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
+const modelLog = require('./model-log');
 
 const isWin = process.platform === 'win32';
 
@@ -54,9 +55,11 @@ async function resetNvidiaDriver({ restartAi } = {}) {
   if (!fs.existsSync(ps1)) throw new Error(`The reset script is missing: ${ps1}`);
   const log = path.join(os.tmpdir(), `abc-gpu-reset-${Date.now()}.txt`);
 
+  modelLog.write('DRIVER RESET', 'NVIDIA', 'asked; Windows may still ask for permission');
   // The script asks Windows for admin itself (UAC pop-up), waits, and passes back its exit code.
   const { code } = await run('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps1,
     '-Yes', '-SkipAi', '-LogPath', log], 120000);
+  modelLog.write('DRIVER RESET', 'NVIDIA', EXIT[code] || `code ${code}`);
   let details = '';
   try { details = fs.readFileSync(log, 'utf8').trim(); fs.unlinkSync(log); } catch { /* no log (cancelled early) */ }
 

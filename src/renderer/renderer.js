@@ -1089,6 +1089,7 @@ $('llamaPickExe').addEventListener('click', async () => {
   if (exe) { $('llamaExe').value = exe; setDirty(true); }
 });
 $('llamaLog').addEventListener('click', () => window.assistant.localAiOpenLog());
+$('llamaLoadLog').addEventListener('click', () => window.assistant.localAiOpenLoadLog());
 $('llamaRestart').addEventListener('click', async () => {
   $('llamaStatus').textContent = '⏳ Restarting llama-server…';
   const r = await window.assistant.localAiRestart();

@@ -21,6 +21,7 @@
 // ------------------------------------------------------------
 
 const fs = require('fs');
+const modelLog = require('./local/model-log');
 const path = require('path');
 const crypto = require('crypto');
 
@@ -305,6 +306,7 @@ async function generateNow({ prompt, size = 'square', count = 1, from_image: fro
   // Make room on the graphics card: the chat model steps aside while drawing.
   if (cfg().freeVram) await ctx.unloadChatModel().catch(() => {});
 
+  modelLog.write('COMFYUI JOB SENT', 'picture', 'ComfyUI loads its own model now');
   const res = await fetch(cleanUrl(cfg().comfyUrl) + '/prompt', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -365,6 +367,7 @@ async function generateNow({ prompt, size = 'square', count = 1, from_image: fro
 
   // Give the graphics card back to the chat model.
   if (cfg().freeVram) {
+    modelLog.write('COMFYUI UNLOAD ASKED', 'picture model', 'the picture is done');
     comfy('/free', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ unload_models: true, free_memory: true }) }).catch(() => {});
   }
