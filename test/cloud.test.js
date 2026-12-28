@@ -73,7 +73,7 @@ test('off, or no key: nothing is sent', async () => {
   on('openai');
   await assert.rejects(ask('openai', 'gpt-6.3-astra', { cloud: {} }), /switched off/);
   await providers.listAll({ cloud: { openai: { on: false } } });
-  assert.ok(calls.every((c) => !c.url.includes('api.openai.com')));
+  assert.ok(calls.every((c) => new URL(c.url).hostname !== 'api.openai.com'));
 });
 
 test('OpenAI: only chat models are listed, a filter narrows them, the ones in use stay', async () => {
