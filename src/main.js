@@ -924,7 +924,7 @@ ipcMain.handle('llamaupdate:undo', async () => {
 });
 
 // Models plus what each can do (tools, vision, thinking), for the marked drop-down.
-// Includes an OpenAI-compatible server's models and ☁️ Claude, when you turned those on.
+// Includes an OpenAI-compatible server's models and ☁️ cloud services, when you turned those on.
 ipcMain.handle('models:info', async () => providers.listAll(settings.load()));
 // 👀 Which model will look at pictures (for the Vision badge in Settings).
 ipcMain.handle('vision:status', async (_e, model) => {
@@ -932,9 +932,20 @@ ipcMain.handle('vision:status', async (_e, model) => {
   return localAi.visionStatus(model === undefined ? s : { ...s, vision: { ...s.vision, model } });
 });
 // weakKeys: this PC has nothing to lock keys with, so Settings shows a warning
-const keyStatus = () => ({ weakKeys: !secrets.strong(), braveKey: providers.hasKey('brave'), claudeKey: providers.hasKey('claude'), openaiKey: providers.hasKey('openai'), meshyKey: providers.hasKey('meshy') });
+const keyStatus = () => ({ weakKeys: !secrets.strong(), braveKey: providers.hasKey('brave'), openaiKey: providers.hasKey('openai'), meshyKey: providers.hasKey('meshy') });
 ipcMain.handle('providers:status', () => keyStatus());
 ipcMain.handle('providers:saveKey', (_e, kind, key) => { providers.saveKey(kind, key); return keyStatus(); });
+// ☁️ Cloud services (src/cloud.js). The window sends a key in, and only ever gets "saved: yes or no" back.
+ipcMain.handle('cloud:status', () => providers.cloudStatus(settings.load()));
+ipcMain.handle('cloud:set', (_e, id, changes) => {
+  try {
+    const own = providers.cloudChange(id, changes);
+    const s = settings.load();
+    settings.save(id === 'claude' ? { providers: { claude: { ...s.providers.claude, ...own } } } : { cloud: { [id]: { ...s.cloud[id], ...own } } });
+    return { ok: true, services: providers.cloudStatus(settings.load()) };
+  } catch (err) { return { ok: false, error: err.message, services: providers.cloudStatus(settings.load()) }; }
+});
+ipcMain.handle('cloud:check', (_e, id) => providers.cloudCheck(id));
 // 🧱 Is Blender found? (Settings → Services → Blender shows the answer.)
 ipcMain.handle('blender:info', async (_e, exePath) => {
   if (exePath !== undefined) settings.save({ blender: { ...settings.load().blender, exePath: String(exePath || '').trim() } });
@@ -2119,7 +2130,7 @@ ipcMain.handle('dashboard:newLink', () => { dashboard.newSecret(); return dashbo
 // ---------- 🔐 Lock what older versions left readable ----------
 //   settings.json (Brave key) · google-credentials.json · dashboard-secret.txt · mcp.json · website sign-ins
 // Each step stands alone: one that fails is tried again at the next start.
-const SAVED_SECRETS = ['claude-key.bin', 'openai-key.bin', 'meshy-key.bin', 'brave-key.bin', 'github-token.bin', 'discord-token.bin', 'google-token.bin', 'google-credentials.bin', 'dashboard-secret.bin'];
+const SAVED_SECRETS = ['claude-key.bin', ...['openai', 'gemini', 'openrouter', 'mistral', 'deepseek', 'groq', 'xai'].map((id) => `cloud-${id}-key.bin`), 'openai-key.bin', 'meshy-key.bin', 'brave-key.bin', 'github-token.bin', 'discord-token.bin', 'google-token.bin', 'google-credentials.bin', 'dashboard-secret.bin'];
 function lockOldSecrets() {
   const step = (name, fn) => { try { fn(); } catch (e) { console.error(`[secrets] ${name}:`, e.message); } }; // never the secret itself
   step('Brave key', () => settings.moveKeyOut((key) => {

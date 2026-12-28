@@ -647,9 +647,9 @@ function friendlyError(message) {
 
 // Each model is marked with what it can do (llama.cpp's /models list):
 //   🔧 tools   👀 vision   💭 thinking   ⚠️ no tools   🧠 memory only (embedding model)
-function modelLabel({ id, name, capabilities: caps, cloud, provider }) {
+function modelLabel({ id, name, capabilities: caps, cloud, provider, service }) {
   const shown = provider === 'openai' ? `${name} (server)` : (id || name);
-  name = cloud ? `☁️ ${name}` : shown;
+  name = cloud ? `☁️ ${service ? `${service}: ` : ''}${name}` : shown;
   if (!caps) return name; // another server: we don't know, so no marks
   if (caps.includes('embedding') && !caps.includes('completion')) return `${name}  🧠 memory only`;
   const marks = [caps.includes('tools') ? '🔧' : '⚠️ no tools', caps.includes('vision') ? '👀' : '', caps.includes('thinking') ? '💭' : ''];
@@ -686,6 +686,11 @@ async function loadModels() {
     // (preferring one that can use tools). A cloud model is never picked for you.
     const local = infos.filter((m) => chatty(m) && !m.cloud);
     const toolModel = (local.find((m) => m.capabilities?.includes('tools')) || local[0])?.id;
+    // llama.cpp still starting, but a cloud service already answered? Keep your local pick and wait for it.
+    if (!local.length && s.model && !/^(claude|cloud-[a-z]+):/.test(s.model)) {
+      modelEl.add(new Option(`⏳ ${shortName(s.model)} (waiting for ${localAiName})`, s.model), 0);
+      names.push(s.model);
+    }
     modelEl.value = names.includes(s.model) ? s.model : (toolModel || '');
     if (modelEl.value !== s.model) await window.assistant.saveSettings({ model: modelEl.value });
     showModelWarning();
@@ -698,7 +703,7 @@ async function loadModels() {
 }
 
 // ⇄ Main + Second model (src/model-slots.js). The button shows only when a Second model is set.
-const shortName = (id) => String(id || '').replace(/^(llamacpp|openai|claude):/i, '');
+const shortName = (id) => String(id || '').replace(/^(llamacpp|openai|claude|cloud-[a-z]+):/i, '');
 function showSwapButton(s) {
   const second = s.routing?.fallbackModel || '';
   const btn = $('swapModel');
@@ -923,7 +928,7 @@ function setDirty(on) {
   if (on) $('settingsNote').textContent = '';
 }
 // Not settings: the find box, and boxes with their own button (keys, tokens, a download name).
-const NOT_SAVED = '#settingsFind, #customModel, #githubToken, #claudeKey, #openaiKey, #meshyKey, #braveKey, #discordToken';
+const NOT_SAVED = '#settingsFind, #customModel, #githubToken, #cloudPick, #cloudKey, #cloudOn, #cloudEffort, #cloudFilter, #openaiKey, #meshyKey, #braveKey, #discordToken';
 for (const type of ['input', 'change']) {
   $('settings').addEventListener(type, (e) => { if (e.isTrusted && !e.target.matches(NOT_SAVED)) setDirty(true); });
 }
@@ -946,8 +951,9 @@ document.addEventListener('keydown', (e) => {
 $('settings').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   // Enter in a box with its own button presses that button. Anywhere else in a box, Enter = Save.
-  const own = { customModel: 'customDownload', githubToken: 'githubSaveToken', claudeKey: 'claudeSaveKey', openaiKey: 'openaiSaveKey', meshyKey: 'meshySaveKey', braveKey: 'braveSaveKey', discordToken: 'discordSaveToken' }[e.target.id];
+  const own = { customModel: 'customDownload', githubToken: 'githubSaveToken', cloudKey: 'cloudSaveKey', openaiKey: 'openaiSaveKey', meshyKey: 'meshySaveKey', braveKey: 'braveSaveKey', discordToken: 'discordSaveToken' }[e.target.id];
   if (own) { e.preventDefault(); $(own).click(); } else if (e.target.id === 'settingsFind') e.preventDefault();
+  else if (e.target.id === 'cloudFilter') { e.preventDefault(); e.target.blur(); } // leaving the box saves it
 });
 
 // Cancel (or Esc): put the saved colors back.
@@ -2448,8 +2454,6 @@ async function showProviderKeys() {
   const st = await window.assistant.providersStatus();
   $('weakKeys').hidden = !st.weakKeys;
   $('braveKey').placeholder = st.braveKey ? 'Key saved (type a new one to replace it)' : 'API key';
-  $('claudeBadge').textContent = st.claudeKey ? 'Key saved' : 'No key';
-  $('claudeBadge').className = `badge ${st.claudeKey ? 'ok' : ''}`;
   $('meshyBadge').textContent = st.meshyKey ? 'Key saved' : 'No key';
   $('meshyBadge').className = `badge ${st.meshyKey ? 'ok' : ''}`;
   $('openaiKey').placeholder = st.openaiKey ? 'Key saved (type a new one to replace it)' : 'API key (most local servers don\'t need one)';
@@ -2459,11 +2463,10 @@ function fillModelsTab(s) {
   fillModelPicker($('fallbackModel'), s.routing?.fallbackModel, 'Off');
   $('openaiOn').checked = !!s.providers?.openai?.enabled;
   $('openaiUrl').value = s.providers?.openai?.baseUrl || '';
-  $('claudeOn').checked = !!s.providers?.claude?.enabled;
-  $('claudeEffort').value = s.providers?.claude?.effort || 'medium';
+  window.assistant.cloudStatus().then(showCloud);
   showProviderKeys();
 }
-for (const [kind, input, save, forget] of [['claude', 'claudeKey', 'claudeSaveKey', 'claudeForget'], ['openai', 'openaiKey', 'openaiSaveKey', 'openaiForget'], ['meshy', 'meshyKey', 'meshySaveKey', 'meshyForget'], ['brave', 'braveKey', 'braveSaveKey', 'braveForget']]) {
+for (const [kind, input, save, forget] of [['openai', 'openaiKey', 'openaiSaveKey', 'openaiForget'], ['meshy', 'meshyKey', 'meshySaveKey', 'meshyForget'], ['brave', 'braveKey', 'braveSaveKey', 'braveForget']]) {
   $(save).addEventListener('click', async () => {
     const key = $(input).value.trim();
     if (!key) return;
@@ -2473,6 +2476,61 @@ for (const [kind, input, save, forget] of [['claude', 'claudeKey', 'claudeSaveKe
   });
   $(forget).addEventListener('click', async () => { await window.assistant.providersSaveKey(kind, ''); showProviderKeys(); });
 }
+
+// ---------- ☁️ Cloud services (src/cloud.js): one picker, one saved key per service ----------
+let cloudServices = [];
+const EFFORT_NAMES = { '': 'Automatic (the service decides)', low: 'Low: fastest, cheapest', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max: slowest, costs most' };
+const cloudNow = () => cloudServices.find((c) => c.id === $('cloudPick').value) || cloudServices[0];
+function showCloud(services) {
+  cloudServices = services;
+  const pick = $('cloudPick').value || services.find((c) => c.on)?.id || services[0].id;
+  $('cloudPick').replaceChildren(...services.map((c) => new Option(`${c.name}${c.hasKey ? (c.on ? '  ✅ on' : '  🔑 key saved, off') : ''}`, c.id)));
+  $('cloudPick').value = pick;
+  const on = services.filter((c) => c.on && c.hasKey);
+  $('cloudBadge').textContent = on.length > 2 ? `${on.length} on` : on.map((c) => c.name).join(', ') || 'Off';
+  $('cloudBadge').className = `badge ${on.length ? 'ok' : ''}`;
+  const c = cloudNow();
+  $('cloudKeyLink').href = c.keyUrl;
+  $('cloudKeyLink').textContent = `open the ${c.name} key page`;
+  $('cloudKey').placeholder = c.hasKey ? 'Key saved (type a new one to replace it)' : c.hint;
+  $('cloudForget').disabled = $('cloudCheck').disabled = $('cloudOn').disabled = !c.hasKey;
+  $('cloudOn').checked = c.on && c.hasKey;
+  $('cloudOnText').textContent = `Show ${c.name} models in the model list`;
+  $('cloudEffortRow').hidden = !c.efforts.length;
+  $('cloudEffort').replaceChildren(...[...(c.id === 'claude' ? [] : ['']), ...c.efforts].map((e) => new Option(EFFORT_NAMES[e], e)));
+  $('cloudEffort').value = c.effort;
+  $('cloudFilterRow').hidden = !c.canFilter;
+  $('cloudFilter').value = c.filter;
+  $('cloudNote').textContent = `${c.note ? `${c.note} ` : ''}When ${c.name} answers, your message, the matching memories, tool results and pictures (or their descriptions) are sent to that service. The key is saved encrypted on this PC.`;
+}
+async function setCloud(changes) {
+  const r = await window.assistant.cloudSet(cloudNow().id, changes);
+  showCloud(r.services);
+  if (!r.ok) { $('cloudResult').textContent = `❌ ${r.error}`; return false; }
+  await loadModels();
+  // The Quick and Second pickers get the new models too, keeping what's picked there.
+  fillModelPicker($('quickModel'), $('quickModel').value, 'Off: always use the model at the top');
+  fillModelPicker($('fallbackModel'), $('fallbackModel').value, 'Off');
+  return true;
+}
+async function checkCloud() {
+  const { id } = cloudNow();
+  $('cloudResult').textContent = '⏳ Checking the key…';
+  const r = await window.assistant.cloudCheck(id);
+  if (cloudNow().id === id) $('cloudResult').textContent = r.text; // you may have picked another one meanwhile
+}
+$('cloudPick').addEventListener('change', () => { $('cloudResult').textContent = ''; $('cloudKey').value = ''; showCloud(cloudServices); });
+$('cloudSaveKey').addEventListener('click', async () => {
+  const key = $('cloudKey').value.trim();
+  if (!key) return;
+  $('cloudKey').value = '';
+  if (await setCloud({ key })) checkCloud();
+});
+$('cloudForget').addEventListener('click', async () => { if (await setCloud({ key: '' })) $('cloudResult').textContent = 'Key forgotten.'; });
+$('cloudCheck').addEventListener('click', checkCloud);
+$('cloudOn').addEventListener('change', () => setCloud({ on: $('cloudOn').checked }));
+$('cloudEffort').addEventListener('change', () => setCloud({ effort: $('cloudEffort').value }));
+$('cloudFilter').addEventListener('change', () => setCloud({ filter: $('cloudFilter').value.trim() }));
 
 // ---------- 🧱 Blender ----------
 function showBlenderInfo(info) {
@@ -2511,8 +2569,7 @@ $('mcpReload').addEventListener('click', async () => {
 function readMemoryTab() {
   return {
     providers: {
-      openai: { enabled: $('openaiOn').checked, baseUrl: $('openaiUrl').value.trim() || 'http://127.0.0.1:1234/v1' },
-      claude: { enabled: $('claudeOn').checked, effort: $('claudeEffort').value }
+      openai: { enabled: $('openaiOn').checked, baseUrl: $('openaiUrl').value.trim() || 'http://127.0.0.1:1234/v1' } // Claude and the other cloud services save themselves (setCloud)
     },
     routing: { quickModel: $('quickModel').value, fallbackModel: $('fallbackModel').value },
     memory: {

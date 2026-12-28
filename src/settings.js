@@ -67,6 +67,9 @@ const DEFAULTS = {
     openai: { enabled: false, baseUrl: 'http://127.0.0.1:1234/v1' },
     claude: { enabled: false, effort: 'medium' }   // effort: low | medium | high | xhigh | max
   },
+  // ☁️ Cloud services with your own key (src/cloud.js): { openai: { on, effort, filter }, gemini: … }.
+  // Nothing is on until you save a key; the keys are encrypted in cloud-<service>-key.bin, never here.
+  cloud: {},
   // 🚦 Routing: quickModel answers short everyday messages; fallbackModel is tried when a model fails.
   //   '' = off. Values are model ids as in the drop-down ("unsloth/Qwen3.5-4B-GGUF:UD-Q4_K_XL", "openai:…", "claude:…").
   routing: { quickModel: '', fallbackModel: '', quickMaxChars: 160 },
@@ -181,7 +184,7 @@ const DEFAULTS = {
 //   main model = an Ollama name       ─► kept: llama.cpp uses the closest name it has
 //   memory model = another Ollama one ─► 'embeddinggemma' (downloaded by llama.cpp)
 // An Ollama name has a tag after a colon and no "/" ("gpt-oss:20b", "qwen3-vl:8b").
-const isOllamaName = (v) => /^[\w.-]+:[\w.-]+$/.test(String(v || '')) && !/^(openai|claude|llamacpp):/.test(String(v));
+const isOllamaName = (v) => /^[\w.-]+:[\w.-]+$/.test(String(v || '')) && !/^(openai|claude|llamacpp|cloud-[a-z]+):/.test(String(v));
 function migrateFromOllama(saved) {
   const had = saved.localBackend !== undefined || saved.ollamaUrl !== undefined;
   const from = {};

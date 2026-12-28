@@ -2,7 +2,7 @@
 
 <!-- Made by `node scripts/ipc-contract.js`. Do not edit by hand: `npm test` checks it. -->
 
-Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 182 bridge functions over 179 channels.
+Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 185 bridge functions over 182 channels.
 Stage 1 of the Rust plan (Tauri) must answer each of these the same way, so nothing on screen notices the change.
 
 ```
@@ -11,7 +11,7 @@ invoke('models:list') ── asks, waits ──► ipcMain.handle('models:list')
 on('chat:token')      ◄── pushed ─────── webContents.send('chat:token')
 ```
 
-## Asks and waits for an answer (146)
+## Asks and waits for an answer (149)
 
 The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[tauri::command]`.
 
@@ -28,6 +28,9 @@ The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[taur
 | `mcp:reload` | `mcpReload` | src/main.js |
 | `mcp:openConfig` | `mcpOpenConfig` | src/main.js |
 | `providers:saveKey` | `providersSaveKey` | src/main.js |
+| `cloud:status` | `cloudStatus` | src/main.js |
+| `cloud:set` | `cloudSet` | src/main.js |
+| `cloud:check` | `cloudCheck` | src/main.js |
 | `blender:info` | `blenderInfo` | src/main.js |
 | `models3d:openFolder` | `models3dOpenFolder` | src/main.js |
 | `localai:check` | `checkLocalAi` | src/main.js |

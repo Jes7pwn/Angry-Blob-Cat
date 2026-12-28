@@ -21,6 +21,10 @@ contextBridge.exposeInMainWorld('assistant', {
   mcpOpenConfig: () => ipcRenderer.invoke('mcp:openConfig'),
   onMcpStatus: (fn) => ipcRenderer.on('mcp:status', (_e, st) => fn(st)),
   providersSaveKey: (kind, key) => ipcRenderer.invoke('providers:saveKey', kind, key),
+  // ☁️ Cloud services: what's on, change one ({ key, on, effort, filter }), test its key
+  cloudStatus: () => ipcRenderer.invoke('cloud:status'),
+  cloudSet: (id, changes) => ipcRenderer.invoke('cloud:set', id, changes),
+  cloudCheck: (id) => ipcRenderer.invoke('cloud:check', id),
   blenderInfo: (exePath) => ipcRenderer.invoke('blender:info', exePath),
   models3dOpenFolder: () => ipcRenderer.invoke('models3d:openFolder'),
   checkLocalAi: () => ipcRenderer.invoke('localai:check'),

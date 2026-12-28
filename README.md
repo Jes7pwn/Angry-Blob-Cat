@@ -49,7 +49,7 @@ That's it. The cat starts llama.cpp for you, and the memory-search model (Embedd
 4. [Getting started (full steps)](#getting-started-full-steps)
 5. [Everyday use](#everyday-use): chat, buddy, RAM/VRAM readout, moods, characters
 6. [Settings at a glance](#settings-at-a-glance)
-7. **The brain:** [🦙 Local AI and the Models tab](#-local-ai-llamacpp-and-the-models-tab) · [🧩 Model extras](#-model-extras-main--second-model-quick-model-other-servers-claude) · [🧠 Memory & speed](#-memory--speed) · [📎 Attachments & vision](#-attachments-files-pdfs-pictures)
+7. **The brain:** [🦙 Local AI and the Models tab](#-local-ai-llamacpp-and-the-models-tab) · [🧩 Model extras](#-model-extras-main--second-model-quick-model-cloud-services) · [🧠 Memory & speed](#-memory--speed) · [📎 Attachments & vision](#-attachments-files-pdfs-pictures)
 8. **3D:** [🧊 3D previews](#-3d-previews) · [🧱 Blender and Meshy](#-blender-and-meshy-ai) · [🏠 The nook](#-the-nook-a-3d-room-on-your-desktop)
 9. **Connect things:** [🧩 Outside tools (MCP)](#-outside-tools-mcp) · [📓 Obsidian](#-obsidian-notes-and-to-dos) · [📧 Google](#-google-gmail-calendar-tasks-drive) · [🌐 Web](#-web-search-pages-weather-news) · [🎵 YouTube Music](#-youtube-music) · [💬 Discord](#-discord) · [🌐 Browser dashboard](#-browser-dashboard)
 10. **Your PC:** [💻 PC files](#-pc-tools) · [🧑‍💻 Code, Python, GitHub](#-code-tools) · [👀 Desk](#-desk-screen-clipboard-apps-media-reminders) · [🤖 Computer control](#-computer-control) · [📈 System, network & GPU reset](#-system-network-and-gpu-reset)
@@ -77,7 +77,7 @@ flowchart TB
         loop --> comfy["🎨 ComfyUI<br/>pictures and videos"]
     end
     subgraph cloud["☁️ Opt-in only"]
-        claude["Claude models"]
+        claude["OpenAI, Claude, Gemini…<br/>(your own key)"]
         meshy["Meshy AI 3D"]
     end
     loop -. "only if you turn it on" .-> claude
@@ -94,7 +94,7 @@ flowchart TB
 4. If the tool changes something, a **Yes/No** pop-up asks you first.
 5. The tool's result goes back to the model, and it answers (up to 8 tool rounds per message).
 
-**Model policy:** the cat always starts on a model on your PC. Cloud models (☁️ Claude) and cloud services (☁️ Meshy) are opt-in, are never picked for you, and say so before they send anything.
+**Model policy:** the cat always starts on a model on your PC. Cloud models (☁️ OpenAI, Claude, Gemini and more) and cloud services (☁️ Meshy) are opt-in, are never picked for you, and say so before they send anything.
 
 ---
 
@@ -113,7 +113,7 @@ flowchart TB
 | ⚡ | Short or caveman replies, thinking on/off | `/short` · `/caveman` · `/nothink` · `/think` |
 | 🧩 | Slash-command plugins: a **/** menu, side questions, your own plugins, and highlighted plugin and tool words as you type | `/btw what is VRAM?` · `/plugins` |
 | 📘 | Skills: how-to guides Neko picks by itself, and writes for you when you ask | "Help me choose a mouse" · "Make a skill for cleaning my inbox" |
-| 🧩 | ⇄ Main + Second model, 🤖 helpers (sub-agents), quick model, other local servers, optional ☁️ Claude | ⇄ in the chat header · Settings → 🦙 Models |
+| 🧩 | ⇄ Main + Second model, 🤖 helpers (sub-agents), quick model, other local servers, optional ☁️ cloud services (OpenAI, Claude, Gemini, OpenRouter, Mistral, DeepSeek, Groq, Grok) | ⇄ in the chat header · Settings → 🦙 Models |
 
 ### 🧊 3D
 
@@ -635,7 +635,7 @@ Behind the scenes it goes into `llama-presets.ini`: `spec-type = draft-mtp`, `sp
 
 ---
 
-## 🧩 Model extras: Main + Second model, quick model, other servers, Claude
+## 🧩 Model extras: Main + Second model, quick model, cloud services
 
 **Quick tip:** the cat always starts on a model on your PC. Everything below is optional.
 
@@ -648,8 +648,21 @@ Behind the scenes it goes into `llama-presets.ini`: `spec-type = draft-mtp`, `sp
    - **Damaged download record:** a crash can blank the tiny `refs\main` file that tells llama.cpp where a model is. The cat repairs it before it starts llama.cpp, so you don't download the model again.
    - **📒 Load history:** every model load and unload is written to `model-loads.log` with its date and time, also when llama.cpp does it by itself. Open it in **Settings → 🦙 Models → 📒 Load history**. Each line is saved to the disk at once, so it's still there after a crash. It holds model names and reasons, never chat text or keys.
 5. **🤖 Helpers (sub-agents).** For big jobs ("compare these 3 laptops"), the cat can send out up to 4 helpers at once with `agent_run`. Each one gets a fresh chat with only its task, uses the same tools, and reports back. Then the cat writes you one answer. Helpers run on Main (fastest, because it's already loaded), your ⇄ Second model, or the Quick model. They still ask you Yes/No before changing anything, and **Stop** stops them too. Turn them off in **Settings → Services → 🤖 Helpers**.
-6. **Other servers.** Tick **Also use an OpenAI-compatible server** and enter its address: LM Studio `http://127.0.0.1:1234/v1`, llama.cpp `http://127.0.0.1:8080/v1`, vLLM `http://127.0.0.1:8000/v1`. Its models show as `name (server)`.
-7. **☁️ Claude (optional).** Off by default. Tick **Allow Claude**, save a key from platform.claude.com, and Claude models appear with ☁️. They're never picked for you. When one answers, your message, matching memories, tool results and picture descriptions go to Anthropic.
+6. **Other servers.** Open **🖥️ Another server on this PC**, tick **Also use an OpenAI-compatible server** and enter its address: LM Studio `http://127.0.0.1:1234/v1`, llama.cpp `http://127.0.0.1:8080/v1`, vLLM `http://127.0.0.1:8000/v1`. Its models show as `name (server)`.
+7. **☁️ Cloud services (optional).** All off by default. In **Settings → 🦙 Models → ☁️ Cloud services**: pick a service, open its key page, paste the key, press **Save key**. Its models appear in the model list with ☁️ and the service's name. They're never picked for you.
+
+   | Service | Good to know |
+   |---|---|
+   | **OpenAI** | Needs API credit. A ChatGPT Plus plan doesn't include it. You can set how hard it thinks. |
+   | **Claude** | You can set how hard it thinks. |
+   | **Google Gemini** | Its key is separate from the Gmail/Calendar sign-in. |
+   | **OpenRouter** | One key for models from many companies. Lists the 40 newest that can use tools; type words in **Only show** to find others. |
+   | **Mistral**, **DeepSeek**, **Groq**, **Grok (xAI)** | DeepSeek answers without its thinking mode. |
+
+   - Every service keeps **its own encrypted key**, so you can have several on at once and use ⇄ between them.
+   - **Check** tests the key without sending a chat.
+   - When a cloud model answers, your message, matching memories, tool results and pictures (or their descriptions) go to that company, and it costs money on your account there.
+   - **A service that isn't in the list?** Many copy OpenAI's API: enter its address and key under **🖥️ Another server on this PC**. An address outside your home network is marked ☁️ too.
 
 ```
  your message ─► short and plain? ── yes ─► quick model (if set)
@@ -1655,7 +1668,7 @@ How it works: `theme.js` sets color variables, `look.js` sets the other style va
 
 ## Privacy & safety
 
-**Quick tip:** if you never turn on ☁️ Claude or ☁️ Meshy, no AI company sees your chats.
+**Quick tip:** if you never turn on a ☁️ cloud service or ☁️ Meshy, no AI company sees your chats.
 
 ```mermaid
 flowchart LR
@@ -1671,7 +1684,7 @@ flowchart LR
         g["Model downloads<br/>(Hugging Face)"]
     end
     subgraph optin["☁️ Opt-in cloud AI"]
-        h["Claude: your message, matching memories,<br/>tool results go to Anthropic"]
+        h["Cloud model (OpenAI, Claude, Gemini…): your message,<br/>memories, tool results and pictures go to that company"]
         i["Meshy: your prompt or picture<br/>goes to Meshy"]
     end
 ```
@@ -1683,7 +1696,7 @@ flowchart LR
 5. **Your chats** are saved only on this PC, as plain text in the app's own data folder: the chat on screen (newest 200 messages) and the one before it. **Settings → Memory & Answers → 🗑️ Delete saved chats** removes both, plus the copies of files you attached (those also go by themselves after 30 days).
 6. File tools stay inside the folders you allowed. Paths that try to escape are refused.
 7. Edited files are backed up first to `%APPDATA%\desktop-assistant\backups`.
-8. **Keys and sign-ins are encrypted** (v0.74) with Windows' own protection, never in `settings.json`: Google, GitHub, Discord, Claude, Meshy, Brave Search, other AI servers, keys in `mcp.json`, the dashboard link, and the YouTube Music sign-in. Older readable copies are locked and deleted at the first start.
+8. **Keys and sign-ins are encrypted** (v0.74) with Windows' own protection, never in `settings.json`: Google, GitHub, Discord, Meshy, Brave Search, every cloud service (OpenAI, Claude, Gemini, OpenRouter, Mistral, DeepSeek, Groq, Grok), other AI servers, keys in `mcp.json`, the dashboard link, and the YouTube Music sign-in. Older readable copies are locked and deleted at the first start.
    - **Still readable:** your chats, attached files, reminders, file backups, your nook design and the pictures you add to it, and `memory-index.json` (pieces of your notes). So don't paste a key into the chat.
    - **What encryption can't stop:** a harmful program running under your own Windows login.
 9. Answers are cleaned (DOMPurify) before they're shown, so a web page can't run scripts in the app. What tools and MCP servers return is treated as information, never as orders.
@@ -1768,7 +1781,7 @@ flowchart TB
     m -- "personality + memories" --> mem["memory.js"]
     m --> prov["providers.js"]
     prov --> llama["llama-server :9931<br/>(llama.cpp, router mode)"]
-    prov -. opt-in .-> cl["☁️ Claude"]
+    prov -. opt-in .-> cl["☁️ OpenAI, Claude, Gemini…"]
     llama -- "words OR a tool request" --> m
     m --> tp["toolpick.js<br/>(which tools to send)"]
     m --> t["tools.js"]
@@ -1831,7 +1844,8 @@ flowchart TB
 | `src/discord.js` · `src/discord-presence.js` | 💬 Discord bot (DMs, servers, slash commands, alerts, reminders) and Rich Presence |
 | `src/local/gpu-reset.js` · `reset-nvidia-driver.ps1` | 🛠️ NVIDIA driver reset (tray, tool and Desktop script) |
 | `src/local/system.js` | 🖥️ Hardware and 🌐 network checks (PowerShell, nvidia-smi, ping...) |
-| `src/providers.js` | 🧩 One interface for llama.cpp, OpenAI-compatible servers and optional ☁️ Claude; quick model routing; rescues tool calls written as text |
+| `src/cloud.js` | ☁️ OpenAI, Gemini, OpenRouter, Mistral, DeepSeek, Groq and Grok: their addresses, model lists, message shapes and errors |
+| `src/providers.js` | 🧩 One interface for llama.cpp, OpenAI-compatible servers and optional ☁️ cloud models; quick model routing; rescues tool calls written as text |
 | `src/toolpick.js` | ⚡ Picks which services' tools to send with each message (`tools_enable` for the rest) |
 | `src/timecap.js` | ⏱️ Time limit for one answer (paused during Yes/No), and unsticking a hung tool |
 | `src/fitchat.js` | ✂️ Cuts a long chat to the model's Context size, and learns the real size from llama.cpp |
