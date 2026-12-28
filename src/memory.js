@@ -36,6 +36,7 @@
 const fs = require('fs');
 const path = require('path');
 const { stripComments } = require('./htmltext');
+const facts = require('./memfacts');
 
 let ctx = { settings: null, userData: '' };
 function configure(options) { ctx = { ...ctx, ...options }; }
@@ -188,25 +189,46 @@ function save({ fact }) {
   fact = String(fact || '').replace(/\s+/g, ' ').trim();
   if (!fact) throw new Error('Nothing to remember.');
   if (fact.length > 400) throw new Error('Keep a memory short: one fact, one line.');
-  // "User's name is Neko": a fact about the CAT, not the user. It belongs in Soul.md.
+  // "User's name is Neko" or "Neko is grumpy": about the CAT, not the user. That belongs in Soul.md.
   const me = soulName();
-  if (me && new RegExp(`\\bname\\s+is\\s+${me.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(fact)) {
-    throw new Error(`${me} is MY name (the cat), not the user's. Facts about me go in Soul.md with soul_learn.`);
+  const mixup = facts.aboutCat(fact, me);
+  if (mixup === 'name') throw new Error(`${me} is MY name (the cat), not the user's. Facts about me go in Soul.md with soul_learn.`);
+  if (mixup === 'cat') {
+    throw new Error(`${me} is me (the cat), and this list is about the user. Facts about me go in Soul.md with soul_learn. ` +
+      `If you mean another ${me}, say whose it is first, like "The user's dog ${me} ...".`);
   }
   const lines = memoryLines();
-  if (lines.some((l) => l.toLowerCase().includes(fact.toLowerCase()))) return 'I already remember that.';
+  if (lines.some((l) => facts.sameFact(l, fact))) return 'I already remember that.';
   const file = memoriesFile();
   if (!fs.existsSync(file)) fs.writeFileSync(file, '# Memories\n\nThings the cat remembers about you. Edit or delete any line.\n\n');
   fs.appendFileSync(file, `- ${today()} · ${fact}\n`);
   scheduleIndex();
-  return `Remembered: ${fact}`;
+  // ⚠️ Disagrees with an older fact? Both stay in the file; the user decides which one is right.
+  const line = `- ${today()} · ${fact}`;
+  const others = [...new Set(facts.conflicts([...lines, line]).filter((g) => g.includes(line)).flat())].filter((l) => l !== line);
+  if (!others.length) return `Remembered: ${fact}`;
+  return `Remembered: ${fact}\n⚠️ This disagrees with what I already had:\n${others.join('\n')}\n` +
+    'I kept them all and changed nothing. Ask the user which one is right.';
+}
+
+// Facts that disagree, for the system prompt, so an old one is never used as if it were certain.
+function conflictNote() {
+  const groups = facts.conflicts(memoryLines());
+  if (!groups.length) return '';
+  return '\n\n=== ⚠️ Memories that disagree ===\n' +
+    groups.slice(-5).map((g) => g.slice(-4).map((l) => `"${facts.bare(l)}"`).join(' ✗ ')).join('\n') +
+    '\nDon\'t guess which one is right, and don\'t treat the newest as right. If it matters for the answer, ask the user. When they tell you, ' +
+    'call memory_forget with the full text of the wrong one (they are asked Yes/No).';
 }
 
 // The memory lines that contain this text (what "forget" would remove).
 function matchingMemories(text) {
   const needle = String(text || '').toLowerCase().trim();
   if (!needle) throw new Error('Say what to forget.');
-  return memoryLines().filter((l) => /^\s*-\s/.test(l) && l.toLowerCase().includes(needle));
+  const lines = memoryLines();
+  // The full text of one fact means only that fact: "likes tea" must not take "dislikes tea" with it.
+  const exact = lines.filter((l) => facts.sameFact(l, needle));
+  return exact.length ? exact : lines.filter((l) => l.toLowerCase().includes(needle));
 }
 // Before the Yes/No pop-up: is there anything to forget?
 function checkForget({ text }) {
@@ -221,12 +243,11 @@ function forgetPreview({ text }) {
 }
 
 function forget({ text }) {
-  const needle = String(text || '').toLowerCase().trim();
-  if (!needle) throw new Error('Say what to forget.');
+  const going = new Set(matchingMemories(text)); // the same lines the pop-up showed
   const file = memoriesFile();
   if (!fs.existsSync(file)) return 'I have no memories yet.';
   const all = fs.readFileSync(file, 'utf8').replace(/\r/g, '').split('\n');
-  const keep = all.filter((l) => !(/^\s*-\s/.test(l) && l.toLowerCase().includes(needle)));
+  const keep = all.filter((l) => !going.has(l));
   const removed = all.length - keep.length;
   if (!removed) return `I couldn't find a memory with "${text}".`;
   fs.writeFileSync(file, keep.join('\n'));
@@ -285,6 +306,8 @@ function noteFiles() {
       const full = path.join(dir, e.name);
       // 📘 Skills are instructions, not facts. src/skills.js decides which ones Neko may read.
       if (full === path.join(md, 'Skills')) continue;
+      // 👻 Who the cat is. Already in every prompt, and found notes are introduced as the USER's writing.
+      if (dir === md && /^(Soul|Personality - .*)\.md$/i.test(e.name)) continue;
       if (e.isDirectory()) walk(root, full);
       else if (e.name.toLowerCase().endsWith('.md') && out.length < 5000) out.push(full);
     }
@@ -479,6 +502,7 @@ function stablePrompt() {
   let text = '';
   const lines = memoryLines().slice(-40); // the newest 40 facts are always known
   if (lines.length) text += `\n\n=== Things you remember about the user (Memories.md) ===\n${lines.join('\n')}`;
+  text += conflictNote();
   text += '\n\nWhen you learn a lasting fact about the USER (likes, people, projects, routines), save it with memory_save. ' +
     'Don\'t save small talk or things already listed. Use memory_search to look up older memories or notes. ' +
     'Facts about YOU (your name, nicknames, style, running jokes) are not memories: if the user shapes who you are ' +

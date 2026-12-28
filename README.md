@@ -700,6 +700,13 @@ every message the model gets ONE text:
      ```
      The first time, Soul.md is made from a default soul, your Settings personality (if you changed it) and the lines from the old `Personality - Angry Blob Cat.md` (that file isn't read anymore; delete it when you like). If Soul.md is missing or empty, the Settings personality box is the backup. `memory_save` refuses facts like "User's name is Neko", because that's the cat's name.
 2. **Tools:** `memory_save`, `memory_search`, `memory_forget`, `soul_learn`, `memory_save_image`, `memory_show_image`.
+   - ⚠️ **Facts that disagree (v0.78.1):** the cat keeps both, warns itself in every chat, and asks you which one is right. It never deletes one by itself.
+
+     ```
+     "I like tea" + "I don't like tea" ─► both stay in Memories.md ─► flagged ─► you pick ─► Yes/No ─► the wrong one goes
+     ```
+
+     It uses simple word rules (yes/no opposites, and things you have one of: name, home, work, birthday, age, favorites), so unusual wording can slip past. If both facts are true, reword one in Obsidian and the flag goes away.
    - 🖼️ **Pictures (v0.54):** pictures you send in the chat are only kept 30 days. Say "remember this picture" and the cat keeps a copy in `<your vault>/Angry Blob Cat/Pictures/` plus a `🖼️ Picture img_…` line in Memories.md. "Show me the cat picture I sent" finds it again (by id or by words) and shows it in the chat.
      ```
      you send a picture ─► "remember it" ─► memory_save_image ─► Pictures/2026-12-17 black cat … img_d9598512.png
@@ -1813,6 +1820,7 @@ flowchart TB
 | `src/tools.js` | Every tool the model can use, and the code that runs it |
 | `src/settings.js` | Settings in `%APPDATA%\desktop-assistant\settings.json` |
 | `src/memory.js` | Memories, personality files, RAG index and search |
+| `src/memfacts.js` | Spots memories that repeat, disagree, or are about the cat instead of you |
 | `src/alerts.js` | Notifications and which sound to play |
 | `src/music.js` | Hidden YouTube Music window and its controls |
 | `src/images.js` | ComfyUI picture drawing |
