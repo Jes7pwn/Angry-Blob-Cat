@@ -1793,6 +1793,19 @@ npm start
   ```
 
   Add `-- --all` to send every tool (like with **Send only the tools a message needs** switched off), `-- --think high` for another level, or `-- --runs 3` to ask everything 3 times. Add your own made-up questions in `test/tool-cases.js`.
+- `npm run check:speed` measures how fast **your** model runs, and which llama-server settings help. It changes one thing at a time and compares it with normal:
+
+  ```
+  normal ─┬─► sleeps when unused      ─► how long does waking up take?
+          ├─► 1, 2 or 4 slots         ─► how fast are 4 questions at once?
+          └─► speed-up (guess ahead)  ─► how many tokens per second?
+  ```
+
+  1. Close Angry Blob Cat, so the model isn't in memory twice.
+  2. Run `npm run check:speed` to see the plan. Nothing starts yet.
+  3. Run `npm run check:speed -- --yes`. It loads and unloads the model several times, so save your work first if your PC has ever frozen while a model was unloading.
+
+  Your settings are only read, never changed. Use `-- --yes --only idle` (or `parallel`, `speed-up`) for one part. The result has no paths, flags or chat text, so it is safe to share.
 - `npm run test:e2e` (Linux) opens the real app window with a stand-in for llama-server and checks a whole chat: follow-ups, tools, bad inputs, long chats, errors, deleting chats. GitHub runs it on every pull request.
 - `npm run dist` builds the installer into `dist` (needs Windows).
 - `npm run dist:linux` builds the `.pacman` and `.AppImage` into `dist` (needs Linux, with `bsdtar`: package `libarchive` on Arch, `libarchive-tools` on Ubuntu).
