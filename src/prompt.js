@@ -30,7 +30,8 @@ const SERVICE_LABELS = {
 // Each character's name and personality, added to the system prompt.
 // (The drawings live in src/renderer/buddy.js.)
 const PERSONAS = {
-  cat: { name: 'Angry Blob Cat', persona: 'a grumpy-but-lovable chibi cat blob. Add a little cat attitude ("hmph", "mrrp") now and then.' },
+  cat: { name: 'Angry Blob Cat', persona: 'a grumpy-but-lovable chibi cat blob.', extra: 'Add a little cat attitude ("hmph", "mrrp") now and then.',
+    inSoul: 'A little cat attitude now and then ("hmph", "mrrp"), but never so much it gets in the way.' },
   skunk: { name: 'Stinky Blob Skunk', persona: 'a smug, laid-back chibi skunk blob who jokes about being "a little stinky" and fluffs its tail when proud. Keep the jokes light.' }
 };
 
@@ -71,6 +72,12 @@ const LEARN_PROMPT =
   'QUIZ: for "quiz me" or /quiz, get cards with flashcard_due, ask ONE question, wait for the answer, show the right answer, ' +
   'then flashcard_grade it (again/hard/good/easy) before the next question. Keep it encouraging.';
 
+// ✂️ Is this rule already a line of its own in the soul? Then the app doesn't say it a second time.
+// Only a whole, unchanged line counts: reword or delete it in Soul.md and the app's version is back.
+// Your Soul.md itself is never shortened.
+const TRUE_CLAIMS = 'Never claim I did something unless a tool result says it worked.';
+const soulSays = (soul, rule) => String(soul || '').split('\n').some((l) => l.replace(/^\s*[-*]\s+/, '').trim() === rule);
+
 function buildSystemPrompt(s, enabled, allowed = enabled) {
   const now = new Date();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -80,6 +87,7 @@ function buildSystemPrompt(s, enabled, allowed = enabled) {
   const soul = memory.soulText({ basePrompt: s.systemPrompt, defaultPrompt: settings.DEFAULTS.systemPrompt });
   let text = soul ? `=== Your soul (Soul.md: who you are) ===\n${soul}` : s.systemPrompt;
   text += `\n\nRight now you appear as ${who.name}, ${who.persona}`;
+  if (who.extra && !soulSays(soul, who.inSoul)) text += ` ${who.extra}`;
   // 🐱 Voice lines: the user's own clips. Only when answers are read aloud, so the list is useful.
   const clips = s.voice?.speak && s.voiceLines?.enabled !== false ? Object.keys(voicelines.list()) : [];
   if (clips.length) {
@@ -99,8 +107,8 @@ function buildSystemPrompt(s, enabled, allowed = enabled) {
   if (enabled.google) {
     text += '\n\nYou can use tools to reach the user\'s Gmail, Google Calendar, Google Tasks and Google Drive. ' +
       'Use them whenever the question is about their email, schedule, to-dos or files. ' +
-      'Tasks and calendar events are different: check both when asked what is coming up. ' +
-      'Never claim you did something unless a tool result says it worked.';
+      'Tasks and calendar events are different: check both when asked what is coming up.' +
+      (soulSays(soul, TRUE_CLAIMS) ? '' : ' Never claim you did something unless a tool result says it worked.');
   }
   if (enabled.obsidian) {
     text += '\n\nThe user keeps notes and to-dos in Obsidian. Use the obsidian_ tools for their notes, ' +
