@@ -848,6 +848,7 @@ async function openSettings() {
   window.assistant.pythonInfo().then((v) => { $('pythonInfo').textContent = v; });
   window.assistant.githubStatus().then(showGithubStatus);
   $('roam').checked = s.roam;
+  $('nookOnTop').checked = !!s.nook.onTop;
   $('miniAttach').checked = s.miniAttach;
   $('spellcheck').checked = s.spellcheck;
   fillVision(s.vision);
@@ -1445,6 +1446,7 @@ async function saveSettings(event) {
     codeEditor: $('codeEditor').value,
     preview3dGpu: $('preview3dGpu').value,
     roam: $('roam').checked,
+    nook: { onTop: $('nookOnTop').checked },
     miniAttach: $('miniAttach').checked,
     spellcheck: $('spellcheck').checked,
     search: readSearch(),
@@ -1509,6 +1511,16 @@ $('deleteChats').addEventListener('click', async () => {
 });
 $('openSettings').addEventListener('click', openSettings);
 // The buddy's click menu → "⚙ Change what a click does…"
+// 🏠 An object in Neko's nook puts a start in the chat box. What you were typing is never replaced.
+window.assistant.onPrefill((text) => {
+  if (!inputEl.value.trim()) {
+    inputEl.value = text;
+    inputEl.dispatchEvent(new Event('input'));
+  }
+  inputEl.focus();
+  inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length);
+});
+$('nookOpen').addEventListener('click', () => window.assistant.openNook());
 window.assistant.onOpenSettings(async (tab) => { await openSettings(); if (tab) showTab(tab); });
 
 // ---------- 📊 Memory chip + 📥 download bar (under the header) ----------
