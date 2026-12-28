@@ -68,7 +68,7 @@ async function installedInfo(exe, run = runVersion) {
 // ---------- Which kind of llama.cpp is it? ----------
 // The DLLs next to llama-server.exe say which Windows zip it came from.
 //   cublas64_13.dll ─► CUDA 13     cublas64_12.dll ─► CUDA 12
-//   ggml-vulkan.dll ─► Vulkan      ggml-hip.dll ─► AMD (HIP)     ggml-sycl.dll ─► Intel (SYCL)
+//   ggml-vulkan.dll ─► Vulkan      ggml-hip.dll ─► ROCm (AMD)     ggml-sycl.dll ─► Intel (SYCL)
 //   none of these   ─► CPU only
 // On Linux the same parts are called libggml-cuda.so, libggml-vulkan.so…
 function flavorOf(files) {
@@ -79,7 +79,8 @@ function flavorOf(files) {
       return { os: 'linux', kind: 'cuda', major, label: `CUDA ${major} (NVIDIA)` };
     }
     if (has(/^libggml-vulkan\.so/)) return { os: 'linux', kind: 'vulkan', label: 'Vulkan' };
-    if (has(/^libggml-(hip|sycl|openvino)\.so/)) return { os: 'linux', kind: 'other', label: 'AMD/Intel' };
+    if (has(/^libggml-hip\.so/)) return { os: 'linux', kind: 'hip', label: 'ROCm (AMD)' };
+    if (has(/^libggml-(sycl|openvino)\.so/)) return { os: 'linux', kind: 'other', label: 'Intel' };
     return { os: 'linux', kind: 'cpu', label: 'CPU only' };
   }
   if (has(/^ggml-cuda\.dll$/i) || has(/^cublas64_\d+\.dll$/i)) {
@@ -87,7 +88,7 @@ function flavorOf(files) {
     return { kind: 'cuda', major: 13, label: 'CUDA 13 (NVIDIA)' };
   }
   if (has(/^ggml-vulkan\.dll$/i)) return { kind: 'vulkan', label: 'Vulkan' };
-  if (has(/^ggml-hip\.dll$/i)) return { kind: 'hip', label: 'AMD (HIP)' };
+  if (has(/^ggml-hip\.dll$/i)) return { kind: 'hip', label: 'ROCm (AMD)' };
   if (has(/^ggml-sycl\.dll$/i)) return { kind: 'sycl', label: 'Intel (SYCL)' };
   return { kind: 'cpu', label: 'CPU only' };
 }
@@ -110,9 +111,9 @@ function cudaMajorInside(file) {
     }
   } catch { return 0; } finally { if (fd !== undefined) fs.closeSync(fd); }
 }
-function flavorOfFolder(dir) {
+function flavorOfFolder(dir, devices) {
   let files = [];
-  try { files = fs.readdirSync(dir); } catch { return flavorOf([]); }
+  try { files = withoutUnused(fs.readdirSync(dir), devices); } catch { return flavorOf([]); }
   const fl = flavorOf(files);
   const both = files.some((f) => /^cublas64_12\.dll$/i.test(f)) && files.some((f) => /^cublas64_13\.dll$/i.test(f));
   if (fl.kind === 'cuda' && both) {
@@ -120,6 +121,27 @@ function flavorOfFolder(dir) {
     if (major === 12 || major === 13) return { kind: 'cuda', major, label: `CUDA ${major} (NVIDIA)` };
   }
   return fl;
+}
+
+// Two kinds in one folder (a Vulkan zip unzipped over a CUDA one)? The files can't say which one
+// works, but llama.cpp can: it only lists the cards it can really use ("Vulkan0", "CUDA0", "ROCm0").
+// devices = gpu.js listDevices(). Not known, or nothing listed ─► judge by the files alone.
+const FILE_OF = { cuda: /^(lib)?ggml-cuda\.(dll|so)|^(cublas|cudart)64_\d+\.dll$/i, hip: /^(lib)?ggml-hip\.(dll|so)/i, vulkan: /^(lib)?ggml-vulkan\.(dll|so)/i };
+const ID_OF = { cuda: /^CUDA/, hip: /^ROCm/, vulkan: /^Vulkan/ };
+function withoutUnused(files, devices) {
+  const kinds = Object.keys(FILE_OF).filter((k) => files.some((f) => FILE_OF[k].test(f)));
+  const used = kinds.filter((k) => (devices || []).some((d) => ID_OF[k].test(d.id)));
+  if (kinds.length < 2 || !used.length) return files;
+  return files.filter((f) => !kinds.some((k) => k !== used[0] && FILE_OF[k].test(f)));
+}
+
+// The kind of THIS llama-server. winget puts only a link in its Links folder, without the files
+// next to it, so follow it. (winget always installs the Vulkan kind.)
+function flavorOfExe(exe, devices) {
+  let real = exe;
+  try { real = fs.realpathSync(exe); } catch { /* gone: judge by its name */ }
+  const fl = flavorOfFolder(path.dirname(real), devices);
+  return fl.kind === 'cpu' && isWinget(exe) ? { kind: 'vulkan', label: 'Vulkan' } : fl;
 }
 
 // winget keeps its copy under …\WinGet\Packages\… and links it from …\WinGet\Links.
@@ -152,7 +174,7 @@ function assetsFor(release, flavor) {
   const find = (re) => list.find((a) => re.test(a.name));
   // Linux: llama-b12939-bin-ubuntu-cuda-13.5-x64.tar.gz + cudart-llama-b12939-bin-ubuntu-cuda-13.5-x64.tar.gz
   if (flavor.os === 'linux') {
-    const middle = { cuda: `cuda-${flavor.major}(\\.\\d+)*-`, vulkan: 'vulkan-', cpu: '' }[flavor.kind];
+    const middle = { cuda: `cuda-${flavor.major}(\\.\\d+)*-`, vulkan: 'vulkan-', hip: 'rocm-[\\d.]+-', cpu: '' }[flavor.kind];
     const main = middle !== undefined && find(new RegExp(`^llama-b\\d+-bin-ubuntu-${middle}x64\\.tar\\.gz$`));
     if (!main) return null;
     const rt = flavor.kind === 'cuda' && list.find((a) => a.name === `cudart-${main.name}`);
@@ -225,10 +247,10 @@ async function buildFromServer(url, fetchFn = fetch) {
   } catch { return 0; }
 }
 
-async function check({ exe, serverUrl = '', minAgeDays = 3, fetchFn, run, now = Date.now() } = {}) {
+async function check({ exe, serverUrl = '', minAgeDays = 3, fetchFn, run, devices = null, now = Date.now() } = {}) {
   if (!exe) return { ok: false, message: 'llama-server was not found, so there is nothing to compare.' };
   const folder = path.dirname(exe);
-  const flavor = flavorOfFolder(folder);
+  const flavor = flavorOfExe(exe, devices);
   const info = await installedInfo(exe, run);
   const installed = info.build || await buildFromServer(serverUrl, fetchFn);
   const line = info.line;
@@ -445,6 +467,6 @@ const backupInfo = (exe) => {
 };
 
 module.exports = {
-  RELEASES_URL, PAGE_URL, parseBuild, installedBuild, flavorOf, flavorOfFolder, isWinget, managedBy, assetsFor, pickRelease,
+  RELEASES_URL, PAGE_URL, parseBuild, installedBuild, flavorOf, flavorOfFolder, flavorOfExe, isWinget, managedBy, assetsFor, pickRelease,
   fetchReleases, check, cudaMajorInside, buildFromServer, update, isBusy, rollback, backupInfo, newFilesRoot, listFiles
 };

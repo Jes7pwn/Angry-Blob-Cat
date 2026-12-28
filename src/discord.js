@@ -268,7 +268,7 @@ async function onInteraction(i) {
   if (i.commandName === 'status') {
     await i.deferReply();
     const hw = await ctx.system.hardwareStatus().catch((e) => ({ error: e.message }));
-    const gpu = Array.isArray(hw.gpu) ? hw.gpu.map((g) => `🎮 **${g.name}**: ${g.temperatureC} °C · ${g.loadPercent}% load · VRAM ${g.vram} · ${g.power}`).join('\n') : `🎮 ${hw.gpu}`;
+    const gpu = Array.isArray(hw.gpu) ? hw.gpu.map((g) => `🎮 **${g.name}**: ${gpuLine(g)}`).join('\n') : `🎮 ${hw.gpu}`;
     const temps = typeof hw.cpuTemperature === 'string' ? hw.cpuTemperature : hw.cpuTemperature?.sensors?.slice(0, 3).join(', ');
     return i.editReply(hw.error ? `😾 ${hw.error}` : [`🧠 **CPU**: ${hw.cpu.loadPercent}% load (${hw.cpu.cores} threads)`, `🌡️ ${temps}`,
       `💾 **RAM**: ${hw.memory.used} of ${hw.memory.total} (${hw.memory.percent}%)`, gpu, `⏱️ Up ${hw.upTime}`].join('\n'));
@@ -389,12 +389,16 @@ async function checkReminders() {
   saveReminders(list.filter((r) => r.at > Date.now()));
 }
 
+// Only the readings this card gives (Windows has no temperature or power for AMD cards).
+const gpuLine = (g) => [g.temperatureC !== undefined && `${g.temperatureC} °C`, g.loadPercent !== undefined && `${g.loadPercent}% load`,
+  g.vram && `VRAM ${g.vram}`, g.power].filter(Boolean).join(' · ') || 'no readings';
+
 async function checkHardware() {
   const a = cfg().alerts;
   if (!a.gpuTemp) return;
   const gpus = await ctx.system.gpuInfo().catch(() => null);
   for (const g of Array.isArray(gpus) ? gpus : []) {
-    if (g.temperatureC >= a.gpuTemp) warnOnce(`gpu-${g.name}`, `🔥 **GPU is hot:** ${g.name} at ${g.temperatureC} °C (${g.loadPercent}% load). Your warning level is ${a.gpuTemp} °C.`);
+    if (g.temperatureC >= a.gpuTemp) warnOnce(`gpu-${g.name}`, `🔥 **GPU is hot:** ${g.name} at ${g.temperatureC} °C${g.loadPercent === undefined ? '' : ` (${g.loadPercent}% load)`}. Your warning level is ${a.gpuTemp} °C.`);
   }
 }
 async function checkDisks() {

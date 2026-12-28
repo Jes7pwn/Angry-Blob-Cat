@@ -24,7 +24,7 @@ test('the snapshot lists loaded chat models, downloads, RAM and VRAM', async () 
   assert.ok(tip.length <= 127); // Windows cuts tray tooltips at 127 characters
 });
 
-test('no NVIDIA card, nothing loaded, nothing downloading', async () => {
+test('no graphics card, nothing loaded, nothing downloading', async () => {
   const snap = await usage.snapshot([], async () => null);
   assert.strictEqual(snap.vram, null);
   assert.strictEqual(usage.downloadFraction(snap), -1); // taskbar bar off

@@ -3,8 +3,8 @@
 // 🖥️ Hardware and 🌐 network checks. Everything here only LOOKS;
 // nothing changes settings, kills apps or installs anything.
 //
-//   hardware ─ CPU load + temperature, RAM, GPU (nvidia-smi: temp, load,
-//              VRAM, power, fan), drives (space + health), top apps
+//   hardware ─ CPU load + temperature, RAM, GPU (temp, load, VRAM, power, fan:
+//              nvidia-smi for NVIDIA, gpu.js for AMD and Intel), drives (space + health), top apps
 //   network  ─ adapters/IP/gateway/DNS, Wi-Fi signal, public IP, ping,
 //              DNS lookup, port check, traceroute, speed test, open ports
 //
@@ -22,6 +22,7 @@ const { execFile } = require('child_process');
 const isWin = process.platform === 'win32';
 const { isLinux } = require('./linux');
 const linux = require('./linux-system'); // 🐧 the same checks on Linux
+const gpu = require('./gpu'); // 🎮 AMD and Intel cards
 
 // Run a program and return its text output.
 function run(file, args, timeout = 15000) {
@@ -66,7 +67,17 @@ async function cpuLoad() {
   return { average: Math.round(per.reduce((s, n) => s + n, 0) / per.length), busiestCore: Math.max(...per) };
 }
 
-// NVIDIA graphics card (your 3090) through nvidia-smi, which comes with the driver.
+// AMD and Intel cards: the readings Windows or Linux has. What it doesn't know is left out.
+function cardReadings(cards) {
+  return cards.map((c) => ({
+    name: c.name,
+    ...(c.temperatureC !== null && { temperatureC: c.temperatureC }),
+    ...(c.loadPercent !== null && { loadPercent: c.loadPercent }),
+    ...(c.totalBytes && c.usedBytes !== null && { vram: `${(c.usedBytes / 1024 ** 3).toFixed(1)} of ${(c.totalBytes / 1024 ** 3).toFixed(1)} GB` }),
+    ...(c.powerW !== null && { power: `${c.powerW} W${c.powerLimitW ? ` of ${c.powerLimitW} W` : ''}` })
+  }));
+}
+// NVIDIA cards through nvidia-smi, which comes with the driver. No NVIDIA card? Then ask gpu.js.
 async function gpuInfo() {
   try {
     const out = await run('nvidia-smi', ['--query-gpu=name,temperature.gpu,utilization.gpu,memory.used,memory.total,power.draw,power.limit,fan.speed',
@@ -77,7 +88,8 @@ async function gpuInfo() {
         power: `${Math.round(power)} W of ${Math.round(limit)} W`, fanPercent: fan === '[N/A]' ? 'n/a' : Number(fan) };
     });
   } catch {
-    return 'No NVIDIA card found (nvidia-smi not available).';
+    const cards = cardReadings(await gpu.readCards({ load: true }).catch(() => []));
+    return cards.length ? cards : 'No graphics card readings found.';
   }
 }
 
@@ -249,4 +261,4 @@ async function openPorts() {
   return rows.map((r) => `port ${r.LocalPort} (${r.LocalAddress === '0.0.0.0' || r.LocalAddress === '::' ? 'whole network' : r.LocalAddress}): ${r.App || '?'}`);
 }
 
-module.exports = { runPS: ps, gpuInfo, hardwareStatus, storage, topProcesses, networkInfo, ping, dnsLookup, portCheck, traceroute, speedTest, openPorts, checkHost };
+module.exports = { cardReadings, runPS: ps, gpuInfo, hardwareStatus, storage, topProcesses, networkInfo, ping, dnsLookup, portCheck, traceroute, speedTest, openPorts, checkHost };

@@ -5,7 +5,7 @@
 //
 //   every few seconds (main.js)
 //     ├─ RAM   ─► Windows' own numbers (os.totalmem / os.freemem)
-//     ├─ VRAM  ─► nvidia-smi (comes with the NVIDIA driver)
+//     ├─ VRAM  ─► nvidia-smi (NVIDIA), or Windows / Linux itself (AMD, Intel: gpu.js)
 //     └─ llama.cpp /models ─► which models are loaded, and 📥 download progress
 //            │
 //            ▼
@@ -17,12 +17,13 @@
 
 const os = require('os');
 const { execFile } = require('child_process');
+const gpu = require('./gpu');
 
 const GB = 1024 ** 3;
 const round1 = (n) => Math.round(n * 10) / 10;
 
 // nvidia-smi says MiB: "21810, 24576". null = no NVIDIA card (or no driver tools).
-function readVram() {
+function readNvidia() {
   return new Promise((resolve) => {
     execFile('nvidia-smi', ['--query-gpu=name,memory.used,memory.total', '--format=csv,noheader,nounits'],
       { timeout: 4000, windowsHide: true }, (err, out) => {
@@ -34,6 +35,20 @@ function readVram() {
       });
   });
 }
+
+// AMD and Intel cards. On Windows this starts PowerShell, so the answer is kept for 30 s
+// (on Linux it only reads a few small files). null = no card with its own memory.
+const KEEP_MS = process.platform === 'win32' ? 30000 : 0;
+let kept = { at: 0, vram: null };
+async function readOther(cards = gpu.readCards, now = Date.now()) {
+  if (kept.at && now - kept.at < KEEP_MS) return kept.vram;
+  const card = gpu.bestCard(await cards().catch(() => []));
+  const vram = card?.totalBytes && card.usedBytes !== null
+    ? { name: card.name, usedGB: round1(card.usedBytes / GB), totalGB: round1(card.totalBytes / GB) } : null;
+  kept = { at: now, vram };
+  return vram;
+}
+const readVram = async () => (await readNvidia()) || readOther();
 
 function readRam() {
   const total = os.totalmem();
@@ -84,4 +99,4 @@ function tooltip(snap, title = 'Angry Blob Cat') {
   return text.length > 127 ? `${text.slice(0, 124)}...` : text;
 }
 
-module.exports = { snapshot, readVram, readRam, shortName, downloadFraction, memLine, tooltip };
+module.exports = { snapshot, readVram, readOther, readRam, shortName, downloadFraction, memLine, tooltip };

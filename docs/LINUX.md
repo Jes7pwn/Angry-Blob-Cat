@@ -12,10 +12,10 @@ flowchart LR
 1. Open a terminal and install llama.cpp:
 
    ```bash
-   sudo pacman -S llama-cpp ggml-cuda
+   sudo pacman -S llama-cpp ggml-vulkan
    ```
 
-   `llama-cpp` is the program. `ggml-cuda` is the part that runs it on an **NVIDIA** card (AMD or Intel card: use `ggml-vulkan` instead).
+   `llama-cpp` is the program. `ggml-vulkan` is the part that runs it on your graphics card (**AMD**, Intel or NVIDIA). On an **NVIDIA** card, `ggml-cuda` instead is faster.
 2. Download **Angry-Blob-Cat-x.y.z-x86_64.pacman** from [Releases](https://github.com/Jes7pwn/Angry-Blob-Cat/releases).
 3. Install it:
 
@@ -44,7 +44,7 @@ flowchart LR
 1. Download **Angry-Blob-Cat-x.y.z-x86_64.AppImage**.
 2. Right-click it → Properties → allow it to run as a program (or `chmod +x` it).
 3. Double-click it. Nothing happens? Install FUSE 2 (`fuse2` on Arch, `libfuse2t64` on Ubuntu).
-4. Get llama.cpp from [its releases](https://github.com/ggml-org/llama.cpp/releases): the `ubuntu` download with `cuda` (NVIDIA) or `vulkan`. Unpack it and pick its `llama-server` in **🦙 Models → 🔧 llama-server setup**.
+4. Get llama.cpp from [its releases](https://github.com/ggml-org/llama.cpp/releases): the `ubuntu` download with `vulkan` (AMD, Intel) or `cuda` (NVIDIA). Unpack it and pick its `llama-server` in **🦙 Models → 🔧 llama-server setup**.
 
 ## What works, and how
 
@@ -55,7 +55,7 @@ flowchart LR
 | ⏯️ Play, pause, next | `playerctl` (any player or browser) |
 | 🔊 Volume | PipeWire (`wpctl`), or PulseAudio (`pactl`) |
 | 👀 Look at my screen | `spectacle` (KDE), `grim` (Hyprland, Sway, Niri) or `gnome-screenshot` |
-| 🖥️ Hardware and network checks | Built-in sensors, `lsblk`, `ss`, `nmcli`, `nvidia-smi` |
+| 🖥️ Hardware and network checks | Built-in sensors, `lsblk`, `ss`, `nmcli`, `nvidia-smi` (NVIDIA) or the `amdgpu` driver's own numbers (AMD) |
 | 🎤 Talk instead of typing | Whisper on your PC (downloads once) |
 | 🗣️ Real words voice | `speech-dispatcher` + `espeak-ng`. Your own Piper voice works too |
 | 🔄 App updates | The app downloads the new version, asks for your password, and pacman installs it |
@@ -68,7 +68,7 @@ flowchart LR
 | You see | Do this |
 |---|---|
 | "llama-server not found" | Run step 1 again, then restart the app |
-| The model answers very slowly | `ggml-cuda` isn't installed, or the NVIDIA driver isn't loaded: run `nvidia-smi` to check |
+| **⚠️ On the CPU** above the chat, or very slow answers | Run `llama-server --list-devices`. It says `(none)`? Install `ggml-vulkan` (AMD, Intel) or `ggml-cuda` (NVIDIA), then restart the app |
 | "llama-server was stopped by the system (SIGKILL)" | The PC ran out of RAM. Pick a smaller model or context size |
 | The cat has a black box around it | Turn on your desktop's compositor (always on with KDE on Wayland) |
 | No emojis, only squares | `sudo pacman -S noto-fonts-emoji` (only needed for the AppImage) |

@@ -36,6 +36,7 @@
   <!-- 📊 Memory use + 📥 downloads (src/local/usage.js). Click 💤 to free the memory now. -->
   <div id="usageBar" hidden>
     <span id="usageText" title="Memory in use right now"></span>
+    <button id="gpuWarn" type="button" hidden>⚠️ On the CPU</button>
     <progress id="usageDownload" hidden></progress>
     <button id="usageUnload" type="button" title="Unload every model now (frees RAM and graphics memory). It loads again on your next message.">💤</button>
   </div>
@@ -332,8 +333,8 @@
           <p class="note">🌐 It also runs whole web pages live: ask "make a black hole in WebGL with sliders". Errors go back to the cat so it can fix them. Pages are saved in the Pages folder inside your 3D folder (<span data-linux="Documents/Angry Blob Cat 3D">Documents\Angry Blob Cat 3D</span> unless you changed it).</p>
           <label data-windows-only>Draw 3D with
             <select id="preview3dGpu">
-              <option value="igpu">Built-in graphics (Radeon / Intel in the CPU): keeps NVIDIA memory for the model</option>
-              <option value="nvidia">NVIDIA graphics card (fastest, shares memory with the model)</option>
+              <option value="igpu">Built-in graphics (in the CPU): keeps the graphics card's memory for the model</option>
+              <option value="nvidia">Graphics card (NVIDIA, AMD Radeon…): fastest, shares memory with the model</option>
             </select>
           </label>
           <p class="note" data-windows-only>Restart the app after changing this. If the chip can't draw, the 3D window switches to the CPU by itself. Each 3D window shows which chip is drawing it (🎮 in its top bar).</p>
@@ -599,7 +600,7 @@
 
         <details class="service">
           <summary class="service-head"><strong>🔧 llama-server setup</strong></summary>
-          <p class="note"><b>Quick tip:</b> install llama.cpp once in a terminal with <code data-linux="sudo pacman -S llama-cpp ggml-cuda">winget install llama.cpp</code>. The rest is optional.</p>
+          <p class="note"><b>Quick tip:</b> install llama.cpp once in a terminal with <code data-linux="sudo pacman -S llama-cpp ggml-vulkan">winget install llama.cpp</code>. It works on AMD, NVIDIA and Intel cards. The rest is optional.</p>
           <div id="llamaBox">
             <label class="check"><input type="checkbox" id="llamaManage" /> Start llama-server for me (it stops when the app closes)</label>
             <label data-linux="llama-server">llama-server.exe</label>
