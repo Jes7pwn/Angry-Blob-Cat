@@ -1,6 +1,6 @@
 // providers.js
 // ------------------------------------------------------------
-// 🧩 Where the AI model lives. One small interface, three kinds of "brain":
+// 🧩 Where the AI model lives. One small interface, four kinds of "brain":
 //
 //   model id in Settings            provider        where it runs
 //   ─────────────────────────────   ─────────────   ─────────────────────────────
@@ -10,8 +10,10 @@
 //                                                   LM Studio, vLLM, Jan…
 //   claude:claude-opus-5-5          claude          ☁️ Anthropic's cloud (optional,
 //                                                   off until you turn it on + add a key)
+//   cloud-openai:gpt-…              cloud-openai    ☁️ OpenAI, Gemini, OpenRouter… (src/cloud.js,
+//                                                   also off until you add a key)
 //
-// The default is ALWAYS a local model. Claude is only used when you pick it
+// The default is ALWAYS a local model. A cloud model is only used when you pick it
 // in the drop-down, or name it as the quick or backup model yourself.
 //
 // Every provider answers the same way, so main.js doesn't care which one runs:
@@ -26,6 +28,7 @@
 
 const llamacpp = require('./llamacpp');
 const fitchat = require('./fitchat'); // ✂️ a long chat is cut to the model's Context size
+const cloud = require('./cloud'); // ☁️ OpenAI, Gemini, OpenRouter…
 const rust = require('./host/rust'); // the Tauri preview: Rust streams llama.cpp answers
 
 const secrets = require('./secrets'); // 🔐 the only place that saves keys
@@ -41,15 +44,18 @@ const CLAUDE_CAPS = ['completion', 'tools', 'vision', 'thinking'];
 const DEFAULT_URL = 'http://127.0.0.1:9931';
 const llamaUrl = (s) => trimUrl(s?.llamacpp?.url || DEFAULT_URL);
 function parseSpec(spec = '') {
+  const c = cloud.parse(spec);
+  if (c) return { provider: `cloud-${c.id}`, name: c.name };
   const m = /^(openai|claude|ollama|llamacpp):(.+)$/.exec(String(spec));
   if (!m) return { provider: 'llamacpp', name: String(spec) };
   return { provider: m[1] === 'ollama' ? 'llamacpp' : m[1], name: m[2] };
 }
-const isCloud = (spec) => parseSpec(spec).provider === 'claude';
+const isCloud = (spec) => /^(claude$|cloud-)/.test(parseSpec(spec).provider);
 const isLocal = (spec) => parseSpec(spec).provider === 'llamacpp';
 
 // ---------- 🔐 API keys (encrypted by src/secrets.js, never in settings.json) ----------
-const KEYS = ['claude', 'openai', 'meshy', 'brave'];
+// 'openai' is the key of your OWN OpenAI-compatible server; OpenAI's cloud is 'cloud-openai'.
+const KEYS = ['claude', 'openai', 'meshy', 'brave', ...cloud.IDS.map(cloud.keyFile)];
 function saveKey(kind, key) {
   if (!KEYS.includes(kind)) throw new Error('Unknown provider');
   secrets.save(`${kind}-key.bin`, String(key || '').trim().replace(/^(Authorization:\s*)?Bearer\s+/i, '').replace(/^x-api-key:\s*/i, ''));
@@ -57,9 +63,56 @@ function saveKey(kind, key) {
 const readKey = (kind) => secrets.read(`${kind}-key.bin`);
 const hasKey = (kind) => !!readKey(kind);
 
+// ---------- ☁️ The cloud services in Settings (Claude + src/cloud.js) ----------
+// What the Settings window may know: is a key saved, yes or no. Never the key itself.
+const CLAUDE = { name: 'Claude (Anthropic)', keyUrl: 'https://platform.claude.com/settings/keys', hint: 'sk-ant-…', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] };
+const cloudKey = (id) => (id === 'claude' ? 'claude' : cloud.keyFile(id));
+function cloudStatus(s) {
+  return ['openai', 'claude', ...cloud.IDS.filter((id) => id !== 'openai')].map((id) => {
+    const svc = id === 'claude' ? CLAUDE : cloud.SERVICES[id];
+    const own = (id === 'claude' ? { ...s.providers?.claude, on: s.providers?.claude?.enabled } : s.cloud?.[id]) || {};
+    return { id, name: svc.name, keyUrl: svc.keyUrl, hint: svc.hint, note: svc.note || '', efforts: svc.efforts || [], canFilter: id !== 'claude',
+      hasKey: hasKey(cloudKey(id)), on: !!own.on, effort: own.effort || '', filter: own.filter || '' };
+  });
+}
+// changes: { key, on, effort, filter } → what to put in settings.json (never the key)
+function cloudChange(id, { key, on, effort, filter } = {}) {
+  if (id !== 'claude' && !cloud.SERVICES[id]) throw new Error('Unknown service');
+  if (key !== undefined) {
+    saveKey(cloudKey(id), key);
+    cloud.forget(id);
+    on = !!String(key).trim(); // saving a key turns the service on, forgetting it turns it off
+  }
+  const out = {};
+  if (on !== undefined) out[id === 'claude' ? 'enabled' : 'on'] = !!on;
+  if (effort !== undefined) out.effort = String(effort);
+  if (filter !== undefined && id !== 'claude') out.filter = String(filter).slice(0, 200);
+  return out;
+}
+async function cloudCheck(id) {
+  if (id !== 'claude') return cloud.check(id, readKey(cloudKey(id)));
+  const key = readKey('claude');
+  if (!key) return { ok: false, text: 'No key saved yet.' };
+  try {
+    AnthropicSDK = AnthropicSDK || require('@anthropic-ai/sdk').default;
+    await new AnthropicSDK({ apiKey: key, timeout: 8000, maxRetries: 0 }).models.list({ limit: 1 });
+    return { ok: true, text: `✅ The key works. ${CLAUDE_MODELS.length} models offered.` };
+  } catch (err) { return { ok: false, text: err.status === 401 ? '❌ Anthropic didn\'t accept this key.' : `❌ Can't check it now${err.status ? ` (Anthropic answered ${err.status})` : ': can\'t reach Anthropic'}.` }; }
+}
+
+// Is this address on your PC or home network? A server anywhere else is marked ☁️ too.
+function isHome(url) {
+  let host = '';
+  try { host = new URL(url).hostname.replace(/^\[|\]$/g, ''); } catch { return true; }
+  return !host.includes('.') && !/^[23][0-9a-f]{3}:/i.test(host) // localhost, a PC's name, ::1, fd…
+    || /^(127|10|192\.168|169\.254|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./.test(host)
+    || /\.(local|lan|home|internal|ts\.net)$/i.test(host);
+}
+
 // ---------- 📋 Every model you can pick ----------
 // [{ id, name, provider, capabilities: [...] | null, cloud }]
 async function listAll(s) {
+  const clouds = Promise.all(cloud.IDS.filter((id) => s.cloud?.[id]?.on && hasKey(cloudKey(id))).map((id) => cloud.list(id, s, readKey(cloudKey(id)))));
   const out = [];
   let localErr = null;
   try {
@@ -74,7 +127,7 @@ async function listAll(s) {
       const res = await fetch(`${trimUrl(oa.baseUrl)}/models`, { headers: openaiHeaders(), signal: AbortSignal.timeout(5000) });
       if (res.ok) {
         const { data = [] } = await res.json();
-        for (const m of data) out.push({ id: `openai:${m.id}`, name: m.id, provider: 'openai', capabilities: null, cloud: false });
+        for (const m of data) out.push({ id: `openai:${m.id}`, name: m.id, provider: 'openai', capabilities: null, cloud: !isHome(oa.baseUrl) });
       }
     } catch { /* that server is off right now */ }
   }
@@ -82,6 +135,8 @@ async function listAll(s) {
   if (s.providers?.claude?.enabled && hasKey('claude')) {
     for (const m of CLAUDE_MODELS) out.push({ id: `claude:${m}`, name: m, provider: 'claude', capabilities: CLAUDE_CAPS, cloud: true });
   }
+
+  for (const models of await clouds) out.push(...models);
 
   if (!out.length && localErr) throw localErr;
   return out;
@@ -116,6 +171,8 @@ async function routeSpec(s, spec) {
 async function capabilities(s, spec) {
   const { provider, name } = parseSpec(await routeSpec(s, spec));
   if (provider === 'claude') return CLAUDE_CAPS;
+  const c = cloud.parse(spec);
+  if (c) return cloud.capabilities(c.id, name, readKey(cloudKey(c.id)));
   try {
     if (provider === 'llamacpp') return (await llamacpp.listModelInfo(llamaUrl(s))).find((x) => x.name === name)?.capabilities ?? null;
   } catch { /* server off */ }
@@ -380,6 +437,7 @@ async function readOpenAIStream(stream, onToken = () => {}, onToolWriting = () =
   let content = '';
   let thinking = '';
   const calls = []; // by index: { id, name, args }
+  const details = [];
   let cut = false;      // the answer stopped because it ran out of room, not because it was done
   let promptTokens = 0; // how long the prompt really was (llama.cpp says so at the end)
   const handle = (line) => {
@@ -393,11 +451,25 @@ async function readOpenAIStream(stream, onToken = () => {}, onToolWriting = () =
     const delta = part.choices?.[0]?.delta || {};
     const think = delta.reasoning_content || delta.reasoning;
     if (think) thinking += think;
-    if (delta.content) { content += delta.content; onToken(delta.content); }
+    // Mistral's thinking models send a list of pieces instead of plain text.
+    let piece = delta.content;
+    if (Array.isArray(piece)) {
+      for (const p of piece) if (p.type === 'thinking') thinking += (p.thinking || []).map((x) => x.text || '').join('');
+      piece = piece.map((p) => p.text || '').join('');
+    }
+    if (piece) { content += piece; onToken(piece); }
+    // OpenRouter: the model's thinking in a form that has to go back with its tool results.
+    for (const d of delta.reasoning_details || []) {
+      const last = details[details.length - 1];
+      if (last && last.type === d.type && last.index === d.index && !/encrypted/.test(d.type)) {
+        for (const k of Object.keys(d)) last[k] = ['text', 'summary'].includes(k) ? (last[k] || '') + (d[k] || '') : d[k] ?? last[k];
+      } else details.push({ ...d });
+    }
     for (const tc of delta.tool_calls || []) {
       const i = tc.index ?? calls.length;
       calls[i] = calls[i] || { id: '', name: '', args: '' };
       if (tc.id) calls[i].id = tc.id;
+      if (tc.extra_content) calls[i].extra = tc.extra_content; // Gemini's thought signature (src/cloud.js sends it back)
       if (tc.function?.name) calls[i].name += tc.function.name;
       if (tc.function?.arguments) calls[i].args += tc.function.arguments;
       onToolWriting(calls[i].name, calls[i].args);
@@ -411,8 +483,8 @@ async function readOpenAIStream(stream, onToken = () => {}, onToolWriting = () =
     while ((nl = buffer.indexOf('\n')) >= 0) { handle(buffer.slice(0, nl).trim()); buffer = buffer.slice(nl + 1); }
   }
   handle(buffer.trim());
-  const toolCalls = calls.filter(Boolean).map((c) => ({ id: c.id || undefined, function: { name: c.name, arguments: argsOrText(c.args) } }));
-  return { content, thinking, toolCalls, ...(cut ? { cut } : {}), ...(promptTokens ? { promptTokens } : {}) };
+  const toolCalls = calls.filter(Boolean).map((c) => ({ id: c.id || undefined, ...(c.extra ? { extra_content: c.extra } : {}), function: { name: c.name, arguments: argsOrText(c.args) } }));
+  return { content, thinking, toolCalls, ...(cut ? { cut } : {}), ...(promptTokens ? { promptTokens } : {}), ...(details.length ? { details } : {}) };
 }
 
 // ---------- Provider: ☁️ Claude (Anthropic, optional) ----------
@@ -454,7 +526,7 @@ const hasServerFallback = (name) => /^claude-(fable-5|opus-5|sonnet-5-5)/.test(n
 let AnthropicSDK = null;
 async function chatClaude({ s, name, messages, tools, onToken, signal }) {
   const key = readKey('claude');
-  if (!key) throw new Error('No Claude API key is saved. Add one in Settings → 🦙 Models → Other servers and Claude.');
+  if (!key) throw new Error('No Claude API key is saved. Add one in Settings → 🦙 Models → ☁️ Cloud services.');
   AnthropicSDK = AnthropicSDK || require('@anthropic-ai/sdk').default;
   const client = new AnthropicSDK({ apiKey: key });
   const { system, messages: msgs } = toClaude(messages);
@@ -510,12 +582,14 @@ async function chat(opts) {
   const { provider, name } = parseSpec(await routeSpec(opts.s, opts.spec));
   if (provider === 'openai') return chatOpenAI({ ...opts, name });
   if (provider === 'claude') return chatClaude({ ...opts, name });
+  const c = cloud.parse(opts.spec);
+  if (c) return cloud.chat({ ...opts, name }, c.id, readKey(cloudKey(c.id)), { withIds, toOpenAI, imageUrl, argsObject, argsOrText, readOpenAIStream, toolTextFilter, withRescue });
   return chatLlamaCpp({ ...opts, name });
 }
 
 module.exports = {
   closestEffort, llamaRequest,
-  parseSpec, isCloud, isLocal, llamaUrl, DEFAULT_URL, listAll, chooseModel, canUseTools, canSee, capabilities, routeSpec, chat, saveKey, hasKey, readKey, CLAUDE_MODELS,
+  parseSpec, isCloud, isLocal, llamaUrl, DEFAULT_URL, listAll, chooseModel, canUseTools, canSee, capabilities, routeSpec, chat, saveKey, hasKey, readKey, CLAUDE_MODELS, cloudStatus, cloudChange, cloudCheck,
   // for tests
-  _test: { withIds, toOpenAI, toClaude, readOpenAIStream, claudeTools, rescueToolCalls, toolTextFilter, withRescue }
+  _test: { isHome, imageUrl, argsObject, argsOrText, withIds, toOpenAI, toClaude, readOpenAIStream, claudeTools, rescueToolCalls, toolTextFilter, withRescue }
 };

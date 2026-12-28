@@ -617,32 +617,40 @@
           </div>
         </details>
 
+        <details class="service" id="cloudBox">
+          <summary class="service-head"><strong>☁️ Cloud services</strong> <span id="cloudBadge" class="badge">Off</span></summary>
+          <p class="note"><b>Quick tip:</b> all of these are optional, and the cat never picks a cloud model by itself. OpenAI, Claude, Gemini and more each keep their own key.</p>
+          <ol class="note">
+            <li>Pick a service.</li>
+            <li>Get a key: <a id="cloudKeyLink" href="#" target="_blank" rel="noreferrer">open its key page</a>.</li>
+            <li>Paste the key and press <b>Save key</b>. That turns the service on.</li>
+            <li>Pick one of its ☁️ models at the top of the chat.</li>
+          </ol>
+          <label>Service <select id="cloudPick"></select></label>
+          <div class="row left">
+            <input id="cloudKey" type="password" autocomplete="off" aria-label="API key" />
+            <button type="button" id="cloudSaveKey">Save key</button>
+            <button type="button" id="cloudForget">Forget</button>
+            <button type="button" id="cloudCheck">Check</button>
+          </div>
+          <p id="cloudResult" class="note" role="status"></p>
+          <label class="check"><input type="checkbox" id="cloudOn" /> <span id="cloudOnText">Show its models in the model list</span></label>
+          <label id="cloudEffortRow">How hard it thinks <select id="cloudEffort"></select></label>
+          <label id="cloudFilterRow">Only show models with these words (optional) <input id="cloudFilter" type="text" autocomplete="off" placeholder="like: mini, pro" /></label>
+          <p id="cloudNote" class="note"></p>
+          <p class="note">These services cost money per message on your own account. Changes in this box are saved right away.</p>
+        </details>
+
         <details class="service">
-          <summary class="service-head"><strong>☁️ Other servers and Claude</strong> <span id="claudeBadge" class="badge">No key</span></summary>
-          <p class="note"><b>Quick tip:</b> the cat always starts on a model on this PC. Everything here is optional.</p>
-          <label class="check"><input type="checkbox" id="openaiOn" /> Also use an OpenAI-compatible server on this PC (LM Studio, llama.cpp, vLLM)</label>
+          <summary class="service-head"><strong>🖥️ Another server on this PC</strong></summary>
+          <p class="note"><b>Quick tip:</b> only for LM Studio, vLLM and other OpenAI-compatible servers you run yourself. For OpenAI's own models, use ☁️ Cloud services above.</p>
+          <label class="check"><input type="checkbox" id="openaiOn" /> Also use an OpenAI-compatible server (LM Studio, llama.cpp, vLLM)</label>
           <label>Server address <input id="openaiUrl" type="text" autocomplete="off" placeholder="http://127.0.0.1:1234/v1" /></label>
           <div class="row left">
             <input id="openaiKey" type="password" autocomplete="off" placeholder="API key (most local servers don't need one)" />
             <button type="button" id="openaiSaveKey">Save key</button>
             <button type="button" id="openaiForget">Forget</button>
           </div>
-          <label class="check"><input type="checkbox" id="claudeOn" /> ☁️ Allow Claude (cloud) as an extra choice</label>
-          <p class="note">Off by default. When a Claude model answers, your message, the matching memories, tool results and picture descriptions are sent to Anthropic. The key is saved encrypted on this PC. Get one at platform.claude.com → API keys.</p>
-          <div class="row left">
-            <input id="claudeKey" type="password" autocomplete="off" placeholder="sk-ant-…" />
-            <button type="button" id="claudeSaveKey">Save key</button>
-            <button type="button" id="claudeForget">Forget</button>
-          </div>
-          <label>Claude effort (how hard it thinks)
-            <select id="claudeEffort">
-              <option value="low">Low: fastest, cheapest</option>
-              <option value="medium">Medium (recommended)</option>
-              <option value="high">High</option>
-              <option value="xhigh">Extra high</option>
-              <option value="max">Max: slowest, most careful</option>
-            </select>
-          </label>
         </details>
       </section>
 

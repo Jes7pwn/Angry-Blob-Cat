@@ -119,7 +119,8 @@ test('the nook, end to end', { skip: process.platform !== 'linux' && 'runs on Li
   });
 
   await t.test('your room and files are there again after Hide', async () => {
-    await page.evaluate(() => document.getElementById('hide').click());
+    // Click a moment later: Hide closes the window, sometimes before evaluate() could answer.
+    await page.evaluate(() => { setTimeout(() => document.getElementById('hide').click(), 50); });
     for (let i = 0; i < 50 && await bounds(); i++) await new Promise((r) => setTimeout(r, 100));
     assert.strictEqual(await bounds(), undefined);
     page = await open();

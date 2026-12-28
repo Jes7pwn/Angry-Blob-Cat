@@ -117,7 +117,7 @@ const LOAD_FAIL = /failed to load|model.*not found|not found.*model|unknown mode
 //   explain(err, { model: 'unsloth/…:Q4_K_XL', logFile: '…\\llama-server.log' })
 function explain(err, { model, logFile } = {}) {
   const text = String(err?.message || err || '');
-  if (!LOAD_FAIL.test(text)) return text;
+  if (err?.cloud || !LOAD_FAIL.test(text)) return text; // a cloud service's error has nothing to do with llama.cpp's log
   const why = logFile ? diagnose(readTail(logFile), String(model || '').replace(/^llamacpp:/i, '')) : '';
   if (why) return why;
   if (/model.*not found|not found.*model/i.test(text)) {

@@ -16,11 +16,11 @@
 //        └──────────┘       └──────────┘
 //
 // Any model llama.cpp lists can go in either slot (your models folder + everything in
-// the download folder), and so can an openai:… or claude:… model you switched on.
+// the download folder), and so can an openai:…, claude:… or cloud-…: model you switched on.
 // This file only works out the new settings; main.js saves them and unloads the old Main.
 // ------------------------------------------------------------
 
-const short = (id) => String(id || '').replace(/^(llamacpp|openai|claude):/i, '');
+const short = (id) => String(id || '').replace(/^(llamacpp|openai|claude|cloud-[a-z]+):/i, '');
 
 // "gemma" → the one model whose name has every word in it. Exact names win.
 //   returns { id } or { error }
