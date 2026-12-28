@@ -481,7 +481,7 @@ function setBuddyState(state, label = '', tool = '') {
   }
   // 🎮 Discord Rich Presence shows it on your profile too.
   presence.update({ state, label, music: state === 'idle' ? nowPlaying : '' });
-  nook.react({ state }); // 🏠 and so does Neko in the nook
+  nook.react({ state }); // 🏠 and so does the character in the nook
 }
 
 function showWindow() {
@@ -509,7 +509,7 @@ function createTray() {
   const buildMenu = () => tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'Show Angry Blob Cat', click: showWindow },
-      { label: '🏠 Neko\'s nook', type: 'checkbox', checked: nook.isOpen(), click: () => nook.toggle() },
+      { label: '🏠 The nook', type: 'checkbox', checked: nook.isOpen(), click: () => nook.toggle() },
       { label: '🎯 Focus mode (hold still)', type: 'checkbox', checked: !!settings.load().buddy.focus, click: (item) => setFocusMode(item.checked) },
       ...(settings.load().wake.enabled ? [{ label: `👂 Listen for "${(wakeword.PHRASES[settings.load().wake.phrase] || wakeword.PHRASES.cat).label}"`, type: 'checkbox', checked: !settings.load().wake.paused, click: (item) => pauseWake(!item.checked) }] : []),
       ...(dashboard.info().running ? [{ label: '🌐 Open in browser', click: () => shell.openExternal(dashboard.link()) }] : []),
@@ -686,6 +686,7 @@ ipcMain.handle('settings:save', (_event, changes) => {
     if (before.buddy.size !== next.buddy.size && buddyWin) resizeBuddy(miniChatOpen ? chatSize() : buddySize());
     createTray.refresh?.();
   }
+  if ('character' in changes || 'theme' in changes) nook.characterChanged();
   if ('nook' in changes) nook.applySettings();
   if ('discord' in changes) {
     // Restart the bot only if something it uses at login changed.
@@ -1686,7 +1687,7 @@ ipcMain.handle('buddy:clicked', () => new Promise((resolve) => {
     { label: '💬 Chat here (small)', click: () => { picked = 'mini'; } },
     { label: '⤢ Open the chat window', click: () => { picked = 'full'; } },
     { label: '⛶ Open the chat window, maximized', click: () => { picked = 'max'; } },
-    { label: '🏠 Neko\'s nook (3D room)', click: () => { picked = 'nook'; } },
+    { label: '🏠 The nook (3D room)', click: () => { picked = 'nook'; } },
     { type: 'separator' },
     { label: '💤 Unload models now', click: () => { picked = 'unload'; } },
     { label: '⚙ Change what a click does…', click: () => { picked = 'settings'; } }
@@ -1732,6 +1733,7 @@ ipcMain.handle('avatar:get', () => {
 
 function avatarChanged() {
   for (const w of [win, buddyWin]) w?.webContents.send('avatar:changed');
+  nook.characterChanged();
 }
 
 ipcMain.handle('avatar:choose', async () => {
@@ -1910,6 +1912,22 @@ function scanPack(dir) {
 }
 function readPackInfo(dir) {
   try { return JSON.parse(fs.readFileSync(path.join(dir, 'pack.json'), 'utf8')); } catch { return {}; }
+}
+
+// 🏠 The nook shows the same character as the chat windows, picked in the same order (buddy.js createBuddy):
+//   your animated pack ─► your picture ─► your SVG design ─► the drawn cat or skunk
+function nookCharacter() {
+  const pack = fs.existsSync(packDir()) ? scanPack(packDir()) : {};
+  if (pack.idle) {
+    const info = readPackInfo(packDir());
+    return { kind: 'pack', name: String(info.name || '').slice(0, 60), flip: info.flip !== false, files: pack };
+  }
+  const picture = avatarFile();
+  if (picture) return { kind: 'picture', files: { idle: picture } };
+  const s = settings.load();
+  let design = null;
+  try { design = fs.readFileSync(designFile(), 'utf8'); } catch { /* none: the built-in drawing */ }
+  return { kind: 'drawn', drawn: s.character, theme: s.theme, design };
 }
 
 let packCache = null;
@@ -2156,12 +2174,13 @@ app.whenReady().then(() => {
     }
   });
 
-  // 🏠 Neko's nook. Its objects can only run what is listed here (the words are in src/nook.js).
+  // 🏠 The nook. Its objects can only run what is listed here (the words are in src/nook.js).
   nook.configure({
     settings,
     icon: path.join(__dirname, '..', 'assets', 'icon-256.png'),
     labels: SERVICE_LABELS,
     onChange: () => createTray.refresh?.(),
+    character: nookCharacter,
     run: {
       chat: showWindow,
       settings: openSettingsTab,

@@ -1,9 +1,9 @@
-// The nook's lists: what objects can open, what Neko says, looks, frames and starting rooms.
+// The nook's lists: what objects can open, what your character says, looks, frames and starting rooms.
 // room.js builds the 3D room from these.
 
 // ---------- What an object can open ----------
 // The words here (chat, music, ...) are the only ones src/nook.js answers to.
-// icon: 8 rows of 8 pixels, written as hex. mood: what Neko acts out.
+// icon: 8 rows of 8 pixels, written as hex. mood: what the character acts out.
 export const FEATURES = {
   chat: { n: 'Chat', icon: '7e81a5818199427e', mood: 'talking' },
   models: { n: 'Models', icon: '3c7edbffffdb7e3c', mood: 'thinking' },
@@ -127,9 +127,9 @@ export const DECOS = {
 };
 export const BASES = { swirl: 'Swirls and a button', lattice: 'Iron lattice', panels: 'Wood panels', plain: 'Plain' };
 export const PRESETS = {
-  alley: { inside: 'alley', shape: 'round', frame: '#4a3127', trim: '#d9a94e', deco: 'lanterns', base: 'panels', sign: 'Neko Alley' },
+  alley: { inside: 'alley', shape: 'round', frame: '#4a3127', trim: '#d9a94e', deco: 'lanterns', base: 'panels', sign: '{who} Alley' },
   library: { inside: 'library', shape: 'gothic', frame: '#46301f', trim: '#d9a94e', deco: 'scrolls', base: 'swirl', sign: '' },
-  shop: { inside: 'library', shape: 'shop', frame: '#1f4a40', trim: '#d9a94e', deco: 'roses', base: 'lattice', sign: 'Neko Bookstore' },
+  shop: { inside: 'library', shape: 'shop', frame: '#1f4a40', trim: '#d9a94e', deco: 'roses', base: 'lattice', sign: '{who} Bookstore' },
 };
 export const FRAMES_C = {
   '#4a3127': 'brown',

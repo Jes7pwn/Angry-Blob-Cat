@@ -2,12 +2,13 @@
 //
 //   ask('open', { word: 'music' })  ─► the app opens YouTube Music (or says why not)
 //   ask('design', S)                ─► saves your design on this PC
-//   window.nook.mood({ ... })       ◄─ the app tells Neko to think, talk, dance or sleep
+//   window.nook.mood({ ... })       ◄─ the app tells your character to think, talk, dance or sleep
 //
 // Top to bottom: files, scene, objects, the room, the window edge, placing and collision,
-// Neko, the panel, views, mouse and keys, camera, controls, draw loop.
+// the character, the panel, views, mouse and keys, camera, controls, draw loop.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { load as loadCharacter, paint as paintFrame, SIZE } from './character.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
   EDGE_NAMES,
@@ -60,6 +61,7 @@ const EXTRA = {
   edgeOwn: false,
   touch: 'stop',
   snap: true,
+  who: 'app', // who lives here: your character in the app, or 'neko'
 };
 let S = { ...EXTRA, ...PRESETS.alley, size: 45, px: true, preset: 'alley', rooms: {} };
 const knownItem = (i) => i && (i.k === 'import' || i.k in NAMES || (i.e && i.k in EDGE_NAMES)) && i.f in FEATURES;
@@ -69,6 +71,21 @@ const knownItem = (i) => i && (i.k === 'import' || i.k in NAMES || (i.e && i.k i
   for (const k in S.rooms) S.rooms[k] = S.rooms[k].filter(knownItem);
   S.edge = S.edge?.filter(knownItem) || null;
 }
+let who = await (await fetch('who')).json(); // the app's character: { kind, name, ... }
+// The ready-made signs name whoever lives here: "Skunk Alley", "Cat Bookstore".
+const whoName = () =>
+  S.who === 'neko'
+    ? 'Neko'
+    : who.kind === 'drawn' && !who.design
+      ? who.drawn === 'skunk'
+        ? 'Skunk'
+        : 'Cat'
+      : /^\S{2,9}$/.test(who.name || '')
+        ? who.name
+        : 'My';
+const signText = () => S.sign.replace('{who}', whoName());
+// v0.76.0 wrote "Neko" on everyone's sign. A pack may really be Neko, so leave those alone.
+if (who.kind !== 'pack' && /^Neko (Alley|Bookstore)$/.test(S.sign)) S.sign = S.sign.replace('Neko', '{who}');
 const roomKey = () => S.inside;
 const defaults = () => (S.inside === 'alley' ? withRain(LAYOUTS.alley()) : LAYOUTS[S.inside]());
 const items = () => (S.rooms[roomKey()] ||= defaults());
@@ -253,7 +270,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 stage.prepend(renderer.domElement);
 const canvas = renderer.domElement;
-canvas.setAttribute('aria-label', 'Neko\u2019s 3D room. Walk with W A S D and press E at an object to open it.');
+canvas.setAttribute('aria-label', '3D room. Walk with W A S D and press E at an object to open it.');
 canvas.tabIndex = 0;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 200);
@@ -931,7 +948,7 @@ function buildFront() {
     const sw = Math.min(W - 0.5, 3.3),
       sh = ((sw * 72) / 512) * 1.15,
       sy = shop ? h + 0.52 : h + 0.5;
-    face(front, new THREE.MeshBasicMaterial({ map: signTex(S.sign, c, g) }), sw, sh, 0, sy, zf + 0.012);
+    face(front, new THREE.MeshBasicMaterial({ map: signTex(signText(), c, g) }), sw, sh, 0, sy, zf + 0.012);
     if (!shop)
       plate(
         rect(-sw / 2 - 0.08, sy - sh / 2 - 0.06, sw / 2 + 0.08, sy + sh / 2 + 0.06),
@@ -1384,47 +1401,75 @@ function untangle() {
   return left;
 }
 
-// ---------- Neko, a flat 16-bit sprite standing in the 3D room ----------
-const ANIM = {
-  idle: [0, 8, 3],
-  walk: [8, 14, 14],
-  happy: [22, 6, 8],
-  sleep: [28, 4, 1.5],
-  typing: [32, 4, 8],
-  thinking: [36, 4, 2],
-  reading: [40, 4, 2],
-  vibing: [44, 8, 8],
-  painting: [52, 4, 4],
-  tinkering: [56, 4, 6],
-  talking: [60, 4, 6],
-};
-const CELL = 2.75,
-  SIZE = 256,
-  ACROSS = 8; // 64 pictures of 256 x 256 pixels
-const nekoTex = new THREE.TextureLoader().load('neko256.png', () => {
-  dirty = true;
-});
-nekoTex.colorSpace = THREE.SRGBColorSpace;
-nekoTex.repeat.set(1 / ACROSS, 1 / ACROSS);
-nekoTex.anisotropy = 1;
-const nekoMat = new THREE.MeshBasicMaterial({ map: nekoTex, alphaTest: 0.5, side: THREE.DoubleSide });
+// ---------- The character: a flat 256-pixel sprite standing in the 3D room ----------
+// It is whoever you use in the app (character.js), or Neko if you pick her in Decorate.
+const bitmap = document.createElement('canvas');
+bitmap.width = bitmap.height = SIZE;
+const bitmapPen = bitmap.getContext('2d');
+const bitmapData = bitmapPen.createImageData(SIZE, SIZE);
+const heroTex = new THREE.CanvasTexture(bitmap);
+heroTex.colorSpace = THREE.SRGBColorSpace;
+heroTex.anisotropy = 1;
+heroTex.premultiplyAlpha = true;
+const heroMat = new THREE.MeshBasicMaterial({ map: heroTex, alphaTest: 0.5, side: THREE.DoubleSide });
 // Sharp pixels at any zoom: stay in the middle of each art pixel, blend only on its border.
-nekoMat.onBeforeCompile = (p) => {
+heroMat.onBeforeCompile = (p) => {
   p.fragmentShader = p.fragmentShader.replace(
     '#include <map_fragment>',
     `
-  vec2 tx = vMapUv * 2048.0, fw = max(fwidth(tx), vec2(1e-4)), md = floor(tx + .5);
-  vec2 uvS = (md + clamp((tx - md) / fw, -.5, .5)) / 2048.0;
+  vec2 tx = vMapUv * ${SIZE}.0, fw = max(fwidth(tx), vec2(1e-4)), md = floor(tx + .5);
+  vec2 uvS = (md + clamp((tx - md) / fw, -.5, .5)) / ${SIZE}.0;
   vec4 sampledDiffuseColor = textureGrad(map, uvS, dFdx(vMapUv), dFdy(vMapUv)); sampledDiffuseColor.rgb /= max(sampledDiffuseColor.a, .01); diffuseColor *= sampledDiffuseColor;`,
   );
 };
-nekoTex.premultiplyAlpha = true;
-const neko = new THREE.Mesh(planeGeo, nekoMat);
-neko.scale.set(CELL, CELL, 1);
-neko.castShadow = true;
-scene.add(neko);
+const heroMesh = new THREE.Mesh(planeGeo, heroMat);
+heroMesh.castShadow = true;
+heroMesh.visible = false;
+scene.add(heroMesh);
+let hero = null, // from character.js
+  heroTurn = 0,
+  shownFrame = null;
+async function loadHero() {
+  const turn = ++heroTurn;
+  try {
+    const now = await (await fetch('who')).json();
+    const next = await loadCharacter(S.who === 'neko' ? { kind: 'neko' } : now);
+    if (turn !== heroTurn) return next.drop();
+    hero?.drop();
+    hero = next;
+    who = now;
+    shownFrame = null;
+  } catch (err) {
+    console.warn('[nook] character:', err.message);
+    if (turn === heroTurn && !hero) hero = await loadCharacter({ kind: 'neko' }); // a broken picture: still show somebody
+  }
+  if (S.sign.includes('{who}')) {
+    buildShell();
+    sync();
+  }
+  dirty = true;
+}
+// Pick the frame for this moment. While a mood is still being prepared, the last picture stays.
+function stepHero() {
+  if (!hero) return;
+  const left = N.flip < 0,
+    m = hero.mood(N.mood === 'walk' && left ? 'walk-left' : N.mood);
+  if (!m.frames.length) return;
+  let n = 0;
+  if (!still) {
+    let t = (N.t * 1000) % m.times.reduce((a, b) => a + b, 0);
+    while (n < m.times.length - 1 && t >= m.times[n]) t -= m.times[n++];
+  }
+  if (m.frames[n] === shownFrame) return;
+  const first = !shownFrame;
+  shownFrame = m.frames[n];
+  paintFrame(m, n, bitmapData);
+  bitmapPen.putImageData(bitmapData, 0, 0);
+  heroTex.needsUpdate = true;
+  if (first) cull(); // from now on there is somebody to show
+  dirty = true;
+}
 const N = { p: new THREE.Vector3(0.2, 0, 0.6), l: 0, go: null, then: null, mood: 'idle', flip: 1, t: 0, hop: null };
-const FOOT = CELL * (206 / SIZE - 0.5);
 function setMood(m) {
   if (N.mood !== m) {
     N.mood = m;
@@ -1479,7 +1524,7 @@ function fence(p, l) {
   p.x = Math.max(-dim.w / 2 + 0.3, Math.min(dim.w / 2 - 0.3, p.x));
   p.z = Math.max(Z.c - Z.h + 0.3, Math.min(Z.c + Z.h - 0.2, p.z));
 }
-function stepNeko(dt) {
+function stepHeroWalk(dt) {
   const k = new THREE.Vector3((keys.right ? 1 : 0) - (keys.left ? 1 : 0), 0, (keys.down ? 1 : 0) - (keys.up ? 1 : 0));
   if (N.hop) {
     // jump between floors
@@ -1530,11 +1575,12 @@ function stepNeko(dt) {
     near();
   } else if (N.mood === 'walk') setMood(restMood());
 }
-// What Neko does when nobody clicks: whatever the app is doing (window.nook.mood).
+// What the character does when nobody clicks: whatever the app is doing (window.nook.mood).
 let doing = app.mood;
 const restMood = () =>
   doing.state === 'thinking' || doing.state === 'talking' ? doing.state : doing.asleep ? 'sleep' : doing.music ? 'vibing' : 'idle';
 window.nook = {
+  character: () => loadHero(), // you changed the character, its colors or its pictures in the app
   mood(m) {
     doing = m;
     if (!edit && !N.go && !N.hop) setMood(restMood());
@@ -1696,7 +1742,7 @@ function cull() {
   for (const { i, g } of live)
     g.visible = !(floors !== 'both' && !CEIL.has(i.k) && String(i.l) !== floors) && !(away && CEIL.has(i.k) && i !== sel && view === 'top');
   stage.classList.toggle('away', away);
-  neko.visible = !away || (view !== 'top' && (floors === 'both' || String(N.l) === floors));
+  heroMesh.visible = !!shownFrame && (!away || (view !== 'top' && (floors === 'both' || String(N.l) === floors)));
   grid.visible = edit && away;
   grid.position.y = upOnly ? loftY() + 0.012 : 0.012;
 }
@@ -2089,7 +2135,8 @@ function sync() {
       .forEach((b) => b.setAttribute('aria-pressed', b.dataset.c === S[DOTS[id][0]]));
     $(id + 'Any').value = S[DOTS[id][0]];
   }
-  if (document.activeElement !== $('fSign')) $('fSign').value = S.sign;
+  if (document.activeElement !== $('fSign')) $('fSign').value = signText();
+  $('fWho').value = S.who;
   $('size').value = S.size;
   $('px').checked = S.px;
   $('undo').disabled = !undo.length;
@@ -2115,7 +2162,7 @@ function rebuild(keepView) {
   dirty = true;
   save();
 }
-// Change the window edge. A new inside also sends Neko back to the front.
+// Change the window edge. A new inside also sends the character back to the front.
 function design(o, preset = '') {
   const inside = o.inside && o.inside !== S.inside;
   Object.assign(S, o, { preset });
@@ -2176,6 +2223,12 @@ $('fSign').addEventListener('input', (e) => {
   if (!typing++) mark();
   design({ sign: e.target.value.trim().slice(0, 22) });
 });
+$('fWho').addEventListener('change', (e) => {
+  mark();
+  S.who = e.target.value;
+  save();
+  loadHero();
+});
 $('size').addEventListener('pointerdown', () => mark());
 $('size').addEventListener('input', (e) => {
   S.size = +e.target.value;
@@ -2216,8 +2269,10 @@ addEventListener(
 $('undo').addEventListener('click', () => {
   const u = undo.pop();
   if (!u) return;
-  const was = S.inside;
+  const was = S.inside,
+    lived = S.who;
   S = { ...JSON.parse(u), px: S.px };
+  if (lived !== S.who) loadHero();
   sel = null;
   select(null);
   if (was !== S.inside) home();
@@ -2557,17 +2612,19 @@ controls.addEventListener('change', () => {
   if (view !== 'front') cull();
 });
 function draw() {
-  const a = ANIM[N.mood],
-    n = still ? 0 : Math.floor(N.t * a[2]) % a[1];
-  const f = a[0] + n;
-  nekoTex.offset.set((f % ACROSS) / ACROSS, 1 - (Math.floor(f / ACROSS) + 1) / ACROSS);
-  neko.position.set(N.p.x, N.p.y + FOOT, N.p.z);
-  neko.rotation.y = homeView ? 0 : controls.getAzimuthalAngle();
-  neko.scale.x = CELL * N.flip;
+  if (hero) {
+    const walking = N.mood === 'walk',
+      k = hero.scale,
+      flip = hero.mirror(walking && N.flip < 0 ? 'walk-left' : N.mood, N.flip < 0) ? -1 : 1,
+      hop = walking && !still && !hero.walks('walk') ? Math.abs(Math.sin(N.t * 9)) * 0.12 : 0; // no walk pictures: little hops
+    heroMesh.scale.set(k * flip, k, 1);
+    heroMesh.rotation.y = homeView ? 0 : controls.getAzimuthalAngle();
+    heroMesh.position.set(N.p.x, N.p.y - hero.foot * k + hop, N.p.z);
+    heroMesh.translateX(hero.middle * k * flip);
+  }
   renderer.render(scene, camera);
 }
-let usedNow = new Set(),
-  pic = -1;
+let usedNow = new Set();
 setInterval(() => {
   usedNow = usedFiles();
 }, 700);
@@ -2580,7 +2637,7 @@ function tick(now) {
   const t = acc;
   acc = 0;
   N.t += t;
-  stepNeko(t);
+  stepHeroWalk(t);
   for (const id of usedNow) assets.get(id)?.step?.(now);
   if (homeView) lookIn();
   else controls.update();
@@ -2590,12 +2647,7 @@ function tick(now) {
         g.userData.spin.rotation.y += t * (g.userData.spinY ? 1 : 3);
         dirty = true;
       }
-  const a = ANIM[N.mood],
-    f = a[0] + (still ? 0 : Math.floor(N.t * a[2]) % a[1]);
-  if (f !== pic) {
-    pic = f;
-    dirty = true;
-  }
+  stepHero();
   if (dirty) {
     dirty = false;
     draw();
@@ -2624,5 +2676,16 @@ document.fonts?.load('64px "Jersey 10"').then(() => {
   buildFront();
   dirty = true;
 });
+loadHero();
 requestAnimationFrame(tick);
-Object.assign(window.nook, { neko: N, items, visit, select, setView, setEdit, live: () => live }); // for the tests
+Object.assign(window.nook, {
+  walker: N,
+  who: () => who,
+  picture: () => (shownFrame ? bitmap : null),
+  items,
+  visit,
+  select,
+  setView,
+  setEdit,
+  live: () => live,
+}); // for the tests

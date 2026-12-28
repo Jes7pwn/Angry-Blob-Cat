@@ -1,4 +1,4 @@
-# Neko nook templates
+# Nook templates
 
 **Quick tip:** put the template on its own layer, draw under it, and hide the template before you save.
 
@@ -25,8 +25,8 @@
 | chalkboard.png | 1030 x 680 | Chalkboard: Picture inside |
 | easel.png | 740 x 600 | Easel: Picture inside |
 | cut-out-character-or-prop.png | 512 x 768 | Add your file, Place it, Standing |
-| character-one-frame.png | 256 x 256 | Not used yet: other characters come later |
-| character-sheet.png | 2048 x 2048 | Not used yet: other characters come later |
+| character-one-frame.png | 256 x 256 | Your own character: draw on it, name it idle.png, then load it in the app under Settings, Theme |
+| character-sheet.png | 2048 x 2048 | Not used yet: the app takes one animated picture per mood instead of a sheet |
 | object-3d-starter.glb | about 1 unit | Add your file |
 | edge-3d-starter.glb | about 1 unit | Add your file to the edge |
 

@@ -120,7 +120,7 @@ const DEFAULTS = {
   },                     // 📎 button in the floating cat's mini chat
   buddy: { focus: false, sleepAfter: 3, idleMoods: true, reactions: true, size: 1, clickAction: 'ask' }, // size: floating buddy scale, 0.75-4
   // clickAction: what clicking the floating buddy does: 'ask' (a small menu) | 'mini' | 'full' | 'max' (chat window maximized)
-  // 🏠 Neko's nook (src/nook.js): open = it was showing, so show it at the next start; onTop = stay in front of other windows;
+  // 🏠 The nook (src/nook.js): open = it was showing, so show it at the next start; onTop = stay in front of other windows;
   // height in pixels; x, y = its place (null = bottom right). The room itself is in nook\design.json.
   nook: { open: false, onTop: false, height: 760, x: null, y: null },
   // 👀 The model that looks at pictures you attach (gpt-oss can't see). '' = off,

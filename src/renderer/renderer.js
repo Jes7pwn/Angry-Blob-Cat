@@ -1511,7 +1511,7 @@ $('deleteChats').addEventListener('click', async () => {
 });
 $('openSettings').addEventListener('click', openSettings);
 // The buddy's click menu → "⚙ Change what a click does…"
-// 🏠 An object in Neko's nook puts a start in the chat box. What you were typing is never replaced.
+// 🏠 An object in the nook puts a start in the chat box. What you were typing is never replaced.
 window.assistant.onPrefill((text) => {
   if (!inputEl.value.trim()) {
     inputEl.value = text;

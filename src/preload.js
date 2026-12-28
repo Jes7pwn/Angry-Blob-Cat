@@ -49,7 +49,7 @@ contextBridge.exposeInMainWorld('assistant', {
   onModelsChanged: (callback) => ipcRenderer.on('models:changed', (_event, st) => callback(st)),
   // 🐱 Clicking the floating buddy: main.js asks (or follows the setting). Returns 'mini' or ''.
   buddyClicked: () => ipcRenderer.invoke('buddy:clicked'),
-  // 🏠 Neko's nook, and the text an object there puts in the chat box
+  // 🏠 The nook, and the text an object there puts in the chat box
   openNook: () => ipcRenderer.invoke('nook:open'),
   onPrefill: (callback) => ipcRenderer.on('chat:prefill', (_event, text) => callback(text)),
   onOpenSettings: (callback) => ipcRenderer.on('settings:open', (_event, tab) => callback(tab)),
