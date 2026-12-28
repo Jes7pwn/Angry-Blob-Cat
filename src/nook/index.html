@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Neko's nook</title>
+  <link rel="stylesheet" href="nook.css" />
+  <script type="importmap">{"imports":{"three":"../../three/build/three.module.js","three/addons/":"../../addons/"}}</script>
+  <script type="module" src="room.js"></script>
+</head>
+<body>
+  <!-- 🏠 Neko's nook: src/nook.js opens this page, room.js runs it. #stage is the nook, #panel shows while decorating. -->
+  <main id="stage">
+    <div id="load">Building the nook…</div>
+    <div id="slot"></div>
+    <button id="center" hidden>Center view</button>
+    <div id="say" role="status" hidden><span id="sayIcon"></span><b id="sayName"></b><p id="sayText"></p><p id="sayNote"></p></div>
+    <p id="hint"></p>
+    <nav id="bar" aria-label="Nook">
+      <button id="grab" title="Drag to move the nook. You can also drag the room itself.">Move</button>
+      <button id="decorate" title="Move objects, change the window, add your own files">Decorate</button>
+      <button id="hide" title="Hide the nook. Open it again from the tray menu.">Hide</button>
+    </nav>
+  </main>
+
+  <aside id="panel" hidden>
+    <header class="row">
+      <h1>Decorate</h1>
+      <span class="grow"></span>
+      <button id="undo" disabled>Undo</button>
+      <button id="done" class="main">Done</button>
+    </header>
+    <p class="tip"><b>Quick tip:</b> drag anything in the room or on the edge. Click it to change it.</p>
+    <p id="note" role="status"></p>
+
+    <section>
+      <h2>View</h2>
+      <div class="row">
+        <button data-view="front">Front</button><button data-view="iso">Isometric</button><button data-view="top">Top</button>
+        <button id="panView" aria-pressed="false">Move view</button>
+      </div>
+      <label for="floors">Show <select id="floors"><option value="both">Both floors</option><option value="0">Downstairs</option><option value="1">Upstairs</option></select></label>
+      <label for="touch">When objects touch <select id="touch"><option value="stop">Stop</option><option value="push">Push the other one</option><option value="free">Overlap freely</option></select></label>
+      <div class="row"><label for="snap"><input id="snap" type="checkbox" /> Snap to grid</label><button id="apart">Separate overlaps</button></div>
+    </section>
+
+    <section id="props" class="picked" hidden>
+      <h2 id="pName"></h2>
+      <label for="pOpens">Opens <select id="pOpens"></select></label>
+      <label for="pSwap">Swap for <select id="pSwap"></select></label>
+      <label for="pAll" id="pAllRow"><input id="pAll" type="checkbox" /> Swap every piece like this</label>
+      <label for="pIn" id="pInRow">Picture inside <select id="pIn"></select></label>
+      <label for="pHow" id="pHowRow">Place it <select id="pHow"><option value="wall">On the wall</option><option value="stand">Standing on the floor</option></select></label>
+      <label for="pSize">Size <input type="range" id="pSize" min="0.3" max="2.5" step="0.05" /></label>
+      <label for="pLift" id="pLiftRow">Height <input type="range" id="pLift" min="-1.5" max="2.5" step="0.05" /></label>
+      <label for="pFloor" id="pFloorRow">Floor <select id="pFloor"><option value="0">Downstairs</option><option value="1">Upstairs</option></select></label>
+      <div id="pColorRow" class="row">Color <span id="pColor" class="dots"></span></div>
+      <div class="row"><button id="pTurn">Turn</button><button id="pFlip">Flip</button><button id="pCopy">Copy</button><button id="pDel">Remove</button></div>
+    </section>
+
+    <section id="pick">
+      <h2>Add something</h2>
+      <select id="add" aria-label="Add an object to the room"><option value="">Add an object to the room…</option></select>
+      <select id="addFile" aria-label="Add your file to the room"></select>
+      <select id="addEdge" aria-label="Add an edge piece"><option value="">Add an edge piece…</option></select>
+      <select id="addEdgeFile" aria-label="Add your file to the edge"></select>
+    </section>
+
+    <section>
+      <h2>Design the window</h2>
+      <div class="row"><button data-preset="library">Old library</button><button data-preset="shop">Green bookshop</button><button data-preset="alley">Brick alley</button></div>
+      <label for="fShape">Shape <select id="fShape"></select></label>
+      <label for="fInside">Inside <select id="fInside"></select></label>
+      <label for="fDeco">Edges <select id="fDeco"></select></label>
+      <label for="fBase">Bottom <select id="fBase"></select></label>
+      <div class="row">Frame <span id="fColor" class="dots"></span><input type="color" id="fColorAny" aria-label="Any frame color" /></div>
+      <div class="row">Trim <span id="fTrim" class="dots"></span><input type="color" id="fTrimAny" aria-label="Any trim color" /></div>
+      <label for="fPaper">Wallpaper <select id="fPaper"></select></label>
+      <div id="paperMore" hidden>
+        <label for="fPaperOn">Put it on <select id="fPaperOn"><option value="back">Back wall</option><option value="all">All walls</option></select></label>
+        <label for="fPaperFit">Fit <select id="fPaperFit"><option value="cover">Fill the wall</option><option value="tile">Repeat as tiles</option></select></label>
+      </div>
+      <label for="fSkin">Frame picture <select id="fSkin"></select></label>
+      <label for="fSee"><input id="fSee" type="checkbox" /> See-through back wall (your desktop shows in the room)</label>
+      <label for="fSign">Name sign <input type="text" id="fSign" maxlength="22" placeholder="No sign" autocomplete="off" /></label>
+      <label for="size">Room width <input id="size" type="range" min="0" max="100" /></label>
+      <label for="tall">Size on screen <input id="tall" type="range" step="20" /></label>
+      <label for="px"><input id="px" type="checkbox" /> Pixel look</label>
+      <div><button id="reset">Start this room over</button></div>
+    </section>
+
+    <section>
+      <h2>Your files and templates</h2>
+      <p>Templates show the exact size to draw. GIFs are fully clear or fully solid. Animated WebP and WebM also keep soft edges.</p>
+      <div class="row"><button id="openTemplates">Open templates</button><button id="openFolder">Open my nook folder</button></div>
+    </section>
+
+    <section>
+      <h2>What each object opens</h2>
+      <div id="chips"></div>
+    </section>
+    <input id="file" type="file" hidden />
+  </aside>
+</body>
+</html>

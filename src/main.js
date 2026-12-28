@@ -87,6 +87,7 @@ const gpuReset = require('./local/gpu-reset');
 const learn = require('./learn');
 const video = require('./video');
 const preview3d = require('./preview3d');
+const nook = require('./nook');
 const pagepreview = require('./pagepreview');
 const blender = require('./local/blender');
 const meshy = require('./meshy');
@@ -480,6 +481,7 @@ function setBuddyState(state, label = '', tool = '') {
   }
   // 🎮 Discord Rich Presence shows it on your profile too.
   presence.update({ state, label, music: state === 'idle' ? nowPlaying : '' });
+  nook.react({ state }); // 🏠 and so does Neko in the nook
 }
 
 function showWindow() {
@@ -507,6 +509,7 @@ function createTray() {
   const buildMenu = () => tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'Show Angry Blob Cat', click: showWindow },
+      { label: '🏠 Neko\'s nook', type: 'checkbox', checked: nook.isOpen(), click: () => nook.toggle() },
       { label: '🎯 Focus mode (hold still)', type: 'checkbox', checked: !!settings.load().buddy.focus, click: (item) => setFocusMode(item.checked) },
       ...(settings.load().wake.enabled ? [{ label: `👂 Listen for "${(wakeword.PHRASES[settings.load().wake.phrase] || wakeword.PHRASES.cat).label}"`, type: 'checkbox', checked: !settings.load().wake.paused, click: (item) => pauseWake(!item.checked) }] : []),
       ...(dashboard.info().running ? [{ label: '🌐 Open in browser', click: () => shell.openExternal(dashboard.link()) }] : []),
@@ -554,6 +557,7 @@ ipcMain.handle('usage:get', async () => lastUsage || refreshUsage().then(() => l
 // 💤 Unload every model now (tray, chip, Settings). They load again on the next message.
 async function unloadNow() {
   await localAi.unloadAll(settings.load(), { force: true, why: 'you clicked Unload' }).catch(() => {});
+  nook.react({ asleep: true });
   setTimeout(refreshUsage, 1500);
   return { ok: true };
 }
@@ -682,6 +686,7 @@ ipcMain.handle('settings:save', (_event, changes) => {
     if (before.buddy.size !== next.buddy.size && buddyWin) resizeBuddy(miniChatOpen ? chatSize() : buddySize());
     createTray.refresh?.();
   }
+  if ('nook' in changes) nook.applySettings();
   if ('discord' in changes) {
     // Restart the bot only if something it uses at login changed.
     const key = (d) => JSON.stringify([d.enabled, d.ownerId]);
@@ -1670,6 +1675,8 @@ function openBigChat(maximized) {
   if (maximized && !win.isMaximized()) win.maximize();
   else if (!maximized && win.isMaximized()) win.unmaximize();
 }
+function openSettingsTab(tab) { showWindow(); win.webContents.send('settings:open', tab); }
+ipcMain.handle('nook:open', () => nook.show());
 ipcMain.handle('buddy:clicked', () => new Promise((resolve) => {
   const how = settings.load().buddy.clickAction || 'ask';
   if (how === 'mini') return resolve('mini');
@@ -1679,6 +1686,7 @@ ipcMain.handle('buddy:clicked', () => new Promise((resolve) => {
     { label: '💬 Chat here (small)', click: () => { picked = 'mini'; } },
     { label: '⤢ Open the chat window', click: () => { picked = 'full'; } },
     { label: '⛶ Open the chat window, maximized', click: () => { picked = 'max'; } },
+    { label: '🏠 Neko\'s nook (3D room)', click: () => { picked = 'nook'; } },
     { type: 'separator' },
     { label: '💤 Unload models now', click: () => { picked = 'unload'; } },
     { label: '⚙ Change what a click does…', click: () => { picked = 'settings'; } }
@@ -1686,7 +1694,8 @@ ipcMain.handle('buddy:clicked', () => new Promise((resolve) => {
   menu.popup({ window: buddyWin, callback: () => {
     if (picked === 'full' || picked === 'max') openBigChat(picked === 'max');
     if (picked === 'unload') unloadNow();
-    if (picked === 'settings') { showWindow(); win.webContents.send('settings:open', 'general'); }
+    if (picked === 'nook') nook.show();
+    if (picked === 'settings') openSettingsTab('general');
     resolve(picked === 'mini' ? 'mini' : '');
   } });
 }));
@@ -2143,6 +2152,22 @@ app.whenReady().then(() => {
       for (const w of [win, buddyWin]) if (w && !w.isDestroyed()) w.webContents.send('music:state', st);
       nowPlaying = st.playing && st.title ? `${st.title}${st.artist ? ` · ${st.artist}` : ''}` : '';
       presence.update({ state: 'idle', label: '', music: nowPlaying });
+      nook.react({ music: !!st.playing });
+    }
+  });
+
+  // 🏠 Neko's nook. Its objects can only run what is listed here (the words are in src/nook.js).
+  nook.configure({
+    settings,
+    icon: path.join(__dirname, '..', 'assets', 'icon-256.png'),
+    labels: SERVICE_LABELS,
+    onChange: () => createTray.refresh?.(),
+    run: {
+      chat: showWindow,
+      settings: openSettingsTab,
+      ask: (text) => { showWindow(); win.webContents.send('chat:prefill', text); },
+      music: () => music.show(),
+      rest: () => unloadNow()
     }
   });
 
@@ -2189,7 +2214,7 @@ app.whenReady().then(() => {
     attachments,
     // Hide the cat's windows for a screenshot, then put back what was showing.
     hideWindows: async () => {
-      const shown = [win, buddyWin].filter((w) => w && !w.isDestroyed() && w.isVisible());
+      const shown = [win, buddyWin, nook.window()].filter((w) => w && !w.isDestroyed() && w.isVisible());
       const focused = win && win.isFocused();
       // 🐧 Linux can't make a window see-through this way, so there we really hide them.
       if (linux.isLinux) {
@@ -2251,6 +2276,7 @@ app.whenReady().then(() => {
     presence.restart().catch(() => {});
   }, 3000);
   createTray();
+  if (settings.load().nook.open) safely('nook', () => nook.show()); // it was open last time
   refreshUsage();
   scheduleRoam();
   registerHotkey(settings.load().hotkey);

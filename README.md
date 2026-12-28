@@ -50,7 +50,7 @@ That's it. The cat starts llama.cpp for you, and the memory-search model (Embedd
 5. [Everyday use](#everyday-use): chat, buddy, RAM/VRAM readout, moods, characters
 6. [Settings at a glance](#settings-at-a-glance)
 7. **The brain:** [🦙 Local AI and the Models tab](#-local-ai-llamacpp-and-the-models-tab) · [🧩 Model extras](#-model-extras-main--second-model-quick-model-other-servers-claude) · [🧠 Memory & speed](#-memory--speed) · [📎 Attachments & vision](#-attachments-files-pdfs-pictures)
-8. **3D:** [🧊 3D previews](#-3d-previews) · [🧱 Blender and Meshy](#-blender-and-meshy-ai)
+8. **3D:** [🧊 3D previews](#-3d-previews) · [🧱 Blender and Meshy](#-blender-and-meshy-ai) · [🏠 Neko's nook](#-nekos-nook-a-3d-room-on-your-desktop)
 9. **Connect things:** [🧩 Outside tools (MCP)](#-outside-tools-mcp) · [📓 Obsidian](#-obsidian-notes-and-to-dos) · [📧 Google](#-google-gmail-calendar-tasks-drive) · [🌐 Web](#-web-search-pages-weather-news) · [🎵 YouTube Music](#-youtube-music) · [💬 Discord](#-discord) · [🌐 Browser dashboard](#-browser-dashboard)
 10. **Your PC:** [💻 PC files](#-pc-tools) · [🧑‍💻 Code, Python, GitHub](#-code-tools) · [👀 Desk](#-desk-screen-clipboard-apps-media-reminders) · [🤖 Computer control](#-computer-control) · [📈 System, network & GPU reset](#-system-network-and-gpu-reset)
 11. **Make things:** [🎨 Images & 🎬 videos](#-images-draw-pictures-with-comfyui) · [🧮 Learn](#-learn-calculator-formulas-flashcards)
@@ -163,6 +163,7 @@ flowchart TB
 | 🐱 | Floating buddy that roams when idle; click it for a small or big chat | **–** button |
 | 😺 | Moods: sleeps, yawns, purrs, gets dizzy, wears props while using tools | Pet it with the mouse |
 | 🎞️ | Your own drawn or animated character | Settings → Theme |
+| 🏠 | Neko's nook: a 3D room on your desktop whose objects open the app's features | Tray menu → 🏠 Neko's nook |
 | 🗣️ | Animal-babble voice, real Windows voices, or your own Piper voice, 🎤 dictation | 🔇 / 🎤 buttons |
 | 🔊 | Voice lines: your own clips ("Mrrp", a purr) for moods and inside spoken answers | Settings → Sounds & Voice |
 | ✨ | Themes, fonts, bubble styles, glass, background picture | Settings → Theme |
@@ -883,6 +884,44 @@ Everything is saved in **Documents\Angry Blob Cat 3D** (📁 Open 3D folder in S
 Safety: a Blender script is Python running as you, so every `blender_run` asks Yes/No and shows the whole script, with a 3-minute limit. Files come only from your allowed PC folders or the 3D folder. Meshy is off until you save a key, and each new model asks first because it spends credits; your prompt or picture is sent to Meshy.
 
 **Prefer no code?** Meshy also has a remote MCP server. Add it to [mcp.json](#-outside-tools-mcp): `"meshy": { "url": "https://mcp.meshy.ai/mcp", "headers": { "Authorization": "Bearer msy_…" } }`.
+
+---
+
+## 🏠 Neko's nook (a 3D room on your desktop)
+
+> **Quick tip:** right-click the tray icon → **🏠 Neko's nook**, then click the jukebox. Neko walks to it and your music opens.
+
+<img src="docs/images/nook.png" width="330" alt="Neko's nook: a brick alley room behind a round arch, with a jukebox, desk, easel, shelves and Neko standing inside">
+
+```
+ you click the jukebox ─► Neko walks to it ─► the room says one word: "music"
+                                                     │
+                          not on the app's list? ◄───┤
+                              nothing happens        ▼
+                          switched off? ─► Settings opens     on? ─► YouTube Music opens
+```
+
+1. **Open it:** tray menu, the buddy's click menu, or ⚙ Settings → General → 🏠 Neko's nook. If it was open when you quit, it opens again next time.
+2. **Move it:** drag the nook anywhere. **Ctrl + mouse wheel** makes it bigger or smaller.
+3. **Use it:** click an object. Some open a window (chat, music, Settings). Others put a start in the chat box, like *"Search the web for "*, and you finish it. Nothing is sent by itself.
+4. **Change it:** move the mouse over the nook and press **Decorate**.
+   - Drag objects and edge pieces. Click one to turn, resize, recolor, copy, swap or remove it, or to choose what it opens.
+   - **Isometric** and **Top** help you place things. **Move view** or right-drag slides the view.
+   - **When objects touch:** Stop, Push or Overlap. This only matters while decorating.
+   - Pick the frame's shape, colors, edges and sign, the wallpaper, or a see-through back wall.
+5. **Add your own files:** choose **Upload…** in any list. PNG, JPG, WebP, GIF, AVIF, MP4, WebM and .glb, up to 64 MB each.
+   - A GIF pixel is fully clear or fully solid. Animated WebP and WebM (VP9) also keep soft, half-clear edges.
+   - **Open templates** gives you pictures with the right sizes to draw on, two .glb starters and a guide.
+
+Neko copies what the app is doing: she thinks and talks with the chat, dances while YouTube Music plays, and naps after you unload the model.
+
+### Extras
+
+- **Safe by design:** the room has no internet, no Node.js and no way to call the app, except a short list of requests. An imported 3D model can't run anything.
+- **Where it's kept:** `%APPDATA%\desktop-assistant\nook` (`design.json`, `files`, `templates`), as normal files.
+- The clear strip around the frame (for the glow and hanging pieces) catches mouse clicks, so it can cover part of a desktop icon.
+- It draws on the graphics chip you chose for 🧊 3D previews, and draws nothing while hidden.
+- Not there yet: other characters, a back view of Neko, and objects that run one of your ⚡ Actions.
 
 ---
 
@@ -1633,7 +1672,7 @@ flowchart LR
 6. File tools stay inside the folders you allowed. Paths that try to escape are refused.
 7. Edited files are backed up first to `%APPDATA%\desktop-assistant\backups`.
 8. **Keys and sign-ins are encrypted** (v0.74) with Windows' own protection, never in `settings.json`: Google, GitHub, Discord, Claude, Meshy, Brave Search, other AI servers, keys in `mcp.json`, the dashboard link, and the YouTube Music sign-in. Older readable copies are locked and deleted at the first start.
-   - **Still readable:** your chats, attached files, reminders, file backups and `memory-index.json` (pieces of your notes). So don't paste a key into the chat.
+   - **Still readable:** your chats, attached files, reminders, file backups, your nook design and the pictures you add to it, and `memory-index.json` (pieces of your notes). So don't paste a key into the chat.
    - **What encryption can't stop:** a harmful program running under your own Windows login.
 9. Answers are cleaned (DOMPurify) before they're shown, so a web page can't run scripts in the app. What tools and MCP servers return is treated as information, never as orders.
 
@@ -1770,6 +1809,7 @@ flowchart TB
 | `src/video.js` | 🎬 Videos/GIFs with Wan 2.2 in ComfyUI (picture → video, words → video) |
 | `src/learn.js` | 🧮 Calculator (mathjs), currency, 🃏 spaced-repetition flashcards |
 | `src/preview3d.js` + `src/preview3d/` | 🧊 3D preview windows: locked-down `abc3d://` window, three.js viewer, scene code and 3D files |
+| `src/nook.js` + `src/nook/` | 🏠 Neko's nook: the see-through window, the list of what objects may open, saved designs and files; the 3D room page |
 | `src/pagepreview.js` + `src/preview3d/page*` | 🌐 Live web pages in a locked iframe: runs the model's page, collects its errors and speed, edits it |
 | `src/local/blender.js` + `src/local/blender-runner.py` | 🧱 Hidden Blender: finds blender.exe, runs scripts on the workshop .blend, exports .glb for the viewer |
 | `src/meshy.js` | ☁️ Meshy AI: text/picture to 3D, waits for the job, downloads the .glb into the 3D folder |

@@ -72,9 +72,10 @@ const windows = [];                 // open preview windows, oldest first
 const fileTokens = new Map();       // token -> folder of a file the cat was asked to open
 const saveTokens = new Map();       // token -> where ✥ moved objects are saved (Blender workshop)
 const MAX_EDIT_BYTES = 512 * 1024;
-let handlerReady = false;
-const areas = new Map();            // abc3d://app/<area>/... pages another file serves (src/pagepreview.js)
-function serveArea(name, fn) { areas.set(name, fn); } // fn(['rest', 'of', 'path']) -> Response
+const readySessions = new Set();
+const areas = new Map();            // abc3d://app/<area>/... pages another file serves (src/pagepreview.js, src/nook.js)
+// fn(['rest', 'of', 'path'], request) -> Response. asks: true = it also answers POST.
+function serveArea(name, fn, { asks = false } = {}) { areas.set(name, { fn, asks }); }
 
 function configure(options) { ctx = { ...ctx, ...options }; }
 
@@ -225,10 +226,11 @@ async function handleEdits(token, text) {
   }
 }
 
-function previewSession() {
-  const ses = session.fromPartition(PARTITION);
-  if (handlerReady) return ses;
-  handlerReady = true;
+// partition: a window's own storage, so the 3D previews and Neko's nook can't see each other's.
+function lockedSession(partition = PARTITION) {
+  const ses = session.fromPartition(partition);
+  if (readySessions.has(partition)) return ses;
+  readySessions.add(partition);
   ses.protocol.handle(SCHEME, async (request) => {
     const url = new URL(request.url);
     const edits = url.host === 'app' && /^\/edits\/([0-9a-f]{24})$/.exec(url.pathname);
@@ -241,8 +243,8 @@ function previewSession() {
       return new Response(page.html, { headers: { 'content-type': MIME['.html'], 'content-security-policy': page.csp } });
     }
     const [area, ...rest] = url.host === 'app' ? url.pathname.split('/').filter(Boolean).map((x) => decodeURIComponent(x)) : [];
-    if (areas.has(area) && request.method === 'GET') {
-      try { return await areas.get(area)(rest); } catch { return new Response('Not found', { status: 404 }); }
+    if (areas.has(area) && (request.method === 'GET' || areas.get(area).asks)) {
+      try { return await areas.get(area).fn(rest, request); } catch { return new Response('Not found', { status: 404 }); }
     }
     const file = resolveRequest(request.url);
     if (!file) return new Response('Not allowed', { status: 403 });
@@ -268,33 +270,20 @@ function previewSession() {
 
 // ---------- The window ----------
 
-// live: a page that animates by itself, so keep its real speed when it's behind another window.
-function openWindow(title, { icon = '🧊', live = false } = {}) {
-  while (windows.length >= MAX_WINDOWS) {
-    const old = windows.shift();
-    if (old && !old.isDestroyed()) old.close();
-  }
+// A window that can't reach Node.js, the internet, other pages or the app's own functions.
+function lockedWindow(partition, options, webPreferences = {}) {
   const w = new BrowserWindow({
-    width: 900,
-    height: 680,
-    minWidth: 360,
-    minHeight: 280,
-    title: `${icon} ${title} · Angry Blob Cat`,
-    icon: ctx.icon,
-    autoHideMenuBar: true,
-    backgroundColor: '#15161c',
+    ...options,
     webPreferences: {
-      session: previewSession(),
+      session: lockedSession(partition),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
       webSecurity: true,
-      backgroundThrottling: !live,
-      spellcheck: false
+      spellcheck: false,
+      ...webPreferences
     }
   });
-  windows.push(w);
-  w.on('closed', () => { const i = windows.indexOf(w); if (i >= 0) windows.splice(i, 1); });
   w.on('page-title-updated', (e) => e.preventDefault()); // keep our title
   // The page can't open other windows or go anywhere else. Web links open in your browser.
   w.webContents.setWindowOpenHandler(({ url }) => {
@@ -302,6 +291,27 @@ function openWindow(title, { icon = '🧊', live = false } = {}) {
     return { action: 'deny' };
   });
   w.webContents.on('will-navigate', (e) => e.preventDefault());
+  return w;
+}
+
+// live: a page that animates by itself, so keep its real speed when it's behind another window.
+function openWindow(title, { icon = '🧊', live = false } = {}) {
+  while (windows.length >= MAX_WINDOWS) {
+    const old = windows.shift();
+    if (old && !old.isDestroyed()) old.close();
+  }
+  const w = lockedWindow(PARTITION, {
+    width: 900,
+    height: 680,
+    minWidth: 360,
+    minHeight: 280,
+    title: `${icon} ${title} · Angry Blob Cat`,
+    icon: ctx.icon,
+    autoHideMenuBar: true,
+    backgroundColor: '#15161c'
+  }, { backgroundThrottling: !live });
+  windows.push(w);
+  w.on('closed', () => { const i = windows.indexOf(w); if (i >= 0) windows.splice(i, 1); });
   // Keep the page's own error lines, so a failure can say what went wrong.
   w.pageProblems = [];
   w.webContents.on('console-message', (e, level, message) => {
@@ -414,4 +424,4 @@ function closeAll() {
   return 'Closed every preview window.';
 }
 
-module.exports = { serveArea, openWindow, loadPage, inPage, configure, checkFile, registerScheme, applyGpuChoice, setWindowsGpuPreference, windowsGpuValue, normalizeGpu, showScene, showFile, closeAll, cleanCode, handleEdits, _saveTokens: saveTokens, resolveRequest, contentPolicy, FORMATS, SCHEME };
+module.exports = { serveArea, lockedWindow, openWindow, loadPage, inPage, configure, checkFile, registerScheme, applyGpuChoice, setWindowsGpuPreference, windowsGpuValue, normalizeGpu, showScene, showFile, closeAll, cleanCode, handleEdits, _saveTokens: saveTokens, resolveRequest, contentPolicy, FORMATS, SCHEME };
