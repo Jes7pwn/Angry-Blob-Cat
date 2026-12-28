@@ -415,7 +415,7 @@ async function send(item) {
     return;
   }
   // 💭 "/think" / "/nothink" switch thinking on/off ("/think high" picks a level).
-  const thinkCmd = /^\/(nothink|think)(?:\s+(off|low|medium|high|xhigh|default))?$/i.exec(text);
+  const thinkCmd = /^\/(nothink|think)(?:\s+(off|low|medium|high|xhigh|default|auto))?$/i.exec(text);
   if (thinkCmd) {
     clearBox();
     const s = await window.assistant.getSettings();
@@ -427,7 +427,9 @@ async function send(item) {
     if ($('thinking')) $('thinking').value = level;
     addBubble('assistant', level === 'off'
       ? '⚡ Thinking off. I answer right away now (faster, a bit less careful). Type /think to turn it back on.'
-      : `💭 Thinking on (${level}). Slower, more careful answers. Type /nothink to switch it off.`);
+      : level === 'auto'
+        ? '💭 Thinking on Auto. Quick for easy messages, slow and careful for hard ones. Type /think low to choose yourself.'
+        : `💭 Thinking on (${level}). Slower, more careful answers. Type /nothink to switch it off.`);
     return;
   }
   // ⚡ "/short", "/caveman", "/normal" switch the reply style.

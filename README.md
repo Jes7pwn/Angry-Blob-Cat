@@ -730,6 +730,16 @@ every message the model gets ONE text:
    ```
    /nothink ──► answers right away ⚡      /think ──► thinks first, then answers 💭
    ```
+
+   **Auto (v0.79, off unless you pick it):** type **`/think auto`** and the cat picks a level for each message. Any other level you choose always wins.
+
+   ```
+   "thanks!"          ──► off   answers right away
+   "play some lofi"   ──► low   a quick think
+   "debug this code"  ──► high  slow and careful
+   ```
+
+   It works by looking for certain words, code and long messages, so it can guess wrong. It never uses *Extra high* by itself. It picks levels for Qwen3, Qwen4, gpt-oss and DeepSeek running on this PC; other local models get Low. Cloud services keep their own setting. If you typed a `--reasoning` flag in Extra flags, that flag decides.
 6. **Reply style:** *Normal*, *Short* (1-3 sentences) or *Caveman* ("Me fix bug. Bug gone."). Fewer words means the answer finishes sooner, because the model writes one word at a time. Code, paths and numbers stay complete. Switch it quickly by typing **`/short`**, **`/caveman`** or **`/normal`** in the chat.
 7. **Run the chat model on** (in 🦙 Models): where the chat model lives while it answers.
 
@@ -1855,6 +1865,7 @@ flowchart TB
 | `src/cloud.js` | ☁️ OpenAI, Gemini, OpenRouter, Mistral, DeepSeek, Groq and Grok: their addresses, model lists, message shapes and errors |
 | `src/providers.js` | 🧩 One interface for llama.cpp, OpenAI-compatible servers and optional ☁️ cloud models; quick model routing; rescues tool calls written as text |
 | `src/toolpick.js` | ⚡ Picks which services' tools to send with each message (`tools_enable` for the rest) |
+| `src/thinkpick.js` | 💭 Auto thinking: picks a level for each message |
 | `src/timecap.js` | ⏱️ Time limit for one answer (paused during Yes/No), and unsticking a hung tool |
 | `src/fitchat.js` | ✂️ Cuts a long chat to the model's Context size, and learns the real size from llama.cpp |
 | `src/toolargs.js` | 🧾 Checks a tool's inputs before the tool or its Yes/No pop-up |
