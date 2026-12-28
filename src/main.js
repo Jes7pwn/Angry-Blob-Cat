@@ -51,6 +51,7 @@ const modelSlots = require('./model-slots'); // ⇄ Main + Second model, switch 
 const subagents = require('./subagents'); // 🤖 helpers: agent_run sends tasks to fresh chats
 const rust = require('./host/rust'); // 🦀 Tauri preview: Rust runs the chat rounds (Electron: not plugged in)
 const usage = require('./local/usage');
+const gpu = require('./local/gpu');
 const toolpick = require('./toolpick');
 const plugins = require('./plugins');
 const spellcheck = require('./spellcheck');
@@ -515,7 +516,7 @@ function createTray() {
       ...(dashboard.info().running ? [{ label: '🌐 Open in browser', click: () => shell.openExternal(dashboard.link()) }] : []),
       ...(settings.load().services.control ? [{ label: '🛑 Stop computer control', click: stopControl }] : []),
       { label: '💤 Unload models now (free RAM + VRAM)', click: () => unloadNow() },
-      ...(linux.isLinux ? [] : [{ label: '🛠️ GPU', submenu: [
+      ...(linux.isLinux || !mayHaveNvidia() ? [] : [{ label: '🛠️ GPU', submenu: [
         { label: 'Reset NVIDIA driver…', click: trayResetGpu },
         { label: 'Copy reset script to Desktop', click: trayCopyGpuScript }
       ] }]),
@@ -540,7 +541,7 @@ async function refreshUsage() {
   clearTimeout(usageTimer);
   let snap = null;
   try {
-    snap = await usage.snapshot(await localAi.modelStatus());
+    snap = { ...await usage.snapshot(await localAi.modelStatus()), gpuWarning };
     lastUsage = snap;
     tray?.setToolTip(usage.tooltip(snap));
     if (win && !win.isDestroyed()) {
@@ -553,6 +554,25 @@ async function refreshUsage() {
   usageTimer = setTimeout(refreshUsage, snap?.downloads.length ? 2000 : 5000);
 }
 ipcMain.handle('usage:get', async () => lastUsage || refreshUsage().then(() => lastUsage));
+
+// 🎮 Is there a graphics card that llama.cpp can't use? (src/local/gpu.js)
+//   the llama-server we started begins to answer ─► check ─► gpuWarning
+//     ─► "⚠️ On the CPU" next to the memory numbers, and the reason in Settings → 🦙 Models
+let gpuWarning = '';
+let gpuCards = null; // the PC's cards, read once
+async function checkGpu() {
+  if (llamaServer.isHeld()) return; // llama.cpp is being updated: keep off its files
+  try {
+    const s = settings.load();
+    if (!gpuCards) { gpuCards = await gpu.readCards(); createTray.refresh?.(); }
+    if (!llamaServer.status().running) { gpuWarning = ''; return; } // started outside the app: maybe another llama-server
+    const exe = llamaServer.findExe(s.llamacpp);
+    const devices = await gpu.listDevices(exe);
+    gpuWarning = gpu.warning({ devices, cards: gpuCards, s, flavor: exe ? llamaUpdate.flavorOfExe(exe, devices) : {} });
+  } catch { gpuWarning = ''; } // can't tell: say nothing
+}
+// The driver reset is NVIDIA's. Offer it until we know there's no NVIDIA card in this PC.
+const mayHaveNvidia = () => !gpuCards?.length || gpuCards.some((c) => c.vendor === 'nvidia');
 
 // 💤 Unload every model now (tray, chip, Settings). They load again on the next message.
 async function unloadNow() {
@@ -759,6 +779,7 @@ async function checkAiNow() {
     aiUp = up;
     win?.webContents.send('localai:up', { up, models });
     if (up) {
+      checkGpu().catch(() => {});
       // Only a local model can be warmed up (a cloud or other-server model has nothing to load here).
       const first = models.find((m) => !/embed/i.test(m));
       if (s.speed.warmUp && providers.isLocal(s.model || first)) localAi.warmUp(s.model || first, s);
@@ -783,7 +804,7 @@ ipcMain.handle('models:list', async () => localAi.listModels());
 // 🦙 Local AI status for Settings → Services (which one, is it up, did the app start it).
 ipcMain.handle('localai:status', async () => {
   const s = settings.load();
-  return { up: await localAi.online(s), server: llamaServer.status(),
+  return { up: await localAi.online(s), gpuWarning, server: llamaServer.status(),
     exe: llamaServer.findExe(s.llamacpp), models: llamaServer.scanModels(s.llamacpp?.modelsDir).length,
     modelsDir: s.llamacpp?.modelsDir || '', modelsDirFound: llamaServer.isFolder(s.llamacpp?.modelsDir) };
 });
@@ -837,7 +858,8 @@ function llamaUpdateView(extra = {}) {
 }
 async function checkLlamaUpdate({ notify = false } = {}) {
   const s = settings.load();
-  const result = await llamaUpdate.check({ exe: llamaServer.findExe(s.llamacpp), serverUrl: s.llamacpp?.url, minAgeDays: s.llamaUpdates?.minAgeDays ?? 3 });
+  const exe = llamaServer.findExe(s.llamacpp);
+  const result = await llamaUpdate.check({ exe, devices: await gpu.listDevices(exe), serverUrl: s.llamacpp?.url, minAgeDays: s.llamaUpdates?.minAgeDays ?? 3 });
   const st = { ...llamaUpdateState(), lastCheck: new Date().toISOString(), result };
   if (notify && result.newer && result.latest && st.notified !== result.latest.build) {
     st.notified = result.latest.build;

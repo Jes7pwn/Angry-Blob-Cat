@@ -42,7 +42,7 @@ function run(file, args, timeout) {
 const EXIT = {
   0: 'The NVIDIA driver was restarted.',
   1: 'Cancelled. Nothing was changed.',
-  2: 'No NVIDIA graphics card was found in Device Manager. Nothing was changed.',
+  2: 'No NVIDIA graphics card was found in Device Manager. Nothing was changed. On an AMD or Intel card, press Win + Ctrl + Shift + B instead: Windows resets the graphics driver itself.',
   3: 'Windows would not restart the graphics card. Restart the PC.',
   4: 'The driver was restarted, but Windows wants a reboot to finish.',
   5: 'Admin rights were not given (the Windows pop-up was closed or said No), so nothing was changed.'

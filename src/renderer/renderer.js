@@ -1021,12 +1021,13 @@ async function showLlamaStatus() {
   refreshLlamaUpdate().catch(() => {});
   const st = await window.assistant.localAiStatus();
   const lines = [];
-  lines.push(st.exe ? `✅ llama-server: ${st.exe}` : `⚠️ llama-server not found. In a terminal run: ${window.onLinux ? 'sudo pacman -S llama-cpp ggml-cuda' : 'winget install llama.cpp'} (or pick it in 🔧 llama-server setup below).`);
+  lines.push(st.exe ? `✅ llama-server: ${st.exe}` : `⚠️ llama-server not found. In a terminal run: ${window.onLinux ? 'sudo pacman -S llama-cpp ggml-vulkan   (NVIDIA card: ggml-cuda instead of ggml-vulkan)' : 'winget install llama.cpp'} (or pick it in 🔧 llama-server setup below).`);
   if (st.modelsDir && !st.modelsDirFound) lines.push(`⚠️ Your own models folder is gone, so it's skipped: ${st.modelsDir}\nEmpty that box in 🔧 llama-server setup below, or pick another folder.`);
   else if (st.modelsDir) lines.push(`📁 ${st.models} model${st.models === 1 ? '' : 's'} in your own models folder`);
   if (st.server.running) lines.push(`▶️ Started by the app (process ${st.server.pid})`);
   else if (st.up) lines.push('▶️ Running (started outside the app)');
   if (st.server.error) lines.push(`❌ ${st.server.error}`);
+  if (st.gpuWarning) lines.push(`⚠️ ${st.gpuWarning}`);
   $('llamaStatus').textContent = lines.join('\n');
 }
 
@@ -1540,6 +1541,8 @@ function showUsage(snap) {
   if (dl.length) parts.push(`⏬ ${shortModel(dl[0].name)}${dl.length > 1 ? ` +${dl.length - 1}` : ''} ${total ? `${Math.floor((done / total) * 100)}%` : '…'}`);
   $('usageText').textContent = parts.join(' · ');
   $('usageText').title = [snap.vram?.name, 'Memory in use right now. Hover the tray icon or the taskbar button to see it there too.'].filter(Boolean).join('\n');
+  $('gpuWarn').hidden = !snap.gpuWarning; // 🎮 there is a card, but the model runs on the CPU
+  $('gpuWarn').title = snap.gpuWarning || '';
   const bar = $('usageDownload');
   bar.hidden = !dl.length;
   if (total) { bar.max = total; bar.value = done; } else bar.removeAttribute('value');
@@ -1547,6 +1550,7 @@ function showUsage(snap) {
 }
 window.assistant.onUsage(showUsage);
 window.assistant.getUsage().then(showUsage).catch(() => {});
+$('gpuWarn').addEventListener('click', async () => { await openSettings(); showTab('models'); });
 $('usageUnload').addEventListener('click', async () => {
   $('usageText').textContent = '💤 Unloading…';
   await window.assistant.unloadModels();

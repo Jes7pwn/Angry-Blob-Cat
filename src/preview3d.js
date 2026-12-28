@@ -100,13 +100,13 @@ function registerScheme() {
 
 // ---------- 🎮 Which graphics chip draws the 3D ----------
 //
-// The chat model fills the NVIDIA card's memory, so 3D windows can fail
+// The chat model fills the graphics card's memory, so 3D windows can fail
 // there. Electron has ONE graphics process for the whole app, so we pick
 // the chip for the whole app (the app's own windows are light anyway;
-// llama-server is a separate program and keeps the NVIDIA card).
+// llama-server is a separate program and keeps the graphics card).
 //
 //   'igpu'   (default) the graphics built into the CPU (Radeon / Intel)
-//   'nvidia' the big graphics card
+//   'nvidia' the big graphics card, whatever its brand (the saved word is older than AMD support)
 //
 // (There is no "CPU only" choice: forcing the whole app into software
 // drawing left the main window blank on Windows. The CPU is still used
@@ -124,7 +124,7 @@ const GPU_PREFS_KEY = 'HKCU\\Software\\Microsoft\\DirectX\\UserGpuPreferences';
 let gpuChoice = 'igpu';
 
 const normalizeGpu = (choice) => (GPU_CHOICES.includes(choice) ? choice : 'igpu');
-// Windows' value: 1 = power saving (built-in graphics), 2 = high performance (NVIDIA).
+// Windows' value: 1 = power saving (built-in graphics), 2 = high performance (the big card).
 const windowsGpuValue = (choice) => `GpuPreference=${normalizeGpu(choice) === 'nvidia' ? 2 : 1};`;
 
 // Must run BEFORE the app is ready (main.js calls it at the top).
@@ -343,7 +343,7 @@ async function gpuReport() {
     const active = (info.gpuDevice || []).find((d) => d.active) || (info.gpuDevice || [])[0];
     if (active) parts.push(`active GPU: ${active.deviceString || `vendor 0x${Number(active.vendorId).toString(16)} device 0x${Number(active.deviceId).toString(16)}`}`);
   } catch { /* GPU info not available */ }
-  parts.push(`chosen in Settings: ${gpuChoice === 'nvidia' ? 'NVIDIA' : 'built-in graphics'}`);
+  parts.push(`chosen in Settings: ${gpuChoice === 'nvidia' ? 'graphics card' : 'built-in graphics'}`);
   return parts.join(', ');
 }
 
@@ -367,7 +367,7 @@ async function inPage(w, call, name = 'preview') {
 // After a scene starts, give its animation a moment, then collect late errors.
 async function report(w, result, what) {
   if (/could not start 3D graphics|did not start/.test(result?.error || '')) {
-    const other = gpuChoice === 'nvidia' ? 'built-in graphics' : 'NVIDIA';
+    const other = gpuChoice === 'nvidia' ? 'Built-in graphics' : 'Graphics card';
     return `Error: ${result.error}. ${await gpuReport()}. Tell the user this, and that they can try ⚙ Settings → Services → 🧊 3D previews → "Draw 3D with" → ${other}, then restart the app.`;
   }
   if (!result?.ok) return `Error in the 3D ${what}: ${result?.error || 'unknown error'}. The window shows the error. Fix it and call the tool again.`;

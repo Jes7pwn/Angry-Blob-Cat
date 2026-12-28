@@ -13,12 +13,13 @@
 //        "failed to load model ''"                   ┼─► "llama.cpp can't find its file. Restart…"
 //        "invalid magic" / "not a gguf"              ┼─► "That file isn't a GGUF model…"
 //        "out of memory" / "failed to allocate"      ┼─► "Not enough graphics memory…"
+//        "device lost" (AMD, Intel: Vulkan)          ┼─► "The graphics driver stopped answering…"
 //        nothing we know                             └─► the original error, unchanged
 // ------------------------------------------------------------
 
 const fs = require('fs');
 
-const UPDATE_LLAMA = 'Update llama.cpp: Settings → 🦙 Models → "Check for a newer llama.cpp" → Update. Or by hand: download the newest Windows zip from github.com/ggml-org/llama.cpp/releases (the "cuda" one for an NVIDIA card) and unzip it over your llama.cpp folder, or run "winget upgrade llama.cpp". Then restart the app.';
+const UPDATE_LLAMA = 'Update llama.cpp: Settings → 🦙 Models → "Check for a newer llama.cpp" → Update. Or by hand: download the newest Windows zip from github.com/ggml-org/llama.cpp/releases ("cuda" for an NVIDIA card, "vulkan" for an AMD or Intel card) and unzip it over your llama.cpp folder, or run "winget upgrade llama.cpp". Then restart the app.';
 
 // Each rule: a pattern for the log line, and the message (can use the match).
 const RULES = [
@@ -40,8 +41,13 @@ const RULES = [
     msg: (_m, model) => `${model}: the model file is missing or the download didn't finish. Download it again in Settings → 🦙 Models (or check the folder has a .gguf file in it).`
   },
   {
-    re: /out of memory|cudaMalloc failed|failed to allocate|unable to allocate|ErrorOutOfDeviceMemory/i,
+    re: /out of memory|cudaMalloc failed|failed to allocate|unable to allocate|ErrorOutOfDeviceMemory|memory allocation of size \d+ failed/i,
     msg: (_m, model) => `${model} didn't fit in memory. Try: a smaller quant (Q3/IQ3), a smaller context size, unloading the other model first, or more "--n-cpu-moe" (Settings → 🦙 Models → extra flags) so more of it runs from RAM.`
+  },
+  {
+    // Vulkan builds: "ggml_vulkan: device lost on Vulkan0"
+    re: /\bdevice lost\b|ErrorDeviceLost/i,
+    msg: (_m, model) => `${model} stopped because the graphics driver stopped answering. Restart the cat and try again. Still happening? Update your graphics driver, or try a smaller context size (Settings → 🦙 Models).`
   }
 ];
 

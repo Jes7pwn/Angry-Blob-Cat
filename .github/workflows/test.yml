@@ -53,3 +53,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node --test test/wakeword.test.js
+      # 🎮 The graphics card check asks Windows through PowerShell: run the real script once.
+      - run: node --test test/gpu.test.js

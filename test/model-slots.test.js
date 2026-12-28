@@ -79,6 +79,7 @@ test('🩺 other errors: missing file, not a GGUF, out of memory', () => {
   assert.match(modelErrors.diagnose(at(`E gguf_init_from_file: failed to open GGUF file 'D:\\x.gguf' (No such file or directory)`), 'm'), /missing or the download didn't finish/);
   assert.match(modelErrors.diagnose(at('E gguf_init_from_file_impl: invalid magic characters: \'PK\''), 'm'), /isn't a GGUF/);
   assert.match(modelErrors.diagnose(at('E ggml_backend_cuda_buffer_type_alloc_buffer: allocating 9000 MiB on device 0: cudaMalloc failed: out of memory'), 'm'), /didn't fit in memory/);
+  assert.match(modelErrors.diagnose(at('E ggml_vulkan: device lost on Vulkan0'), 'm'), /graphics driver stopped answering/);
 });
 
 test('🩺 lines from another model\'s server are ignored', () => {

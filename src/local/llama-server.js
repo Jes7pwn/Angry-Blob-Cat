@@ -67,8 +67,9 @@ const isWin = process.platform === 'win32';
 const isLinux = process.platform === 'linux';
 const DEFAULT_URL = 'http://127.0.0.1:9931'; // llama-server's own default port
 const EXE = isWin ? 'llama-server.exe' : 'llama-server';
-// llama-cpp is in Arch's own repo; ggml-cuda is the part that uses an NVIDIA card.
-const INSTALL_HINT = isLinux ? 'sudo pacman -S llama-cpp ggml-cuda' : 'winget install llama.cpp';
+// llama-cpp is in Arch's own repo. The second package uses the graphics card: ggml-vulkan works on
+// every brand, ggml-cuda is faster on NVIDIA. (winget's llama.cpp is the Vulkan kind.)
+const INSTALL_HINT = isLinux ? 'sudo pacman -S llama-cpp ggml-vulkan, or ggml-cuda instead of ggml-vulkan for an NVIDIA card' : 'winget install llama.cpp';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let child = null;        // the server we started (null = none, or someone else's)

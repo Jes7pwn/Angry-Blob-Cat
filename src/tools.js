@@ -96,7 +96,7 @@ const TOOLS = {
   // ---------- 🖥️ Hardware & 🌐 network (look only) ----------
   sys_hardware_status: {
     service: 'system',
-    description: 'Check the PC\'s hardware right now: CPU load and temperature, RAM use, NVIDIA GPU temperature/load/VRAM/power/fan, uptime.',
+    description: 'Check the PC\'s hardware right now: CPU load and temperature, RAM use, graphics card load and VRAM (NVIDIA, AMD or Intel; temperature, power and fan when the PC gives them), uptime.',
     parameters: { type: 'object', properties: {} },
     run: system.hardwareStatus
   },

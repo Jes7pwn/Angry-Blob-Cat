@@ -127,12 +127,14 @@ LISTEN 0 128 [::]:22 [::]:*`), ['port 22 (whole network): ? (another user\'s pro
 test('llama.cpp updates on Linux: the right download, and hands off pacman\'s and your own builds', { skip: process.platform === 'win32' }, () => {
   const names = ['llama-b12939-bin-ubuntu-x64.tar.gz', 'llama-b12939-bin-ubuntu-arm64.tar.gz', 'llama-b12939-bin-ubuntu-vulkan-x64.tar.gz',
     'llama-b12939-bin-ubuntu-cuda-12.8-x64.tar.gz', 'cudart-llama-b12939-bin-ubuntu-cuda-12.8-x64.tar.gz',
-    'llama-b12939-bin-ubuntu-cuda-13.5-x64.tar.gz', 'cudart-llama-b12939-bin-ubuntu-cuda-13.5-x64.tar.gz', 'llama-b12939-bin-win-cuda-13.5-x64.zip'];
+    'llama-b12939-bin-ubuntu-cuda-13.5-x64.tar.gz', 'cudart-llama-b12939-bin-ubuntu-cuda-13.5-x64.tar.gz', 'llama-b12939-bin-win-cuda-13.5-x64.zip',
+    'llama-b12939-bin-ubuntu-rocm-10.0-x64.tar.gz'];
   const rel = { assets: names.map((name) => ({ name, browser_download_url: name })) };
   const pick = (files) => up.assetsFor(rel, up.flavorOf(files))?.map((a) => a.name);
   assert.deepStrictEqual(pick(['libggml-base.so', 'libggml-cuda.so', 'libcublas.so.13']), [names[5], names[6]]);
   assert.deepStrictEqual(pick(['libggml-cuda.so', 'libcudart.so.12']), [names[3], names[4]]);
   assert.deepStrictEqual(pick(['libggml-vulkan.so']), [names[2]]);
+  assert.deepStrictEqual(pick(['libggml-base.so', 'libggml-hip.so']), [names[8]]);
   assert.deepStrictEqual(pick(['libggml-base.so', 'libggml-cpu-zen4.so']), [names[0]]);
 
   assert.match(up.managedBy('/usr/bin/llama-server', { linux: true }), /pacman -Syu/);

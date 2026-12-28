@@ -180,7 +180,8 @@ flowchart TB
    ```powershell
    winget install llama.cpp
    ```
-2. **NVIDIA card?** For the fastest speed, download the Windows `cuda` zip from [llama.cpp releases](https://github.com/ggml-org/llama.cpp/releases), unzip it, and pick its `llama-server.exe` later with **Browse…** (Settings → 🦙 Models → 🔧 llama-server setup).
+2. **AMD or Intel card?** You're done: that is the Vulkan build, which works on AMD, Intel and NVIDIA cards. Don't pick a `cuda` download.
+3. **NVIDIA card?** For the fastest speed, download the Windows `cuda` zip from [llama.cpp releases](https://github.com/ggml-org/llama.cpp/releases), unzip it, and pick its `llama-server.exe` later with **Browse…** (Settings → 🦙 Models → 🔧 llama-server setup).
 
 ### 2. Install the app
 
@@ -333,7 +334,8 @@ when: ["help me choose", "help me pick"]                               ← optio
 1. Under the chat header: `🧠 RAM 41/128 GB · 🎮 VRAM 21.3/24 GB · 💬 the loaded model`, plus a bar while a model downloads.
 2. Hover the tray icon or the taskbar button to see the same numbers. The taskbar button turns into a progress bar while a model downloads.
 3. **💤** (next to the numbers, in the tray menu, or in Settings → 🦙 Models) unloads every model now.
-4. **Settings → 🦙 Models → ⚡ Speed and memory → "💤 Unload the model after it sits idle for"** sets the automatic unload timer (1 minute to never).
+4. **⚠️ On the CPU** shows up there when your PC has a graphics card but llama.cpp can't use it. Click it to see why and how to fix it.
+5. **Settings → 🦙 Models → ⚡ Speed and memory → "💤 Unload the model after it sits idle for"** sets the automatic unload timer (1 minute to never).
 
 ### Moods and reactions
 
@@ -584,7 +586,7 @@ The list lives in `src/local/model-catalog.js`.
 |---|---|
 | Download folder | Where downloads go. A Hugging Face cache folder (with `hub` inside, like `D:\hf-cache`) works |
 | Your own models folder | Optional `.gguf` files. A folder inside it = one model (a vision model + its `mmproj`, or a split model). If the folder is missing, the app skips it and says so |
-| llama-server.exe | Found by itself; **Browse…** to pick a CUDA build |
+| llama-server.exe | Found by itself. **Browse…** to pick another build: `cuda` only for NVIDIA, `vulkan` for any card, `rocm` for AMD |
 | Context size | How much chat the model reads at once. More = more graphics memory |
 | Extra flags | Used for **every** model. Any other llama-server flag, for example `--flash-attn on` |
 | Restart llama-server / Open log (top of the tab) | For when it won't start: the log says why |
@@ -803,7 +805,7 @@ Turn it on: ⚙ Settings → Services → **🧊 3D previews** (on by default). 
 
 Safety: the window is sandboxed, has no Node.js and **no internet** (a Content-Security-Policy blocks every outside address), can't navigate away, and can only read the one file you asked for (and the textures next to it) inside your allowed folders. Big files: up to 200 MB.
 
-**Which graphics chip draws it?** Settings → Services → 🧊 3D previews. The default is the **built-in graphics** in your CPU (Radeon / Intel), so the NVIDIA card's memory stays free for the model.
+**Which graphics chip draws it?** Settings → Services → 🧊 3D previews. The default is the **built-in graphics** in your CPU (Radeon / Intel), so the graphics card's memory stays free for the model.
 
 ### 🌐 Live web pages
 
@@ -830,7 +832,7 @@ Safety: the window is sandboxed, has no Node.js and **no internet** (a Content-S
 3. **Open it again:** *"open my black hole page"*. The version before the last change is next to it as `.html.bak`.
 4. **Make it prettier:** say *"start from the cosy island and make it a snowy village"* (a good-looking scene that comes with the app), or *"look at it and make it look better"*.
 5. **Show it your taste:** drop one or two pictures you like into `Documents\Angry Blob Cat 3D\References`. The model compares its page with the newest two.
-6. **Slow?** Pick the NVIDIA card in "Draw 3D with" and restart the app. It shares memory with the model.
+6. **Slow?** Pick the graphics card in "Draw 3D with" and restart the app. It shares memory with the model.
 
 <img src="docs/images/page-base.png" width="560" alt="The cosy island base: a floating island at sunset with a cottage, glowing windows, pine trees, flowers, clouds and chimney smoke">
 
@@ -1338,7 +1340,7 @@ It never types into password boxes and never controls its own windows.
 
 | Ask | Tool | What you get |
 |-----|------|--------------|
-| "How hot is my GPU?" / "Check my hardware" | `sys_hardware_status` | CPU load and temp, RAM, GPU temp/load/VRAM/power/fan (nvidia-smi), uptime |
+| "How hot is my GPU?" / "Check my hardware" | `sys_hardware_status` | CPU load and temp, RAM, GPU load and VRAM (NVIDIA, AMD, Intel), uptime. GPU temp and power: NVIDIA, and AMD on Linux |
 | "How full are my drives?" / "Is my SSD healthy?" | `sys_storage` | Free space per drive, disk type, health, temperature, wear |
 | "Why is my PC slow?" | `sys_top_processes` | Top apps by memory or CPU |
 | "What's my IP?" / "Is my Wi-Fi OK?" | `net_info` | Adapters, IP, router, DNS, Wi-Fi name/signal/speed, public IP |
@@ -1350,7 +1352,7 @@ It never types into password boxes and never controls its own windows.
 | "What ports are open on my PC?" | `net_open_ports` | Listening ports and their programs |
 | "Reset my NVIDIA driver" | `gpu_reset_driver` | Restarts the graphics driver and your Local AI (asks Yes/No and admin first; see below) |
 
-**CPU temperature:** Windows has no simple built-in reading. Install the free **[LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)** and leave it running (Options → *Run On Windows Startup*), and the cat reads its sensors. GPU temperature works without it. Some disk temperatures need the app to run as admin.
+**CPU temperature:** Windows has no simple built-in reading. Install the free **[LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)** and leave it running (Options → *Run On Windows Startup*), and the cat reads its sensors. NVIDIA temperature works without it. Some disk temperatures need the app to run as admin.
 
 ### 🔧 When the NVIDIA driver crashes
 
@@ -1700,7 +1702,8 @@ flowchart LR
 | The chat shows `<tool_call>` text | Update to v0.44 or newer: the cat now runs tool calls the model writes as text. |
 | Memory says the model is missing | **⚙ Settings → 🦙 Models → 🧠 Memory search**. The first start downloads EmbeddingGemma (~300 MB, needs internet once). Still ❌? Open `llama-embed.log` in `%APPDATA%\desktop-assistant`. |
 | "Is my vault connected?" gives an old answer | Ask again: the cat runs `obsidian_status`, a live check. Make sure 📓 Obsidian is **On**. |
-| Models are slow or stuck on the CPU | Press **Win + Ctrl + Shift + B**. Still bad? Tray → **🛠️ GPU → Reset NVIDIA driver…** ([details](#-when-the-nvidia-driver-crashes)). |
+| **⚠️ On the CPU** above the chat | llama.cpp can't use your graphics card. Click it for the fix. AMD card: you need the Vulkan build, not CUDA ([install steps](#1-install-llamacpp)). |
+| Models are slow or stuck on the CPU | Press **Win + Ctrl + Shift + B**. Still bad? NVIDIA card: tray → **🛠️ GPU → Reset NVIDIA driver…** ([details](#-when-the-nvidia-driver-crashes)). |
 | Blender says it can't be found | Settings → Services → 🧱 Blender → **Check**, or paste the path to `blender.exe`. |
 | An MCP server shows ❌ | Read the error next to it, fix `mcp.json`, then **Reconnect**. |
 | Google stopped working | In "Testing" mode Google signs you out every 7 days: **Disconnect**, then **Connect Google**. |
@@ -1790,7 +1793,8 @@ flowchart TB
 | `src/preload.js` | The short, safe list of functions the page can call (`window.assistant`) |
 | `src/llamacpp.js` | 🦙 Talks to llama.cpp's llama-server: models, chat, thinking, memory search, load/unload |
 | `src/localai.js` | One place for "the Local AI" (llama.cpp): status, warm-up, unload, memory search, vision, restart, 📥 download/delete models |
-| `src/local/usage.js` | 📊 RAM / VRAM numbers (nvidia-smi) for the chat, tray and taskbar |
+| `src/local/usage.js` | 📊 RAM / VRAM numbers for the chat, tray and taskbar |
+| `src/local/gpu.js` | 🎮 AMD, Intel and NVIDIA cards: name, memory and load, and the "On the CPU" warning |
 | `src/local/model-catalog.js` | 📚 Suggested models for the 🦙 Models tab, and old Ollama names ─► llama.cpp twins |
 | `src/local/llama-server.js` | Finds, starts and stops llama-server (router mode) and writes `llama-presets.ini` |
 | `src/tools.js` | Every tool the model can use, and the code that runs it |

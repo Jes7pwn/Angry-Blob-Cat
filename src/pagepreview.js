@@ -276,7 +276,7 @@ function describe(file, html, got, blank) {
   if (got.errors.length) return `The page opened but has errors: ${got.errors.join(' | ')}. ${where}.${blocked} ${how}`;
   if (blank) return `The page runs with no errors, but the window shows only ONE flat colour, so it is probably blank. ${where}.${blocked} Check the camera, sizes, and that something is drawn. If a plain screen is what the user wants, leave it. ${how}`;
   // Drawing with the graphics chip but no speed yet = less than 1 frame a second.
-  const slow = (got.fps ? got.fps < 25 : got.gpu) ? ' It is SLOW: lower the pixel ratio, steps or particle count, or tell the user they can pick the NVIDIA card in Settings → Services → 🧊 3D previews → "Draw 3D with" (then restart the app).' : '';
+  const slow = (got.fps ? got.fps < 25 : got.gpu) ? ' It is SLOW: lower the pixel ratio, steps or particle count, or tell the user they can pick the graphics card in Settings → Services → 🧊 3D previews → "Draw 3D with" (then restart the app).' : '';
   return `The page is open and runs with no errors. ${where}.${blocked}${slow} To change it, use page_preview_edit. You have not SEEN it yet: if looks matter, call page_preview_look. Then tell the user in one or two short lines what they can do in it.`;
 }
 
