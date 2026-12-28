@@ -50,7 +50,7 @@ That's it. The cat starts llama.cpp for you, and the memory-search model (Embedd
 5. [Everyday use](#everyday-use): chat, buddy, RAM/VRAM readout, moods, characters
 6. [Settings at a glance](#settings-at-a-glance)
 7. **The brain:** [🦙 Local AI and the Models tab](#-local-ai-llamacpp-and-the-models-tab) · [🧩 Model extras](#-model-extras-main--second-model-quick-model-other-servers-claude) · [🧠 Memory & speed](#-memory--speed) · [📎 Attachments & vision](#-attachments-files-pdfs-pictures)
-8. **3D:** [🧊 3D previews](#-3d-previews) · [🧱 Blender and Meshy](#-blender-and-meshy-ai) · [🏠 Neko's nook](#-nekos-nook-a-3d-room-on-your-desktop)
+8. **3D:** [🧊 3D previews](#-3d-previews) · [🧱 Blender and Meshy](#-blender-and-meshy-ai) · [🏠 The nook](#-the-nook-a-3d-room-on-your-desktop)
 9. **Connect things:** [🧩 Outside tools (MCP)](#-outside-tools-mcp) · [📓 Obsidian](#-obsidian-notes-and-to-dos) · [📧 Google](#-google-gmail-calendar-tasks-drive) · [🌐 Web](#-web-search-pages-weather-news) · [🎵 YouTube Music](#-youtube-music) · [💬 Discord](#-discord) · [🌐 Browser dashboard](#-browser-dashboard)
 10. **Your PC:** [💻 PC files](#-pc-tools) · [🧑‍💻 Code, Python, GitHub](#-code-tools) · [👀 Desk](#-desk-screen-clipboard-apps-media-reminders) · [🤖 Computer control](#-computer-control) · [📈 System, network & GPU reset](#-system-network-and-gpu-reset)
 11. **Make things:** [🎨 Images & 🎬 videos](#-images-draw-pictures-with-comfyui) · [🧮 Learn](#-learn-calculator-formulas-flashcards)
@@ -163,7 +163,7 @@ flowchart TB
 | 🐱 | Floating buddy that roams when idle; click it for a small or big chat | **–** button |
 | 😺 | Moods: sleeps, yawns, purrs, gets dizzy, wears props while using tools | Pet it with the mouse |
 | 🎞️ | Your own drawn or animated character | Settings → Theme |
-| 🏠 | Neko's nook: a 3D room on your desktop whose objects open the app's features | Tray menu → 🏠 Neko's nook |
+| 🏠 | The nook: a 3D room on your desktop whose objects open the app's features | Tray menu → 🏠 The nook |
 | 🗣️ | Animal-babble voice, real Windows voices, or your own Piper voice, 🎤 dictation | 🔇 / 🎤 buttons |
 | 🔊 | Voice lines: your own clips ("Mrrp", a purr) for moods and inside spoken answers | Settings → Sounds & Voice |
 | ✨ | Themes, fonts, bubble styles, glass, background picture | Settings → Theme |
@@ -887,21 +887,21 @@ Safety: a Blender script is Python running as you, so every `blender_run` asks Y
 
 ---
 
-## 🏠 Neko's nook (a 3D room on your desktop)
+## 🏠 The nook (a 3D room on your desktop)
 
-> **Quick tip:** right-click the tray icon → **🏠 Neko's nook**, then click the jukebox. Neko walks to it and your music opens.
+> **Quick tip:** right-click the tray icon → **🏠 The nook**, then click the jukebox. Your character walks to it and your music opens.
 
-<img src="docs/images/nook.png" width="330" alt="Neko's nook: a brick alley room behind a round arch, with a jukebox, desk, easel, shelves and Neko standing inside">
+<img src="docs/images/nook.png" width="330" alt="The nook: a brick alley room behind a round arch, with a jukebox, desk, easel, shelves and the skunk standing inside">
 
 ```
- you click the jukebox ─► Neko walks to it ─► the room says one word: "music"
+ you click the jukebox ─► your cat walks to it ─► the room says one word: "music"
                                                      │
                           not on the app's list? ◄───┤
                               nothing happens        ▼
                           switched off? ─► Settings opens     on? ─► YouTube Music opens
 ```
 
-1. **Open it:** tray menu, the buddy's click menu, or ⚙ Settings → General → 🏠 Neko's nook. If it was open when you quit, it opens again next time.
+1. **Open it:** tray menu, the buddy's click menu, or ⚙ Settings → General → 🏠 The nook. If it was open when you quit, it opens again next time.
 2. **Move it:** drag the nook anywhere. **Ctrl + mouse wheel** makes it bigger or smaller.
 3. **Use it:** click an object. Some open a window (chat, music, Settings). Others put a start in the chat box, like *"Search the web for "*, and you finish it. Nothing is sent by itself.
 4. **Change it:** move the mouse over the nook and press **Decorate**.
@@ -913,7 +913,16 @@ Safety: a Blender script is Python running as you, so every `blender_run` asks Y
    - A GIF pixel is fully clear or fully solid. Animated WebP and WebM (VP9) also keep soft, half-clear edges.
    - **Open templates** gives you pictures with the right sizes to draw on, two .glb starters and a guide.
 
-Neko copies what the app is doing: she thinks and talks with the chat, dances while YouTube Music plays, and naps after you unload the model.
+6. **Pick who lives there:** the nook shows the character you use in the app. Change it in ⚙ Settings → Theme and the nook follows right away.
+
+```
+ animated character pack ─► if none: your own picture ─► if none: your SVG design ─► if none: the cat or skunk
+                                              │
+                                              ▼
+                 256 x 256 pixels, few colors, ordered dithering ─► stands in the room
+```
+
+Your character copies what the app is doing: it thinks and talks with the chat, dances while YouTube Music plays, and naps after you unload the model. A mood your pack has no picture for uses the closest one it has. A plain picture just hops along.
 
 ### Extras
 
@@ -921,7 +930,8 @@ Neko copies what the app is doing: she thinks and talks with the chat, dances wh
 - **Where it's kept:** `%APPDATA%\desktop-assistant\nook` (`design.json`, `files`, `templates`), as normal files.
 - The clear strip around the frame (for the glow and hanging pieces) catches mouse clicks, so it can cover part of a desktop icon.
 - It draws on the graphics chip you chose for 🧊 3D previews, and draws nothing while hidden.
-- Not there yet: other characters, a back view of Neko, and objects that run one of your ⚡ Actions.
+- **Neko** can live there with any character: Decorate → Character → Neko.
+- Not there yet: a back view of the characters, and objects that run one of your ⚡ Actions.
 
 ---
 
@@ -1809,7 +1819,7 @@ flowchart TB
 | `src/video.js` | 🎬 Videos/GIFs with Wan 2.2 in ComfyUI (picture → video, words → video) |
 | `src/learn.js` | 🧮 Calculator (mathjs), currency, 🃏 spaced-repetition flashcards |
 | `src/preview3d.js` + `src/preview3d/` | 🧊 3D preview windows: locked-down `abc3d://` window, three.js viewer, scene code and 3D files |
-| `src/nook.js` + `src/nook/` | 🏠 Neko's nook: the see-through window, the list of what objects may open, saved designs and files; the 3D room page |
+| `src/nook.js` + `src/nook/` | 🏠 The nook: the see-through window, the list of what objects may open, saved designs and files; the 3D room page |
 | `src/pagepreview.js` + `src/preview3d/page*` | 🌐 Live web pages in a locked iframe: runs the model's page, collects its errors and speed, edits it |
 | `src/local/blender.js` + `src/local/blender-runner.py` | 🧱 Hidden Blender: finds blender.exe, runs scripts on the workshop .blend, exports .glb for the viewer |
 | `src/meshy.js` | ☁️ Meshy AI: text/picture to 3D, waits for the job, downloads the .glb into the 3D folder |

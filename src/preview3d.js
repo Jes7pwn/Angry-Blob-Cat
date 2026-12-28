@@ -226,7 +226,7 @@ async function handleEdits(token, text) {
   }
 }
 
-// partition: a window's own storage, so the 3D previews and Neko's nook can't see each other's.
+// partition: a window's own storage, so the 3D previews and the nook can't see each other's.
 function lockedSession(partition = PARTITION) {
   const ses = session.fromPartition(partition);
   if (readySessions.has(partition)) return ses;

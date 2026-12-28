@@ -1,8 +1,8 @@
 // nook.js
 // ------------------------------------------------------------
-// 🏠 Neko's nook: a small 3D room in a see-through window on your desktop.
+// 🏠 The nook: a small 3D room in a see-through window on your desktop.
 //
-//   you click the jukebox ─► Neko walks to it
+//   you click the jukebox ─► your character walks to it
 //          │
 //          ▼
 //   the room sends ONE WORD: "music"          (that is all it can ask for)
@@ -44,6 +44,14 @@ const PAGE_TYPES = {
   html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8',
   png: 'image/png', gif: 'image/gif', webp: 'image/webp', woff2: 'font/woff2'
 };
+// The app's own files that draw the cat, the skunk and your SVG design, so the nook shows the same one.
+const APP_FILES = {
+  'buddy.js': path.join(__dirname, 'renderer', 'buddy.js'),
+  'buddy.css': path.join(__dirname, 'renderer', 'buddy.css'),
+  'theme.js': path.join(__dirname, 'renderer', 'theme.js'),
+  'purify.min.js': path.join(__dirname, '..', 'node_modules', 'dompurify', 'dist', 'purify.min.js')
+};
+const CHARACTER_TYPES = { ...FILE_TYPES, apng: 'image/apng', svg: 'image/svg+xml' };
 
 // ---------- What each word opens ----------
 //   service   must be switched on (⚙ Settings → Services), or Settings opens instead
@@ -73,7 +81,7 @@ const OPENS = {
   none: {}
 };
 
-let ctx = { settings: null, icon: undefined, run: {}, onChange: () => {}, labels: {} };
+let ctx = { settings: null, icon: undefined, run: {}, character: () => ({ kind: 'neko' }), onChange: () => {}, labels: {} };
 let win = null;
 let secret = '';
 let ratio = 0.57;       // window width ÷ height; the page sends the exact number for your frame
@@ -265,6 +273,18 @@ async function answer([key, ...rest], request) {
   if (what === 'data') {
     return json({ design: readDesign(), files: listFiles().map(({ file, ...f }) => f), height: nookSize().height, limits: HEIGHT, mood });
   }
+  // Who lives here: your character pack, your picture, or a drawn one (main.js: nookCharacter).
+  if (rest[0] === 'who') {
+    const { files = {}, ...who } = ctx.character();
+    if (rest.length === 1) return json({ ...who, files: Object.keys(files) });
+    const file = Object.hasOwn(files, rest[1]) ? files[rest[1]] : null;
+    const type = file && CHARACTER_TYPES[path.extname(file).slice(1).toLowerCase()];
+    return type ? new Response(await fs.promises.readFile(file), { headers: { 'content-type': type } }) : none(404);
+  }
+  if (rest[0] === 'app') {
+    const file = Object.hasOwn(APP_FILES, rest[1] || '') ? APP_FILES[rest[1]] : null;
+    return file ? new Response(await fs.promises.readFile(file), { headers: pageHeaders(file) }) : none(404);
+  }
   if (rest[0] === 'file') {
     const f = listFiles().find((x) => x.id === rest[1]);
     return f ? new Response(await fs.promises.readFile(f.file), { headers: { 'content-type': f.type } }) : none(404);
@@ -285,7 +305,7 @@ function show() {
   spot = startSpot();
   win = preview3d.lockedWindow('nook', {
     ...spot,
-    title: 'Neko\'s nook',
+    title: 'The nook',
     icon: ctx.icon,
     frame: false,
     transparent: true,
@@ -318,7 +338,12 @@ const toggle = () => (isOpen() ? hide() : show());
 // Settings were saved: follow the "in front" switch.
 function applySettings() { if (isOpen()) win.setAlwaysOnTop(!!prefs().onTop); }
 
-// Neko in the nook does what Neko is doing: thinking, talking, dancing, sleeping.
+// You picked another character, picture, pack or theme: the nook shows it right away.
+function characterChanged() {
+  if (isOpen()) win.webContents.executeJavaScript('window.nook && window.nook.character()').catch(() => {});
+}
+
+// The character in the nook does what the app is doing: thinking, talking, dancing, sleeping.
 function react(change) {
   const next = { ...mood, ...change };
   if (change.state && change.state !== 'idle') next.asleep = false;
@@ -327,4 +352,4 @@ function react(change) {
   if (isOpen()) win.webContents.executeJavaScript(`window.nook && window.nook.mood(${JSON.stringify(mood)})`).catch(() => {});
 }
 
-module.exports = { configure, show, hide, toggle, isOpen, applySettings, react, openFeature, answer, OPENS, FILE_TYPES, window: () => win, _setSecret: (s) => { secret = s; } };
+module.exports = { configure, show, hide, toggle, isOpen, applySettings, react, characterChanged, openFeature, answer, OPENS, FILE_TYPES, window: () => win, _setSecret: (s) => { secret = s; } };

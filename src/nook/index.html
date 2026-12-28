@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>Neko's nook</title>
+  <title>The nook</title>
   <link rel="stylesheet" href="nook.css" />
   <script type="importmap">{"imports":{"three":"../../three/build/three.module.js","three/addons/":"../../addons/"}}</script>
   <script type="module" src="room.js"></script>
 </head>
 <body>
-  <!-- 🏠 Neko's nook: src/nook.js opens this page, room.js runs it. #stage is the nook, #panel shows while decorating. -->
+  <!-- 🏠 The nook: src/nook.js opens this page, room.js runs it. #stage is the nook, #panel shows while decorating. -->
   <main id="stage">
     <div id="load">Building the nook…</div>
     <div id="slot"></div>
@@ -63,6 +63,12 @@
       <select id="addFile" aria-label="Add your file to the room"></select>
       <select id="addEdge" aria-label="Add an edge piece"><option value="">Add an edge piece…</option></select>
       <select id="addEdgeFile" aria-label="Add your file to the edge"></select>
+    </section>
+
+    <section>
+      <h2>Character</h2>
+      <label for="fWho">Who lives here <select id="fWho"><option value="app">My character in the app</option><option value="neko">Neko</option></select></label>
+      <p>Change your character in the app: Settings, Theme. The nook follows it.</p>
     </section>
 
     <section>

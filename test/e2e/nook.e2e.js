@@ -1,6 +1,6 @@
 // test/e2e/nook.e2e.js
 // ------------------------------------------------------------
-// 🏠 Neko's nook in the REAL app: open it, click objects, decorate, add a file, close and reopen.
+// 🏠 The nook in the REAL app: open it, click objects, decorate, add a file, close and reopen.
 //
 //   npm run test:e2e
 // ------------------------------------------------------------
@@ -55,17 +55,40 @@ test('the nook, end to end', { skip: process.platform !== 'linux' && 'runs on Li
     assert.strictEqual(await chat.evaluate(() => document.getElementById('input').value), 'my own words');
   });
 
-  await t.test('a switched-off service opens Settings and Neko says why', async () => {
+  await t.test('a switched-off service opens Settings and the nook says why', async () => {
     await visit('google');
     await page.waitForFunction(() => /switched off/.test(document.getElementById('sayNote').textContent));
     assert.ok(await chat.evaluate(() => document.getElementById('settings').open));
   });
 
-  await t.test('Neko copies what the app is doing', async () => {
+  await t.test('the character copies what the app is doing', async () => {
     await page.evaluate(() => window.nook.mood({ state: 'thinking', music: false, asleep: false }));
-    assert.strictEqual(await page.evaluate(() => window.nook.neko.mood), 'thinking');
+    assert.strictEqual(await page.evaluate(() => window.nook.walker.mood), 'thinking');
     await page.evaluate(() => window.nook.mood({ state: 'idle', music: true, asleep: false }));
-    assert.strictEqual(await page.evaluate(() => window.nook.neko.mood), 'vibing');
+    assert.strictEqual(await page.evaluate(() => window.nook.walker.mood), 'vibing');
+  });
+
+  await t.test('it shows the character you use in the app, and follows every change', async () => {
+    const shown = async (kind) => {
+      await page.waitForFunction((k) => { const w = window.nook.who(); return (w.drawn || w.kind) === k || w.kind === k; }, kind);
+      await page.waitForFunction(() => window.nook.picture());
+      await page.waitForTimeout(300);
+      return page.evaluate(() => { const c = window.nook.picture(); return `${c.width}:${c.toDataURL()}`; });
+    };
+    const change = (s) => chat.evaluate((x) => window.assistant.saveSettings(x), s);
+    const pics = [await shown('cat')];
+    await change({ character: 'skunk' });
+    pics.push(await shown('skunk'));
+    const art = path.join(ROOT, 'src', 'nook', 'samples', 'wisteria.png');
+    fs.copyFileSync(art, path.join(data, 'avatar.png'));
+    await change({ character: 'cat' });
+    pics.push(await shown('picture')); // your own picture wins over the drawings
+    fs.mkdirSync(path.join(data, 'character-pack'));
+    fs.copyFileSync(path.join(ROOT, 'src', 'nook', 'templates', 'character-one-frame.png'), path.join(data, 'character-pack', 'idle.png'));
+    await change({ character: 'skunk' });
+    pics.push(await shown('pack')); // and your character pack wins over everything
+    assert.strictEqual(new Set(pics).size, 4, 'four different characters');
+    assert.ok(pics.every((p) => p.startsWith('256:')));
   });
 
   await t.test('dragging the nook moves its window and opens nothing', async () => {

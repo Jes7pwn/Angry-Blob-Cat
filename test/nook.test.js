@@ -1,5 +1,5 @@
 // test/nook.test.js
-// 🏠 Neko's nook: what an object may open, what the page may ask for, and how your design is kept.
+// 🏠 The nook: what an object may open, what the page may ask for, and how your design is kept.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -54,6 +54,27 @@ test('nothing answers without the secret, or outside the nook folder', async () 
   assert.strictEqual((await get('../main.js')).status, 403);
   assert.strictEqual((await post('constructor', '{}')).status, 404);
   assert.deepStrictEqual(ran, []);
+});
+
+test('the nook shows the character you use, and hands out only its pictures', async () => {
+  const run = { chat: () => ran.push('chat') };
+  const base = { settings: { load: () => ({ services, nook: { height: 760 } }), save: () => {} }, run };
+  const drawn = { kind: 'drawn', drawn: 'skunk', theme: null, design: null };
+  nook.configure({ ...base, character: () => drawn });
+  assert.deepStrictEqual(await (await get('who')).json(), { ...drawn, files: [] });
+
+  const picture = path.join(os.tmpdir(), 'nook-idle.png');
+  fs.writeFileSync(picture, 'pretend picture');
+  nook.configure({ ...base, character: () => ({ kind: 'pack', name: 'Fox', flip: true, files: { idle: picture, talking: '/etc/passwd' } }) });
+  const said = await (await get('who')).text();
+  assert.deepStrictEqual(JSON.parse(said), { kind: 'pack', name: 'Fox', flip: true, files: ['idle', 'talking'] });
+  assert.ok(!said.includes(picture), 'the page never learns where your files are');
+  const res = await get('who/idle');
+  assert.deepStrictEqual([res.status, res.headers.get('content-type'), await res.text()], [200, 'image/png', 'pretend picture']);
+  for (const p of ['who/talking', 'who/walk', 'who/constructor', 'app/main.js', 'app/constructor']) assert.strictEqual((await get(p)).status, 404, p);
+  assert.strictEqual((await get('who/idle', 'wrong')).status, 403);
+  for (const f of ['buddy.js', 'buddy.css', 'theme.js', 'purify.min.js']) assert.strictEqual((await get(`app/${f}`)).status, 200, f);
+  fs.rmSync(picture);
 });
 
 test('the page has no internet and runs no loose scripts', async () => {
