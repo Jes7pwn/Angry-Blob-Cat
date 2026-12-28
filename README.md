@@ -1785,6 +1785,14 @@ npm start
 
 - `npm run check` checks every JS file for syntax errors.
 - `npm test` runs the smoke tests (every tool, the folder fence, tool picking, providers, MCP, computer control helpers).
+- `npm run check:tools` checks if **your** model picks the right tool. Open the app first so llama-server is running. It asks about 30 made-up questions and only reads which tool the model asks for: nothing is ever run.
+
+  ```
+  "Set the volume to 30 percent" ─► model asks for volume_set {percent: 30} ─► ✅
+  "Hello!"                       ─► model asks for no tool                  ─► ✅
+  ```
+
+  Add `-- --all` to send every tool (like with **Send only the tools a message needs** switched off), `-- --think high` for another level, or `-- --runs 3` to ask everything 3 times. Add your own made-up questions in `test/tool-cases.js`.
 - `npm run test:e2e` (Linux) opens the real app window with a stand-in for llama-server and checks a whole chat: follow-ups, tools, bad inputs, long chats, errors, deleting chats. GitHub runs it on every pull request.
 - `npm run dist` builds the installer into `dist` (needs Windows).
 - `npm run dist:linux` builds the `.pacman` and `.AppImage` into `dist` (needs Linux, with `bsdtar`: package `libarchive` on Arch, `libarchive-tools` on Ubuntu).
