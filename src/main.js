@@ -53,6 +53,7 @@ const rust = require('./host/rust'); // 🦀 Tauri preview: Rust runs the chat r
 const usage = require('./local/usage');
 const gpu = require('./local/gpu');
 const toolpick = require('./toolpick');
+const thinkpick = require('./thinkpick');
 const plugins = require('./plugins');
 const spellcheck = require('./spellcheck');
 const skills = require('./skills');
@@ -1039,6 +1040,11 @@ async function runChat(history, io) {
     attachments: !!history[history.length - 1]?.attachments?.length,
     active
   }));
+  // 💭 The thinking level for a model and a question: your setting, or picked per message on Auto (src/thinkpick.js).
+  const thinkFor = (sp, text, files = false) => thinkpick.level(s.speed.thinking,
+    { model: providers.parseSpec(sp).name, text, attachments: files, extraArgs: s.llamacpp?.extraArgs });
+  const asked = String(history[history.length - 1]?.content || '');
+  const askedFiles = !!history[history.length - 1]?.attachments?.length;
   // 📎 Attached files become text the model can read. Pictures:
   //   the answering model can see (👀, e.g. a Qwen-VL .gguf + mmproj) ─► sent to it as images
   //   it can't (gpt-oss)                                             ─► the vision model describes them first
@@ -1146,7 +1152,8 @@ async function runChat(history, io) {
         return providers.chat({
           s, spec: routed.get(sp), messages: msgs, tools: tls,
           knownTools: tls ? tools.definitions(helperEnabled).map((d) => d.function.name) : [],
-          signal: currentChat.signal, keepAlive: s.speed.keepAlive, think: s.speed.thinking, onToken: () => {}
+          signal: currentChat.signal, keepAlive: s.speed.keepAlive,
+          think: thinkFor(routed.get(sp), msgs.find((m) => m.role === 'user')?.content), onToken: () => {}
         });
       };
       setBuddyState('thinking', '🤖 Helpers working…', name);
@@ -1199,7 +1206,7 @@ async function runChat(history, io) {
   try {
     // 🦀 Tauri preview + a llama.cpp model: Rust runs the rounds (src-tauri/src/chat.rs).
     // Node still builds the prompt, picks the tools of each round and runs every tool.
-    const request = rust.ready() ? await providers.llamaRequest({ s, spec, messages, think: s.speed.thinking }) : null;
+    const request = rust.ready() ? await providers.llamaRequest({ s, spec, messages, think: thinkFor(spec, asked, askedFiles) }) : null;
     if (request) {
       const out = await rust.runAnswer({
         ...request,
@@ -1219,9 +1226,10 @@ async function runChat(history, io) {
         backup: async (error) => {
           const next = await switchToBackup(Object.assign(new Error(error), { name: 'Error' }));
           if (!next) return null;
-          const req = await providers.llamaRequest({ s, spec: next, messages, think: s.speed.thinking });
+          const think = thinkFor(next, asked, askedFiles);
+          const req = await providers.llamaRequest({ s, spec: next, messages, think });
           if (!req) return null; // a cloud backup: not from the Rust loop
-          return { model: req.body.model, sampling: llamacpp.samplingFields(req.body.model, s.speed.thinking, s.llamacpp?.extraArgs), tools: anyTools, stripImages: messages.some((m) => m.images) && !(await providers.canSee(s, next)) };
+          return { model: req.body.model, sampling: llamacpp.samplingFields(req.body.model, think, s.llamacpp?.extraArgs), tools: anyTools, stripImages: messages.some((m) => m.images) && !(await providers.canSee(s, next)) };
         }
       });
       if (out.finished) return finished(out.content || (out.cut ? '' : emptyAnswer(out.strayTool)), out.cut);
@@ -1240,7 +1248,7 @@ async function runChat(history, io) {
         knownTools: anyTools && !lastRound ? knownTools() : [],
         signal: currentChat.signal,
         keepAlive: s.speed.keepAlive,
-        think: s.speed.thinking,
+        think: thinkFor(sp, asked, askedFiles),
         onToken,
         onToolWriting,
         onFit

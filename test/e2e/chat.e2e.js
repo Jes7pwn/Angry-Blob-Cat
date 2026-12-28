@@ -130,6 +130,22 @@ test('the chat, end to end', { skip: process.platform !== 'linux' && 'runs on Li
     await page.evaluate((m) => window.assistant.saveSettings({ model: m }), mock.MODEL);
   });
 
+  await t.test('thinking: your level until you pick Auto, then one per message', async () => {
+    const effort = async (text) => (await ask(text)).sent.map((r) => r.reasoning_effort);
+    assert.deepStrictEqual(await effort('debug this'), ['low']);
+    assert.match((await ask('/think auto')).shown, /Thinking on Auto/);
+    assert.strictEqual(await page.evaluate(() => document.getElementById('thinking').value), 'auto');
+    assert.deepStrictEqual(await effort('thanks!'), ['none']);
+    assert.deepStrictEqual(await effort('tell me a story'), ['low']);
+    assert.deepStrictEqual(await effort('MATH, then debug this'), ['high', 'high']); // the same in every tool round
+    await ask('/nothink');
+    assert.deepStrictEqual(await effort('debug this'), ['none']);
+    await ask('/think'); // back to the last choice
+    assert.deepStrictEqual(await effort('debug this'), ['high']);
+    await ask('/think low');
+    assert.deepStrictEqual(await effort('debug this'), ['low']);
+  });
+
   await t.test('Delete saved chats: No keeps them, Yes removes them', async () => {
     const saved = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('abc-chat')).sort());
     fs.mkdirSync(path.join(data, 'attachments'), { recursive: true });

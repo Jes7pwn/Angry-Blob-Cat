@@ -8,7 +8,7 @@ const http = require('http');
 
 const N_CTX = 16384;
 const BUILD = 'stand-in';
-const MODEL = 'mock-model';
+const MODEL = 'mock-qwen4'; // named like a model with thinking levels, for /think auto
 
 function decide(body) {
   const users = body.messages.filter((m) => m.role === 'user');
