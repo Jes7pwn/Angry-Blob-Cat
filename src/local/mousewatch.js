@@ -3,7 +3,7 @@
 // 🖱️ Tells cat cursor mode when you click or scroll, so the cat can swat, hold on and roll.
 //
 //   Windows ─ one hidden PowerShell that asks Windows for raw mouse input ─┐
-//   Linux   ─ "xinput test-xi2" on the pointer only (if it's installed)   ─┼─► 'down' 'up' 'wheel'
+//   Linux   ─ "xinput test-xi2" on the pointer only (if it's installed)   ─┼─► 'down' 'up' 'right' 'middle' 'wheel'
 //
 // It can only see the mouse: it never asks for the keyboard, and nothing is saved or sent anywhere.
 // It listens beside other programs (raw input), so it can't slow down or block your mouse.
@@ -43,8 +43,10 @@ public class AbcMouse : NativeWindow {
       uint got = GetRawInputData(m.LParam, 0x10000003, data, ref size, (uint)Head);
       if (got != uint.MaxValue && got >= Head + 8) {
         int f = BitConverter.ToUInt16(data, Head + 4);
-        if ((f & 0x15) != 0) Say("down");
-        if ((f & 0x2A) != 0) Say("up");
+        if ((f & 0x1) != 0) Say("down");
+        if ((f & 0x10) != 0) Say("middle");
+        if ((f & 0x4) != 0) Say("right");
+        if ((f & 0x2) != 0) Say("up");
         if ((f & 0x400) != 0) Say(BitConverter.ToInt16(data, Head + 6) > 0 ? "wheel -1" : "wheel 1");
       }
     }
@@ -87,7 +89,7 @@ public class AbcArrow { ${SHARED} }
 const psArgs = (script) => ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-InputFormat', 'None', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')];
 
 // One line from the helper ─► [what, direction]
-const readLine = (line) => { const m = /^(ready|down|up|wheel|paw on|paw failed)(?: (-?1))?\s*$/.exec(line); return m ? [m[1], Number(m[2]) || 0] : null; };
+const readLine = (line) => { const m = /^(ready|down|up|right|middle|wheel|paw on|paw failed)(?: (-?1))?\s*$/.exec(line); return m ? [m[1], Number(m[2]) || 0] : null; };
 
 // xinput prints a small block for each event. Buttons 4 and 5 are the wheel.
 function readXinput(on) {
@@ -99,7 +101,8 @@ function readXinput(on) {
     if (!button || !/^RawButton/.test(kind)) return;
     const n = Number(button[1]), press = kind === 'RawButtonPress';
     kind = '';
-    if (n >= 1 && n <= 3) on(press ? 'down' : 'up', 0);
+    if (n === 1) on(press ? 'down' : 'up', 0);
+    else if (n === 2 || n === 3) { if (press) on(n === 2 ? 'middle' : 'right', 0); }
     else if (press && (n === 4 || n === 5)) on('wheel', n === 4 ? -1 : 1);
   };
 }

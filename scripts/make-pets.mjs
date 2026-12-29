@@ -15,6 +15,18 @@
 //   node scripts/make-pets.mjs         run it again after changing a number below
 //
 // No outside art is used. The .glb files also open in Blender and the 3D viewer.
+// Skeleton (dots = joints):
+//
+//   tail1 • tail1b • tail2 … tail5b      earL • earTipL
+//          ╲                                  ╱
+//          hips ──• spine ──• chest ──• neck ──• head
+//           │                  │
+//        legB• hip           legF• shoulder
+//           │                  │
+//        footB• knee         footF• elbow
+//           │                  │
+//         pawB• ankle         pawF• wrist
+//
 // Axes: y is up, the animal looks toward +z, x is its left side. 1 unit is about a cat's height.
 // ------------------------------------------------------------
 import fs from 'node:fs';
@@ -36,6 +48,8 @@ function dice(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647;
 // ---------- Clay shapes ----------
 //   blob  a stretched ball               tube  a stick with round ends, thick or thin at each end
 const blob = (bone, at, r, o = {}) => ({ kind: 'blob', bone, at: V(...at), r: V(...r), tilt: o.tilt ? new THREE.Quaternion().setFromEuler(new THREE.Euler(...o.tilt)).invert() : null, k: o.k ?? 0.06, part: o.part || 'body' });
+// A pull is no clay: it only tells the skin near it to follow a joint that has no shape of its own.
+const pull = (bone, at, r) => ({ ...blob(bone, at, r), pull: true });
 const tube = (bone, a, b, ra, rb, o = {}) => ({ kind: 'tube', bone, a: V(...a), b: V(...b), ra, rb, k: o.k ?? 0.05, part: o.part || 'body' });
 
 const q = new THREE.Vector3(), w = new THREE.Vector3();
@@ -54,13 +68,14 @@ function distance(s, p) {
   return q.addScaledVector(w, -h).length() - mix(s.ra, s.rb, h);
 }
 const melt = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
-function clay(shapes, p) { let d = 9; for (const s of shapes) d = melt(d, distance(s, p), s.k); return d; }
+function clay(shapes, p) { let d = 9; for (const s of shapes) if (!s.pull) d = melt(d, distance(s, p), s.k); return d; }
 
 // ---------- Clay → triangles (surface nets) ----------
 // Every little cube the surface passes through gets one point, in the middle of where its edges cross.
 function skin(shapes) {
   const box = new THREE.Box3();
   for (const s of shapes) {
+    if (s.pull) continue;
     if (s.kind === 'blob') { const r = Math.max(s.r.x, s.r.y, s.r.z); box.expandByPoint(s.at.clone().addScalar(r)); box.expandByPoint(s.at.clone().addScalar(-r)); }
     else for (const [e, r] of [[s.a, s.ra], [s.b, s.rb]]) { box.expandByPoint(e.clone().addScalar(r)); box.expandByPoint(e.clone().addScalar(-r)); }
   }
@@ -119,17 +134,17 @@ function build({ name, bones, shapes, paint, extras }) {
     pos.push(v.x, v.y, v.z);
     const g = V(...['x', 'y', 'z'].map((ax) => { p.copy(v)[ax] += e; const a = clay(shapes, p); p.copy(v)[ax] -= e; return a - clay(shapes, p); })).normalize();
     nor.push(g.x, g.y, g.z);
-    let best = null, near = 9; const pull = {};
+    let best = null, near = 9; const pulls = {};
     for (const s of shapes) {
       const d = distance(s, v);
-      if (d < near) { near = d; best = s; }
-      pull[s.bone] = Math.max(pull[s.bone] || 0, Math.exp(-Math.max(d, 0) / (s.part === 'tail' ? 0.055 : 0.028)));
+      if (!s.pull && d < near) { near = d; best = s; }
+      pulls[s.bone] = Math.max(pulls[s.bone] || 0, Math.exp(-Math.max(d, 0) / (s.part === 'tail' ? 0.055 : 0.028)));
     }
     // Ask for the color at a few spots around the corner and mix them: stripes get smooth edges.
     const c = new THREE.Color(0, 0, 0), one = new THREE.Color();
     for (const [dx, dy, dz] of NEAR) { p.set(v.x + dx, v.y + dy, v.z + dz); one.set(paint(p, best.part)); c.r += one.r / NEAR.length; c.g += one.g / NEAR.length; c.b += one.b / NEAR.length; }
     col.push(c.r, c.g, c.b);
-    const top = Object.entries(pull).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const top = Object.entries(pulls).sort((a, b) => b[1] - a[1]).slice(0, 4);
     while (top.length < 4) top.push([order[0], 0]);
     const sum = top.reduce((s, t) => s + t[1], 0);
     for (const [b, x] of top) { idx.push(order.indexOf(b)); wei.push(x / sum); }
@@ -202,30 +217,36 @@ function face({ rig, world, hit }, { y, nose, ink, w: wide = 0.055, size = 0.034
 
 const legs = (bones, shapes, { x, front, back, top, r, paw, k = 0.05, part = 'leg' }) => {
   for (const [end, z, parent] of [['F', front, 'chest'], ['B', back, 'hips']]) for (const [s, sx] of [['L', 1], ['R', -1]]) {
-    const up = `leg${end}${s}`, low = `foot${end}${s}`, X = sx * x, knee = top * 0.48;
+    const up = `leg${end}${s}`, low = `foot${end}${s}`, foot = `paw${end}${s}`, X = sx * x, knee = top * 0.48, ankle = paw * 1.05;
     bones[up] = [parent, X, top, z];
     bones[low] = [up, X, knee, z + (end === 'F' ? 0.01 : -0.02)];
+    bones[foot] = [low, X, ankle, z - 0.01];
     shapes.push(tube(up, [X * 0.92, top, z], [X, knee, z], end === 'B' ? r * 1.3 : r * 1.12, r, { k: 0.09, part }),
-      tube(low, [X, knee, z], [X, paw * 0.9, z + 0.01], r, r * 0.94, { k, part }),
-      blob(low, [X, paw * 0.78, z + 0.045], [paw * 1.02, paw * 0.8, paw * 1.25], { k: 0.04, part: 'paw' }));
+      tube(low, [X, knee, z], [X, ankle, z + 0.005], r, r * 0.95, { k, part }),
+      tube(foot, [X, ankle, z + 0.005], [X, paw * 0.9, z + 0.01], r * 0.95, r * 0.94, { k, part }),
+      blob(foot, [X, paw * 0.78, z + 0.045], [paw * 1.02, paw * 0.8, paw * 1.25], { k: 0.04, part: 'paw' }));
   }
 };
-// The tail: points it passes through, and its thickness at each point.
+// The tail: points it passes through, and its thickness at each point. Every piece gets a second joint
+// halfway (tail1b…), so it bends in a smooth curve; pose.js shares each bend between the two.
 const tail = (bones, shapes, pts, radii, o = {}) => pts.slice(0, -1).forEach((p, i) => {
-  bones[`tail${i + 1}`] = [i ? `tail${i}` : 'hips', ...p];
-  shapes.push(tube(`tail${i + 1}`, p, pts[i + 1], radii[i], radii[i + 1], { k: 0.05, part: 'tail', ...o }));
+  const name = `tail${i + 1}`, half = p.map((v, a) => mix(v, pts[i + 1][a], 0.5)), r = mix(radii[i], radii[i + 1], 0.5);
+  bones[name] = [i ? `tail${i}b` : 'hips', ...p];
+  bones[`${name}b`] = [name, ...half];
+  shapes.push(tube(name, p, half, radii[i], r, { k: 0.05, part: 'tail', ...o }), tube(`${name}b`, half, pts[i + 1], r, radii[i + 1], { k: 0.05, part: 'tail', ...o }));
 });
 
 // ---------- 🐈‍⬛ The cat ----------
 // Black fur, amber eyes, turquoise tail tip and forehead streak, a collar with a small cat charm.
 function cat() {
   const BLACK = '#1b1a24', TEAL = '#22dfe0';
-  const bones = { root: [null, 0, 0, 0], hips: ['root', 0, 0.5, -0.27], chest: ['hips', 0, 0.52, 0.06], head: ['chest', 0, 0.76, 0.24],
-    earL: ['head', 0.2, 1.24, 0.28], earR: ['head', -0.2, 1.24, 0.28] };
+  const bones = { root: [null, 0, 0, 0], hips: ['root', 0, 0.5, -0.27], spine: ['hips', 0, 0.52, -0.1], chest: ['spine', 0, 0.52, 0.06], neck: ['chest', 0, 0.64, 0.16], head: ['neck', 0, 0.76, 0.24],
+    earL: ['head', 0.2, 1.24, 0.28], earR: ['head', -0.2, 1.24, 0.28], earTipL: ['earL', 0.255, 1.35, 0.27], earTipR: ['earR', -0.255, 1.35, 0.27] };
   const shapes = [
     blob('hips', [0, 0.47, -0.26], [0.235, 0.235, 0.27]),
     blob('chest', [0, 0.49, 0.08], [0.225, 0.235, 0.25], { k: 0.12 }),
     blob('chest', [0, 0.6, 0.18], [0.17, 0.17, 0.17], { k: 0.1 }),
+    pull('spine', [0, 0.48, -0.09], [0.23, 0.235, 0.1]), pull('neck', [0, 0.69, 0.2], [0.18, 0.05, 0.18]),
     blob('head', [0, 0.98, 0.31], [0.415, 0.36, 0.355], { k: 0.035, part: 'head' }),
     blob('head', [0.19, 0.87, 0.36], [0.215, 0.18, 0.21], { k: 0.12, part: 'head' }),
     blob('head', [-0.19, 0.87, 0.36], [0.215, 0.18, 0.21], { k: 0.12, part: 'head' }),
@@ -234,7 +255,8 @@ function cat() {
   for (const [s, b] of [[1, 'earL'], [-1, 'earR']]) {
     // a flat cone: wide foot on the head, point up and a little outward
     shapes.push(blob(b, [s * 0.225, 1.25, 0.28], [0.145, 0.15, 0.07], { tilt: [0, 0, -s * 0.2], k: 0.06, part: 'ear' }),
-      tube(b, [s * 0.235, 1.28, 0.275], [s * 0.3, 1.52, 0.255], 0.088, 0.012, { k: 0.075, part: 'ear' }),
+      tube(b, [s * 0.235, 1.28, 0.275], [s * 0.262, 1.38, 0.267], 0.088, 0.0565, { k: 0.075, part: 'ear' }),
+      tube(b.replace('ear', 'earTip'), [s * 0.262, 1.38, 0.267], [s * 0.3, 1.52, 0.255], 0.0565, 0.012, { k: 0.075, part: 'ear' }),
       tube('head', [s * 0.36, 0.9, 0.3], [s * 0.475, 0.83, 0.25], 0.06, 0.006, { k: 0.05, part: 'head' })); // cheek fluff
   }
   legs(bones, shapes, { x: 0.128, front: 0.17, back: -0.33, top: 0.36, r: 0.085, paw: 0.102 });
@@ -269,12 +291,13 @@ function cat() {
 // Low and long, small round ears, a pointed snout, a white stripe that splits over its back, and a huge plume.
 function skunk() {
   const BLACK = '#201f27', WHITE = '#f7f4ee';
-  const bones = { root: [null, 0, 0, 0], hips: ['root', 0, 0.45, -0.3], chest: ['hips', 0, 0.44, 0.08], head: ['chest', 0, 0.62, 0.32],
-    earL: ['head', 0.21, 0.98, 0.32], earR: ['head', -0.21, 0.98, 0.32] };
+  const bones = { root: [null, 0, 0, 0], hips: ['root', 0, 0.45, -0.3], spine: ['hips', 0, 0.45, -0.1], chest: ['spine', 0, 0.44, 0.08], neck: ['chest', 0, 0.53, 0.22], head: ['neck', 0, 0.62, 0.32],
+    earL: ['head', 0.21, 0.98, 0.32], earR: ['head', -0.21, 0.98, 0.32], earTipL: ['earL', 0.235, 1.03, 0.31], earTipR: ['earR', -0.235, 1.03, 0.31] };
   const shapes = [
     blob('hips', [0, 0.45, -0.28], [0.29, 0.27, 0.31]),
     blob('chest', [0, 0.42, 0.1], [0.235, 0.225, 0.29], { k: 0.14 }),
     blob('chest', [0, 0.52, 0.24], [0.17, 0.16, 0.17], { k: 0.1 }),
+    pull('spine', [0, 0.44, -0.09], [0.27, 0.25, 0.1]), pull('neck', [0, 0.58, 0.28], [0.17, 0.05, 0.17]),
     blob('head', [0, 0.78, 0.38], [0.33, 0.29, 0.3], { k: 0.04, part: 'head' }),
     blob('head', [0.14, 0.7, 0.42], [0.18, 0.155, 0.2], { k: 0.1, part: 'head' }),
     blob('head', [-0.14, 0.7, 0.42], [0.18, 0.155, 0.2], { k: 0.1, part: 'head' }),
@@ -291,11 +314,11 @@ function skunk() {
   const roll = dice(4242), path3 = new THREE.CatmullRomCurve3(pts.map((p) => V(...p)));
   for (let ring = 0; ring < 12; ring++) for (let i = 0; i < 9; i++) {
     const t = 0.1 + (ring / 12) * 0.88 + roll() * 0.04, a = ((i + (ring % 2) / 2 + roll() * 0.4) / 9) * Math.PI * 2;
-    const seg = Math.min(4, Math.floor(t * 5)), r = mix(radii[seg], radii[seg + 1], t * 5 - seg);
+    const seg = Math.min(4, Math.floor(t * 5)), half = t * 5 - seg > 0.5 ? 'b' : '', r = mix(radii[seg], radii[seg + 1], t * 5 - seg);
     const at = path3.getPoint(Math.min(1, t)), along = path3.getTangent(Math.min(1, t));
     const out = V(Math.cos(a), 0, 0).addScaledVector(V(1, 0, 0).cross(along).normalize(), Math.sin(a));
     const from = at.clone().addScaledVector(out, r * 0.78), to = at.clone().addScaledVector(out, r * (1.12 + roll() * 0.1)).addScaledVector(along, 0.13 + roll() * 0.05);
-    shapes.push(tube(`tail${seg + 1}`, from.toArray(), to.toArray(), 0.062, 0.006, { k: 0.045, part: 'tail' }));
+    shapes.push(tube(`tail${seg + 1}${half}`, from.toArray(), to.toArray(), 0.062, 0.006, { k: 0.045, part: 'tail' }));
   }
   const spine = [...Array(80)].map((_, i) => ({ at: path3.getPoint(i / 79), back: path3.getTangent(i / 79).cross(V(1, 0, 0)).normalize() }));
   return build({ name: 'skunk', bones, shapes,

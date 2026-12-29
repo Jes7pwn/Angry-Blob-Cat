@@ -72,7 +72,7 @@ function tick() {
   place(s.x, s.y);
   // Tell the page only when something it can show has changed.
   const r = (v) => Math.round(v * 12) / 12;
-  const next = JSON.stringify({ move: s.move, rate: r(s.rate), face: r(s.face), x: r(s.look.x), y: r(s.look.y) });
+  const next = JSON.stringify({ move: s.move, count: s.count, rate: r(s.rate), face: r(s.face), x: r(s.look.x), y: r(s.look.y) });
   if (next !== sent) { sent = next; tellPage('go', JSON.parse(next)); }
   if (s.home) { finish(); return; }
   timer = setTimeout(tick, s.asleep ? 160 : s.still ? 50 : 15);
@@ -83,8 +83,9 @@ function onMouse(what, dir) {
   if (what === 'down') brain.press(screen.getCursorScreenPoint());
   if (what === 'up') brain.release();
   if (what === 'wheel') brain.wheel(dir);
+  if (what === 'right' || what === 'middle') brain.press(screen.getCursorScreenPoint(), what);
   if (what === 'paw failed') console.error('[cat cursor] Windows did not take the paw pointer');
-  if (what === 'down' || what === 'wheel') tick();
+  if (['down', 'right', 'middle', 'wheel'].includes(what)) tick();
 }
 
 // The paw picture has to be a normal file for Windows, not one inside the packed app.
@@ -136,7 +137,7 @@ function show() {
     brain.hop();
     tick();
     watchMouse();
-    if (doing === 'thinking') tellPage('think', true);
+    if (doing === 'thinking') { tellPage('think', true); brain.think(true); }
   });
   mine.loadURL(`${preview3d.SCHEME}://app/petcursor/index.html?animal=${animal()}`);
   remember(true);
@@ -196,7 +197,7 @@ function characterChanged() {
 let doing = 'idle';
 function react(state) {
   if (state === doing) return;
-  if ((state === 'thinking') !== (doing === 'thinking')) tellPage('think', state === 'thinking');
+  if ((state === 'thinking') !== (doing === 'thinking')) { tellPage('think', state === 'thinking'); brain?.think(state === 'thinking'); }
   const finished = state === 'idle';
   doing = state;
   if (finished && isOn() && ready) { brain.hop(); tick(); }

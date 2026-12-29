@@ -6,12 +6,18 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 #pet { position: absolute; inset: 0; width: 100%; height: 100%; }
 #fx { position: absolute; inset: 0; pointer-events: none; }
 
-#think { position: absolute; left: 50%; top: calc(34 * var(--u)); transform: translateX(-50%); display: flex; gap: calc(5 * var(--u)); padding: calc(8 * var(--u)) calc(11 * var(--u)); background: #fff; border-radius: 99px; box-shadow: 0 calc(1 * var(--u)) calc(5 * var(--u)) #0004; }
+#think { position: absolute; width: 0; height: 0; }
 #think[hidden] { display: none; }
-#think i { width: calc(7 * var(--u)); height: calc(7 * var(--u)); border-radius: 50%; background: #1b1a24; animation: dot 1s infinite; }
-#think i:nth-child(2) { animation-delay: .15s; }
-#think i:nth-child(3) { animation-delay: .3s; background: #17b9ba; }
-@keyframes dot { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(calc(-4 * var(--u))); } }
+#think i { position: absolute; left: calc(-2 * var(--u)); top: calc(-10.5 * var(--u)); width: calc(4 * var(--u)); height: calc(6 * var(--u)); border-radius: 9px; background: #fff; box-shadow: 0 0 0 calc(.8 * var(--u)) #1b1a24; transform-origin: 50% calc(10.5 * var(--u)); animation: dot .8s linear infinite; }
+#think i:nth-child(1) { rotate: 0deg; animation-delay: -0.8s; }
+#think i:nth-child(2) { rotate: 45deg; animation-delay: -0.7s; }
+#think i:nth-child(3) { rotate: 90deg; animation-delay: -0.6s; }
+#think i:nth-child(4) { rotate: 135deg; animation-delay: -0.5s; }
+#think i:nth-child(5) { rotate: 180deg; animation-delay: -0.4s; }
+#think i:nth-child(6) { rotate: 225deg; animation-delay: -0.3s; }
+#think i:nth-child(7) { rotate: 270deg; animation-delay: -0.2s; }
+#think i:nth-child(8) { rotate: 315deg; animation-delay: -0.1s; }
+@keyframes dot { from { opacity: 1; } to { opacity: .12; } }
 
 #fx > * { position: absolute; }
 .puff { width: calc(74 * var(--u)); height: calc(74 * var(--u)); margin: calc(-37 * var(--u)); border-radius: 50%; background: radial-gradient(circle at 38% 32%, #fff 45%, #dfe6ee 78%, #c6d0dc); animation: puff .8s cubic-bezier(.2, .7, .3, 1) both; }
@@ -25,3 +31,18 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 @keyframes zed { 0% { transform: scale(.4); opacity: 0; } 20% { opacity: 1; } 100% { transform: translate(calc(26 * var(--u)), calc(-58 * var(--u))) scale(1.1); opacity: 0; } }
 .stink { width: calc(52 * var(--u)); height: calc(52 * var(--u)); margin: calc(-26 * var(--u)); border-radius: 50%; background: radial-gradient(circle at 40% 35%, #d8f27a, #9ccb3b 60%, #7fb02ecc); animation: stink 1.5s ease-out both; animation-delay: var(--late); }
 @keyframes stink { 0% { transform: scale(0); opacity: 0; } 30% { opacity: .92; } 100% { transform: translate(var(--dx), var(--dy)) scale(1.5); opacity: 0; } }
+
+/* a click: lines and a ring; petting: hearts and wiggles; a drag: the yarn; and the meow */
+.line { width: calc(9 * var(--u)); height: calc(3 * var(--u)); margin-top: calc(-1.5 * var(--u)); border-radius: 9px; background: #1b1a24; box-shadow: 0 0 0 calc(1.2 * var(--u)) #fff; transform-origin: 0 50%; animation: line .26s ease-out both; }
+@keyframes line { 0% { transform: rotate(var(--turn)) translateX(calc(8 * var(--u))) scaleX(.3); } 50% { transform: rotate(var(--turn)) translateX(calc(14 * var(--u))); opacity: 1; } 100% { transform: rotate(var(--turn)) translateX(calc(22 * var(--u))) scaleX(.2); opacity: 0; } }
+.ring { width: calc(92 * var(--u)); height: calc(34 * var(--u)); margin: calc(-17 * var(--u)) calc(-46 * var(--u)); border-radius: 50%; background: rgb(20 20 30 / .12); border: calc(2 * var(--u)) solid rgb(255 255 255 / .85); animation: ring .4s ease-out both; }
+@keyframes ring { 0% { transform: scale(.15); opacity: 1; } 100% { transform: scale(1); opacity: 0; } }
+.wiggle { top: 50%; width: calc(9 * var(--u)); height: calc(30 * var(--u)); border-right: calc(2.6 * var(--u)) solid #6d6f7c; border-radius: 50%; filter: drop-shadow(0 0 calc(1 * var(--u)) #fff); transform: translateX(-50%) scaleX(var(--s)); animation: wiggle .22s linear infinite alternate, show 2.5s both; }
+.wiggle::after { content: ""; position: absolute; top: 15%; left: calc(8 * var(--u)); width: 100%; height: 70%; border-right: inherit; border-radius: 50%; }
+@keyframes wiggle { from { margin-left: calc(-2.5 * var(--u)); } to { margin-left: calc(2.5 * var(--u)); } }
+@keyframes show { 0%, 12%, 100% { opacity: 0; } 20%, 88% { opacity: .9; } }
+.yarn { top: 70%; width: calc(34 * var(--u)); height: calc(34 * var(--u)); margin: calc(-17 * var(--u)); border-radius: 50%; border: calc(2.6 * var(--u)) solid #fff; background: repeating-radial-gradient(circle at 15% 10%, #16b9bd 0 7%, #0d8a94 7% 10%); rotate: var(--roll, 0deg); box-sizing: border-box; }
+.heart { top: 34%; color: #ffb52e; font: 900 calc(24 * var(--u)) / 1 sans-serif; -webkit-text-stroke: calc(4 * var(--u)) #fff; paint-order: stroke fill; animation: heart 1.15s ease-out both; animation-delay: var(--late); }
+@keyframes heart { 0% { transform: scale(0); } 25% { transform: scale(1.15); opacity: 1; } 100% { transform: translate(var(--dx), calc(-46 * var(--u))) scale(.85); opacity: 0; } }
+.meow { top: 7%; padding: calc(5 * var(--u)) calc(11 * var(--u)); color: #1b1a24; background: #fff; border: calc(3 * var(--u)) solid #1b1a24; border-radius: 50%; font: 900 calc(17 * var(--u)) / 1.1 ui-rounded, "Segoe UI", sans-serif; rotate: -4deg; animation: meow .95s ease-out both; }
+@keyframes meow { 0% { transform: scale(0); } 14% { transform: scale(1.14); } 22%, 84% { transform: scale(1); opacity: 1; } 100% { transform: scale(.7); opacity: 0; } }

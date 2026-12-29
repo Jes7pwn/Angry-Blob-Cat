@@ -989,7 +989,7 @@ Your character copies what the app is doing: it thinks and talks with the chat, 
 
 > **Quick tip:** type **`/cat`** in the chat, then move your mouse. Type it again to change back.
 
-<img src="docs/images/cat-cursor.png" width="720" alt="The black cat and the skunk: standing, running, swatting, holding on, dizzy and asleep, and the skunk sitting and with its tail up">
+<img src="docs/images/cat-cursor.png" width="720" alt="The black cat and the skunk: running, swatting, pouncing, pushing yarn, purring, on its back, and the skunk running and with its tail up">
 
 ```
  your buddy ─► puff of smoke ─► a 3D cat hops out and runs after your mouse
@@ -998,17 +998,21 @@ Your character copies what the app is doing: it thinks and talks with the chat, 
 ```
 
 1. **Turn it on:** `/cat`, the tray menu, the buddy's click menu, **Ctrl + Shift + Alt + C**, or ⚙ Settings → General → 🐾 Cat cursor mode. If it was on when you quit, it comes back next time.
-2. **Move your mouse:** it walks after slow moves and runs after fast ones. It stops beside the pointer, and steps aside if it covers it.
+2. **Move your mouse:** it keeps right up with the pointer, walking or running, and stops with a paw on it. The rest of the cat stays beside the pointer, so you can see what you click.
 3. **Play with it:**
 
    | You | The cat |
    |--|--|
-   | click | swats |
-   | drag something | hangs on |
-   | scroll | rolls into a ball |
-   | shake the mouse hard | gets dizzy (the skunk lifts its tail…) |
-   | do nothing | sits after 3 seconds, sleeps after 45 |
-   | ask it something | shows a thought bubble, then hops when the answer is done |
+   | left click | left paw |
+   | right click | right paw |
+   | click the wheel | rears up, both paws |
+   | drag something | pushes a ball of yarn |
+   | scroll | rolls like a ball |
+   | wiggle the mouse a little | purrs and turns around, with hearts |
+   | shake the mouse hard | spins and falls on its back (the skunk lifts its tail…) |
+   | do nothing | sits after 3 seconds, then licks a paw, meows, stretches, and lies down to sleep after 45 |
+   | wake it up | lifts its head, gets up, and stretches (move far and it hurries) |
+   | ask it something | sits and waits with a loading wheel on its forehead, then hops when the answer is done |
 
 4. **Change it:** animal (cat, skunk, or the same as your character), size, reactions on or off, the shortcut, and on Windows a **paw instead of the arrow**.
 5. **Chat while the cat is out:** press your normal show/hide shortcut or click the tray icon.
@@ -1018,7 +1022,7 @@ Your character copies what the app is doing: it thinks and talks with the chat, 
 - Clicks go straight through the cat, and it never takes the keyboard from the window you're in.
 - **Private:** for the reactions, the app sees mouse buttons and the wheel while the cat is out. It never sees the keyboard, and saves and sends nothing. With reactions and the paw off, that helper doesn't run at all.
 - **Linux:** clicks and scrolling need `xinput` (CachyOS: `sudo pacman -S xorg-xinput`). Without it the cat still follows. On Wayland it only knows where the mouse is over some windows.
-- **The models are ours:** `scripts/make-pets.mjs` builds both from numbers, so change a number and run it again. The .glb files have a skeleton and 11 moves, and open in Blender.
+- **The models are ours:** `scripts/make-pets.mjs` builds both from numbers, so change a number and run it again. The .glb files have a skeleton with a neck, a bending back, ankles and a smooth tail, plus 20 moves, and open in Blender.
 - The idea comes from [Cat Cursor](https://www.catcursor.space/). No code or art from it is used here.
 
 ---
