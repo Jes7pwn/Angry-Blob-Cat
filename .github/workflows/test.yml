@@ -11,6 +11,9 @@ on:
 permissions:
   contents: read
 
+env:
+  ONNXRUNTIME_NODE_INSTALL: skip # a big graphics card download the app never uses; it sometimes times out
+
 jobs:
   test:
     runs-on: ubuntu-latest
