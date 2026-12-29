@@ -33,6 +33,7 @@ const cloud = require('./cloud'); // ☁️ OpenAI, Gemini, OpenRouter…
 const rust = require('./host/rust'); // the Tauri preview: Rust streams llama.cpp answers
 
 const strata = require('./local/strata-server'); // ⚡ the other engine for chat models
+const turns = require('./local/card-turns'); // 🚦 one engine on the graphics card at a time
 const secrets = require('./secrets'); // 🔐 the only place that saves keys
 
 // ☁️ Claude models offered when Claude is turned on (newest first).
@@ -346,8 +347,31 @@ async function postLlamaCpp({ s, name, body, tools, knownTools, onToken, onToolW
 // ---------- Provider: ⚡ Strata (this PC) ----------
 // The same OpenAI-style chat. The graphics card has room for one big model, so llama.cpp's
 // chat models step aside first (memory search has its own small server and stays).
-async function chatStrata({ s, name, messages, tools, knownTools, onToken, onToolWriting, signal, think, onFit }) {
-  if (!s.strata?.on) throw new Error('Strata is switched off. Turn it on in Settings → 🦙 Models → ⚡ Strata, or pick another model.');
+//
+// Its answers share one pool of chat memory. Full? Then this answer waits until it has Strata
+// for itself and asks once more (only when nothing was written yet).
+const poolFull = (err) => /shared_kv_pool|out of physical pages/i.test(err?.message || '');
+async function chatStrata(opts) {
+  let wrote = false;
+  const seen = (f) => (...a) => { wrote = true; return f?.(...a); };
+  const o = { ...opts, onToken: seen(opts.onToken), onToolWriting: seen(opts.onToolWriting) };
+  try { return await strataTurn(o); } catch (err) {
+    if (!poolFull(err)) throw err;
+    if (!wrote) { try { return await strataTurn(o, true); } catch (again) { if (!poolFull(again)) throw again; } }
+    throw new Error('Strata ran out of chat memory. Start a new chat, or pick a smaller Context size in Settings → 🦙 Models → ⚡ Strata engine → More choices.');
+  }
+}
+async function strataTurn(opts, alone = false) {
+  if (!opts.s.strata?.on) throw new Error('Strata is switched off. Turn it on in Settings → 🦙 Models → ⚡ Strata, or pick another model.');
+  const release = await turns.take('strata', { signal: opts.signal, alone });
+  try { return await askStrata(opts); } finally { release(); }
+}
+// Load it before the first question.
+async function warmStrata(s) {
+  const release = await turns.take('strata');
+  try { await llamacpp.unloadAll(llamaUrl(s)); return await strata.ensure(s); } finally { release(); }
+}
+async function askStrata({ s, name, messages, tools, knownTools, onToken, onToolWriting, signal, think, onFit }) {
   await llamacpp.unloadAll(llamaUrl(s));
   signal?.throwIfAborted();
   const server = await untilAbort(strata.ensure(s), signal); // the first message can wait while it loads
@@ -632,13 +656,17 @@ async function chat(opts) {
   const c = cloud.parse(opts.spec);
   if (c) return cloud.chat({ ...opts, name }, c.id, readKey(cloudKey(c.id)), { withIds, toOpenAI, imageUrl, argsObject, argsOrText, readOpenAIStream, toolTextFilter, withRescue });
   if (provider === 'strata') return chatStrata({ ...opts, name });
-  await strata.unload(opts.s); // ⚡ Strata's model steps aside (nothing to do when Strata is off)
-  return chatLlamaCpp({ ...opts, name });
+  const release = await turns.take('llamacpp', { signal: opts.signal,
+    giveUp: () => (strata.isStarting() ? 'Strata is still starting, and only one of the two engines fits on the graphics card. Wait for it, or press Cancel in Settings → 🦙 Models → ⚡ Strata engine.' : '') });
+  try {
+    await strata.unload(opts.s); // ⚡ Strata's model steps aside (nothing to do when Strata is off)
+    return await chatLlamaCpp({ ...opts, name });
+  } finally { release(); }
 }
 
 module.exports = {
   closestEffort, llamaRequest,
-  parseSpec, isCloud, isLocal, isStrata, contextSize, llamaUrl, DEFAULT_URL, listAll, chooseModel, canUseTools, canSee, capabilities, routeSpec, chat, saveKey, hasKey, readKey, CLAUDE_MODELS, cloudStatus, cloudChange, cloudCheck,
+  parseSpec, isCloud, isLocal, isStrata, contextSize, llamaUrl, DEFAULT_URL, listAll, chooseModel, canUseTools, canSee, capabilities, routeSpec, chat, warmStrata, saveKey, hasKey, readKey, CLAUDE_MODELS, cloudStatus, cloudChange, cloudCheck,
   // for tests
   _test: { isHome, imageUrl, argsObject, argsOrText, withIds, toOpenAI, toClaude, readOpenAIStream, claudeTools, rescueToolCalls, toolTextFilter, withRescue }
 };

@@ -1139,7 +1139,10 @@ async function showStrata(message) {
   if (!$('strataDir').value) $('strataDir').value = st.folder;
   $('strataUse').disabled = !st.installed || st.busy;
   $('strataUse').textContent = c.on ? 'Use these choices' : 'Switch to Strata';
-  $('strataOff').hidden = !c.on;
+  // Still running after you went back (it didn't stop)? Then the button stays, to try again.
+  $('strataOff').hidden = !(c.on || st.stillRuns);
+  $('strataOff').textContent = c.on ? 'Back to llama.cpp' : 'Stop Strata';
+  $('strataCancel').hidden = !st.starting;
   if (message !== undefined) $('strataText').textContent = message;
 }
 async function strataAction(call) {
@@ -1152,10 +1155,11 @@ async function strataAction(call) {
 $('strataUse').addEventListener('click', () => strataAction(() => window.assistant.strataUse({
   model: $('strataModel').value, contextSize: $('strataCtx').value, dataDir: $('strataDir').value })));
 $('strataOff').addEventListener('click', () => strataAction(window.assistant.strataOff));
+$('strataCancel').addEventListener('click', async () => { $('strataCancel').disabled = true; $('strataText').textContent = '⏳ Canceling…'; try { await window.assistant.strataCancel(); } finally { $('strataCancel').disabled = false; } showStrata().catch(() => {}); });
 $('strataLog').addEventListener('click', () => window.assistant.strataOpenLog());
 $('strataCopy').addEventListener('click', () => navigator.clipboard.writeText($('strataInstall').textContent));
 $('strataPickDir').addEventListener('click', async () => { const dir = await window.assistant.strataPickFolder(); if (dir) $('strataDir').value = dir; });
-window.assistant.onStrataProgress((text) => { $('strataText').textContent = `⏳ ${text}`; });
+window.assistant.onStrataProgress((text) => { if ($('strataCancel').disabled) return; $('strataText').textContent = `⏳ ${text}`; if ($('strataCancel').hidden) showStrata().catch(() => {}); });
 showStrata().catch(() => {});
 
 // ---------- 🦙 Models tab: download, compare, replace ----------

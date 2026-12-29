@@ -40,6 +40,7 @@ contextBridge.exposeInMainWorld('assistant', {
   strataStatus: () => ipcRenderer.invoke('strata:status'),
   strataUse: (choice) => ipcRenderer.invoke('strata:use', choice),
   strataOff: () => ipcRenderer.invoke('strata:off'),
+  strataCancel: () => ipcRenderer.invoke('strata:cancel'),
   strataOpenLog: () => ipcRenderer.invoke('strata:openLog'),
   strataPickFolder: () => ipcRenderer.invoke('strata:pickFolder'),
   onStrataProgress: (callback) => ipcRenderer.on('strata:progress', (_event, text) => callback(text)),

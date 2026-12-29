@@ -655,7 +655,7 @@ Behind the scenes it goes into `llama-presets.ini`: `spec-type = draft-mtp`, `sp
 2. No Strata yet? Copy the install line shown there, paste it into PowerShell (a terminal on Linux) and press Enter.
 3. Pick a model. **"you already have it"** means it uses the Qwen4 files llama.cpp downloaded.
 4. Press **Switch to Strata**. It shows the download size and any warnings, and asks Yes/No.
-5. Wait for **✅ Strata answers now**. The first start downloads its engine, so it can take a while.
+5. Wait for **✅ Strata answers now**. The first start downloads its engine, so it can take a while. Changed your mind? Press **Cancel** (v0.87.1).
 6. To go back, press **Back to llama.cpp**, or use **⇄** in the chat header to swap for a moment.
 
 **What changes while Strata is your Main model**
@@ -664,6 +664,7 @@ Behind the scenes it goes into `llama-presets.ini`: `spec-type = draft-mtp`, `sp
 |--|--|
 | Tools, pictures, thinking on/off | Work the same way |
 | Quick model from llama.cpp | Rests. Two chat models don't fit on one card, and swapping for each message would be slow |
+| Helpers (sub-agents) | Two work at a time and the rest wait, because Strata's chat memory holds about two full chats (v0.87.1) |
 | Speed-up and Extra flags | Not used. Those are llama.cpp settings |
 | Memory search | Stays on llama.cpp, because Strata can't do it. It moves to RAM, so Strata gets the whole graphics card (v0.87) |
 | Updates | By hand: type `strata update` in PowerShell. The cat switches off Strata's own automatic updates |
@@ -673,6 +674,9 @@ Behind the scenes it goes into `llama-presets.ini`: `spec-type = draft-mtp`, `sp
 - **Is it faster?** On one Linux PC with an RTX 3090, Strata's testers measured 180 tokens (pieces of words) per second against 113 for llama.cpp with the same Qwen4 file. The two tests weren't identical, so [compare on your own PC](https://github.com/Niko1221/Strata/blob/main/docs/bench-results/2026-12-04-community-rtx-3090-qwen4-35b-a3b-ud-q4-k-xl/README.md).
 - **RAM:** Strata leans on normal memory more than llama.cpp does. 64 GB is comfortable for Qwen4 35B.
 - **Won't start?** Press **Open log** (`strata.log`). The reason is also shown under the buttons.
+- **Stuck?** If Strata prints nothing for 15 minutes while starting, the cat stops waiting and says so. **Cancel** works at any time.
+- **"Strata still has its model on the graphics card"?** The cat won't load a second big model next to it. Try again in a moment, or press **Back to llama.cpp**. If Strata didn't stop, that button becomes **Stop Strata**.
+- **Why did it unload or restart?** [📒 Load history](#-local-ai-llamacpp-and-the-models-tab) gives the reason, for example a crash or changed choices.
 - **AMD and Intel cards, and Linux:** Strata supports them, but they are untested with this app.
 
 ---

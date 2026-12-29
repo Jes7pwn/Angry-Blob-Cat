@@ -156,7 +156,10 @@ async function load(baseUrl, model) {
 }
 // Unload every loaded model (frees the graphics card for ComfyUI). The router loads
 // a model again by itself the next time a message asks for it.
-async function unloadAll(baseUrl) {
+// Throws when a model is still there after that, so nothing else is loaded next to it.
+// (A llama-server of your own with one fixed model gives no status and can't unload: left alone.)
+const holding = async (baseUrl) => (await rawModels(baseUrl)).filter((m) => ['loaded', 'loading'].includes(m.status?.value || m.status)).map((m) => String(m.id || m.name));
+async function unloadAll(baseUrl, { wait = 15000 } = {}) {
   let models = [];
   try { models = await listModelInfo(baseUrl); } catch { return; }
   await Promise.all(models.filter((m) => ['loaded', 'loading', 'sleeping'].includes(m.status)).map((m) =>
@@ -164,6 +167,13 @@ async function unloadAll(baseUrl) {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ model: m.name }), signal: AbortSignal.timeout(20000)
     }).catch(() => {})));
+  if (!models.length) return;
+  for (const until = Date.now() + wait; ; await new Promise((r) => setTimeout(r, 250))) {
+    let left;
+    try { left = await holding(baseUrl); } catch { return; } // llama-server is gone, and its models too
+    if (!left.length) return;
+    if (Date.now() >= until) throw new Error(`llama.cpp still has ${left.join(', ')} on the graphics card. Try again in a moment.`);
+  }
 }
 
 // ---------- 📥 Download / 🗑️ delete (router mode) ----------

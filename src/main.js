@@ -901,7 +901,8 @@ const strataModels = (s) => {
 };
 ipcMain.handle('strata:status', async () => {
   const s = settings.load();
-  return { installed: !!strata.find(s), install: strata.INSTALL, models: strataModels(s), settings: s.strata, busy: strataBusy || strata.isStarting(), ...await strata.health(s),
+  return { installed: !!strata.find(s), install: strata.INSTALL, models: strataModels(s), settings: s.strata, busy: strataBusy || strata.isStarting(), starting: strata.isStarting(),
+    stillRuns: !s.strata.on && !strataBusy && strata.inUse(), ...await strata.health(s),
     folder: s.strata.dataDir || (s.llamacpp.cacheDir ? path.join(s.llamacpp.cacheDir, 'strata') : '') };
 });
 let strataBusy = false;
@@ -932,7 +933,9 @@ ipcMain.handle('strata:use', async (_e, choice = {}) => {
     // 🧠 Memory search leaves the card first: Strata measures the free space when it starts.
     llamaServer.holdEmbedInRam(true);
     await llamaServer.ensureEmbed(s).catch(() => {});
-    await strata.start(trial, { onLine: strataSay });
+    const start = strata.start(trial, { onLine: strataSay });
+    strataSay('Starting Strata…'); // now there is something to cancel
+    await start;
     // Read the settings again: a download can take an hour, and you may have changed something.
     const now = settings.load();
     const old = providers.isStrata(now.model) ? now.strata.before : now.model;
@@ -943,8 +946,10 @@ ipcMain.handle('strata:use', async (_e, choice = {}) => {
     return { ok: true, message: `✅ Strata answers now. ⇄ switches to ${modelSlots.short(second) || 'your Second model, once you pick one'}.` };
   } catch (err) { return { ok: false, message: err.message }; } finally { strataBusy = false; embedFollows(); setTimeout(refreshUsage, 1500); }
 });
+// ✋ Ends a start that is going on, also one a chat message began.
+ipcMain.handle('strata:cancel', () => strata.cancel());
 ipcMain.handle('strata:off', async () => {
-  if (strataBusy) return { ok: false, message: 'Strata is still being set up. Wait until it is done.' };
+  if (strataBusy) return { ok: false, message: 'Strata is still being set up. Wait until it is done, or press Cancel.' };
   const s = settings.load();
   const keep = (id) => (providers.isStrata(id) ? '' : id);
   const main = keep(s.model) || s.strata.before || keep(s.routing.fallbackModel) || '';
@@ -953,7 +958,9 @@ ipcMain.handle('strata:off', async () => {
   llamaServer.holdEmbedInRam(true); // stay in RAM until Strata has left the card
   applyLlamaSettings(s, saved);
   for (const w of [win, buddyWin]) w?.webContents.send('models:changed', { main, second: saved.routing.fallbackModel });
-  try { await strata.stop(s); } catch (err) { return { ok: false, message: `Back on llama.cpp, but Strata did not stop: ${err.message}` }; } finally { embedFollows(); }
+  // Didn't stop? Then memory search stays in RAM too: Strata still fills the card.
+  try { await strata.stop(s); } catch (err) { return { ok: false, message: `Back on llama.cpp, but Strata did not stop: ${err.message.replace(/\.+$/, '')}. Press "Stop Strata" to try again.` }; }
+  embedFollows();
   setTimeout(refreshUsage, 1500);
   return { ok: true, message: `✅ Back on llama.cpp (${modelSlots.short(main) || 'pick a model at the top'}).` };
 });
