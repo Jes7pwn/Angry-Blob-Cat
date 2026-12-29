@@ -943,6 +943,10 @@ Safety: a Blender script is Python running as you, so every `blender_run` asks Y
    - **Isometric** and **Top** help you place things. **Move view** or right-drag slides the view.
    - **When objects touch:** Stop, Push or Overlap. This only matters while decorating.
    - Pick the frame's shape, colors, edges and sign, the wallpaper, or a see-through back wall.
+   - **Ready-made rooms:** Old library, Green bookshop, Brick alley and **Moonlit Study** (v0.81: dark green walls, an arched window with the moon, a balcony with vines and an armchair with a sleeping cat). Each inside keeps its own objects, so you can switch back anytime.
+
+   <img src="docs/images/nook-moonlit.png" width="330" alt="Moonlit Study: a dark green two-floor library behind a pointed arch, with a moonlit window, telescope, bookshelves, vines and a black cat asleep in a green armchair">
+
 5. **Add your own files:** choose **Upload…** in any list. PNG, JPG, WebP, GIF, AVIF, MP4, WebM and .glb, up to 64 MB each.
    - A GIF pixel is fully clear or fully solid. Animated WebP and WebM (VP9) also keep soft, half-clear edges.
    - **Open templates** gives you pictures with the right sizes to draw on, two .glb starters and a guide.

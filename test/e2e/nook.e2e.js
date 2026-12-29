@@ -118,6 +118,18 @@ test('the nook, end to end', { skip: process.platform !== 'linux' && 'runs on Li
     assert.deepStrictEqual(await bounds(), before);
   });
 
+  await t.test('Moonlit Study: one click, every feature has an object, and your other room is kept', async () => {
+    const other = await page.evaluate(() => JSON.stringify(window.nook.items()));
+    const pick = (name) => page.evaluate((n) => document.querySelector(`[data-preset="${n}"]`).click(), name);
+    await pick('moonlit');
+    await page.waitForFunction(() => window.nook.live().some((e) => e.i.k === 'chair'));
+    const opens = await page.evaluate(() => window.nook.items().map((i) => i.f));
+    for (const f of ['chat', 'music', 'memory', 'files', 'images', 'three', 'google', 'models', 'rest', 'web', 'learn', 'agents', 'actions']) assert.ok(opens.includes(f), f);
+    await pick('alley');
+    await page.waitForFunction(() => !window.nook.live().some((e) => e.i.k === 'chair'));
+    assert.strictEqual(await page.evaluate(() => JSON.stringify(window.nook.items())), other);
+  });
+
   await t.test('your room and files are there again after Hide', async () => {
     // Click a moment later: Hide closes the window, sometimes before evaluate() could answer.
     await page.evaluate(() => { setTimeout(() => document.getElementById('hide').click(), 50); });

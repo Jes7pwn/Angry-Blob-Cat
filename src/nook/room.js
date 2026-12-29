@@ -420,6 +420,25 @@ const BUILD = {
     face(g, screen(f, '#ffb52e'), 0.2, 0.2, 0, 1.37, 0.305);
     g.userData.spin = null;
   },
+  chair(g, c) {
+    const velvet = (w, h, d, x, y, z) => put(g, sphGeo, c, w, h, d, x, y, z);
+    const fur = '#211c2b';
+    for (const s of [-1, 1]) {
+      for (const z of [-0.29, 0.29]) C(g, '#623626', 0.085, 0.26, 0.085, s * 0.32, 0, z);
+      velvet(0.19, 0.31, 0.83, s * 0.405, 0.28, 0);
+    }
+    B(g, c, 0.86, 0.16, 0.76, 0, 0.2, 0);
+    velvet(0.95, 0.22, 0.89, 0, 0.27, 0);
+    velvet(1, 1, 0.29, 0, 0.23, -0.32).rotation.x = -0.13;
+    for (const x of [-0.17, 0, 0.17]) put(g, sphGeo, '#d9a557', 0.04, 0.04, 0.04, x, 0.9, -0.16);
+    put(g, sphGeo, fur, 0.54, 0.29, 0.41, 0.04, 0.46, 0.05);
+    put(g, sphGeo, fur, 0.29, 0.26, 0.25, -0.13, 0.52, 0.2);
+    for (const s of [-1, 1]) {
+      put(g, coneGeo, fur, 0.12, 0.13, 0.1, -0.13 + s * 0.09, 0.71, 0.2, { rz: -s * 0.29 });
+      B(g, '#deb673', 0.045, 0.009, 0.015, -0.13 + s * 0.063, 0.64, 0.31);
+    }
+    put(g, sphGeo, fur, 0.32, 0.09, 0.11, 0.12, 0.49, 0.23);
+  },
   bed(g, c) {
     C(g, c, 1.15, 0.24, 1.15, 0, 0, 0);
     C(g, '#fbe9cf', 0.86, 0.06, 0.86, 0, 0.21, 0);
@@ -548,6 +567,21 @@ const BUILD = {
     for (const x of [-0.1, 0.1]) B(g, '#6b4326', 0.42, 0.08, 0.1, x * 0.6, 0.08 + Math.abs(x), 0.25, { rz: x });
   },
   window(g, c) {
+    if (S.inside === 'moonlit' && !inside) {
+      const gold = '#d9a557';
+      const disk = (color, size, x, y, z, glow) => C(g, color, size, 0.025, size, x, y - 0.0125, z, { rx: Math.PI / 2, glow, flat: 1 });
+      disk(c, 1.2, 0, 0.04, 0);
+      B(g, c, 1.2, 0.94, 0.045, 0, -0.9, 0);
+      disk('#324477', 1.06, 0, 0.04, 0.032, 0.6);
+      B(g, '#324477', 1.06, 0.88, 0.025, 0, -0.84, 0.034, { glow: 0.6 });
+      disk('#d9eaff', 0.26, 0, 0.23, 0.066, 0.52);
+      for (let i = 0; i < 16; i++) disk('#adcaff', 0.017, 0.46 * Math.sin(i * 17), -0.72 + (i * 0.37) % 0.75, 0.065, 0.8);
+      for (const s of [-1, 1]) B(g, gold, 0.026, 1.33, 0.035, s * 0.22, -0.84, 0.082);
+      for (const y of [0.04, -0.42]) B(g, gold, 1.1, 0.028, 0.035, 0, y, 0.082);
+      B(g, c, 1.29, 0.07, 0.19, 0, -0.91, 0.06);
+      g.userData.screen = true;
+      return;
+    }
     B(g, c, 1, 1, 0.07, 0, -0.5, 0);
     const sky = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ map: dusk() }));
     sky.scale.set(0.86, 0.86, 1);
@@ -755,6 +789,19 @@ function buildShell() {
     l.color.set(k.lamp);
     l.intensity = k.li;
   });
+  if (S.inside === 'moonlit') {
+    lamps[1].color.set('#92baff');
+    lamps[1].position.set(0, h - 1, -0.85);
+    B(loft, '#d9a557', w, 0.024, 0.06, 0, y + 0.41, -d / 2 + ld);
+    B(loft, '#d9a557', w, 0.022, 0.035, 0, y - 0.11, -d / 2 + ld + 0.01);
+    for (const s of [-1, 1]) {
+      const vine = new THREE.Group();
+      vine.position.set(s * (w / 2 - 0.17), y - 0.38, -d / 2 + ld + 0.05);
+      vine.scale.setScalar(0.8);
+      stem(vine, s + 2, ['#638652', '#93ab65', '#39705b']);
+      loft.add(vine);
+    }
+  }
   buildFront();
 }
 let duskTex;
@@ -1499,7 +1546,7 @@ function visit(i) {
     s = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), f),
     p = o.g.position.clone();
   p.addScaledVector(f, isWall(i) ? 0.75 : 0.8).addScaledVector(s, i.k === 'bed' ? 0 : dim.w > 3.3 ? 0.4 : 0.25);
-  if (i.f === 'rest') p.copy(o.g.position).addScaledVector(f, 0.05);
+  if (i.f === 'rest' && i.k !== 'chair') p.copy(o.g.position).addScaledVector(f, 0.05);
   fence(p, i.l);
   p.y = i.l ? loftY() : 0;
   say(null);
