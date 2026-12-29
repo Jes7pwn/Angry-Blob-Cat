@@ -960,6 +960,17 @@ Safety: a Blender script is Python running as you, so every `blender_run` asks Y
                  256 x 256 pixels, few colors, ordered dithering ─► stands in the room
 ```
 
+**Animations (v0.82):** Decorate → **Animations**.
+
+| Choice | What moves |
+|---|---|
+| **Same as Windows** (normal) | Everything, unless "Animation effects" is off in Windows |
+| **On** | Everything, whatever Windows says: twinkling stars and lights, swaying plants, blinking little cats, a breathing cat on the armchair |
+| **Character only** | Your character and your own GIFs, not the room. Easier on the graphics chip |
+| **Off** | Only your own GIFs and videos |
+
+When nothing happens for a while, your character does something by itself, like yawning or grooming. A pack does this only with the moods it has pictures for.
+
 Your character copies what the app is doing: it thinks and talks with the chat, dances while YouTube Music plays, and naps after you unload the model. A mood your pack has no picture for uses the closest one it has. A plain picture just hops along.
 
 ### Extras
