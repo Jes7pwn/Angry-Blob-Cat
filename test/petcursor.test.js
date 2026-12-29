@@ -164,18 +164,21 @@ test('cat.glb and skunk.glb have the skeleton, eyes and moves the app uses', asy
 });
 
 // The real helper on real Windows: it must start, take the paw, and end when told to.
-test('the Windows mouse helper runs', { skip: process.platform !== 'win32' && 'Windows only', timeout: 90000 }, async () => {
+test('the Windows mouse helper runs', { skip: process.platform !== 'win32' && 'Windows only', timeout: 90000 }, async (t) => {
+  t.after(() => mousewatch.stop()); // also when a check fails: a helper left behind keeps the test running for hours
   const got = [];
   const until = async (what) => { for (let i = 0; i < 400 && !got.includes(what); i++) await new Promise((r) => setTimeout(r, 100)); assert.ok(got.includes(what), `${what}, got: ${got}`); };
   mousewatch.start((what) => got.push(what));
   await until('ready');
   mousewatch.setPaw(path.join(PAGE, 'paw.cur'));
   await until('paw on');
-  // Click and scroll with Windows' own fake mouse: the helper must see it.
+  // Click the wheel and scroll with Windows' own fake mouse: the helper must see it. On GitHub's empty PC also the real buttons.
+  const real = process.env.CI ? '0x2,0x4,0x8,0x10' : '';
   const fake = `Add-Type -Namespace W -Name M -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, int d, UIntPtr e);'
-[W.M]::mouse_event(0x20,0,0,0,[UIntPtr]::Zero); [W.M]::mouse_event(0x40,0,0,0,[UIntPtr]::Zero); [W.M]::mouse_event(0x800,0,0,-120,[UIntPtr]::Zero)`;
+[W.M]::mouse_event(0x20,0,0,0,[UIntPtr]::Zero); [W.M]::mouse_event(0x40,0,0,0,[UIntPtr]::Zero); [W.M]::mouse_event(0x800,0,0,-120,[UIntPtr]::Zero)
+foreach ($f in @(${real})) { [W.M]::mouse_event($f,0,0,0,[UIntPtr]::Zero) }`;
   await new Promise((r) => spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(fake, 'utf16le').toString('base64')], { stdio: 'ignore' }).on('exit', r));
-  await until('down'); await until('up'); await until('wheel');
+  for (const what of ['middle', 'wheel', ...(real ? ['down', 'up', 'right'] : [])]) await until(what);
   const ended = new Promise((r) => mousewatch._child().on('exit', r));
   mousewatch.stop();
   await ended;
