@@ -589,9 +589,12 @@ async function send(item) {
     if (result.text) reply = result.text;
     window.renderMarkdown(bubble, reply || (result.stopped ? '_(stopped)_' : '_(no reply)_'));
     if (reply) addActions(row, reply);
-    if (result.cut && !side) addKeepGoing(bubble);
+    if ((result.cut || result.more) && !side) addKeepGoing(bubble);
     if (reply && !result.stopped) window.voice.speak(reply, { force: !!item?.spoken }); // only if "Read answers aloud" is on, or you asked with the wake word
-    if (!side) history.push({ role: 'assistant', content: reply });
+    if (!side) {
+      for (const m of history) delete m.steps; // 🎒 only the newest answer's tool steps (src/carry.js), never saved to disk
+      history.push({ role: 'assistant', content: reply, ...(result.steps ? { steps: result.steps } : {}) });
+    }
     if (pendingNotes.length) { history.push(...pendingNotes); pendingNotes = []; }
     saveChat();
   } else {
@@ -2435,6 +2438,7 @@ function fillMemoryTab(s) {
   $('replyStyle').value = s.speed.style || 'normal';
   $('historyLimit').value = s.speed.historyLimit;
   $('answerMinutes').value = s.speed.answerMinutes ?? 15;
+  $('toolSteps').value = s.speed.toolSteps ?? 24;
   $('warmUp').checked = s.speed.warmUp;
   $('toolPicking').checked = s.speed.toolPicking !== false;
   fillModelsTab(s);
@@ -2586,6 +2590,7 @@ function readMemoryTab() {
       style: $('replyStyle').value,
       historyLimit: limit('historyLimit', 6, 200, 30),
       answerMinutes: $('answerMinutes').value === '' ? 15 : Math.max(0, Math.min(240, Number($('answerMinutes').value) || 0)),
+      toolSteps: limit('toolSteps', 4, 60, 24),
       warmUp: $('warmUp').checked,
       toolPicking: $('toolPicking').checked,
       device: $('modelDevice').value

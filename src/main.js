@@ -48,6 +48,7 @@ const modelLog = require('./local/model-log');
 const llamaUpdate = require('./local/llama-update'); // 🔄 newer llama.cpp? one-click update with backup
 const modelErrors = require('./local/model-errors'); // 🩺 "needs a newer llama.cpp" instead of "answered 500"
 const modelSlots = require('./model-slots'); // ⇄ Main + Second model, switch any time
+const carry = require('./carry'); // 🎒 what the last answer's tools found, for "keep going"
 const subagents = require('./subagents'); // 🤖 helpers: agent_run sends tasks to fresh chats
 const rust = require('./host/rust'); // 🦀 Tauri preview: Rust runs the chat rounds (Electron: not plugged in)
 const usage = require('./local/usage');
@@ -192,7 +193,8 @@ video.configure({
   }
 });
 
-const MAX_TOOL_ROUNDS = 8; // stop the model from looping forever
+// 🔧 Tool steps for one message (Settings → Memory & Answers). A limit stops a model that loops forever.
+const toolSteps = (s) => Math.round(Math.max(4, Math.min(60, Number(s.speed.toolSteps) || 24)));
 
 let win = null;          // the chat window
 let buddyWin = null;     // the small floating buddy (shown when minimized)
@@ -1044,6 +1046,8 @@ async function runChat(history, io) {
   const thinkFor = (sp, text, files = false) => thinkpick.level(s.speed.thinking,
     { model: providers.parseSpec(sp).name, text, attachments: files, extraArgs: s.llamacpp?.extraArgs });
   const asked = String(history[history.length - 1]?.content || '');
+  // 🎒 The last answer's tool steps, when this message carries on with it (src/carry.js).
+  const steps = io.from === 'app' && !plug.side ? carry.from(history, asked) : [];
   const askedFiles = !!history[history.length - 1]?.attachments?.length;
   // 📎 Attached files become text the model can read. Pictures:
   //   the answering model can see (👀, e.g. a Qwen-VL .gguf + mmproj) ─► sent to it as images
@@ -1066,7 +1070,8 @@ async function runChat(history, io) {
   const last = recent[recent.length - 1];
   if (last?.role === 'user') {
     const recall = io.guest ? '' : await memory.recall(last.original ?? last.content).catch(() => '');
-    const extra = `\n\n[Time now: ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}]` + recall;
+    const before = carry.note(steps, carry.roomFor({ cloud: providers.isCloud(spec), contextSize: s.llamacpp?.contextSize }));
+    const extra = `\n\n[Time now: ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}]` + recall + before;
     recent[recent.length - 1] = { role: 'user', content: last.content + extra, ...(last.images ? { images: last.images } : {}) };
   }
   for (const m of recent) delete m.original;
@@ -1123,14 +1128,26 @@ async function runChat(history, io) {
     : '');
   // ✂️ The answer ran out of room halfway (llama.cpp: finish_reason "length"): say so, or it looks finished.
   const cutNote = '✂️ *Cut off here: I ran out of room for this answer. Say "keep going" and I\'ll carry on.*';
+  const maxSteps = toolSteps(s);
+  let outOfSteps = false;
+  // For the chat window: the steps so far, and whether there is more to do (▶ Keep going).
+  const leftover = (unfinished) => {
+    const kept = io.from === 'app' && !plug.side ? carry.save(steps, unfinished) : null;
+    return { ...(kept ? { steps: kept } : {}), ...(unfinished ? { more: true } : {}) };
+  };
   const finished = (answer, cut = false) => {
     const text = cut ? `${answer}\n\n${cutNote}`.trim() : answer;
     buddyWin?.webContents.send('mini:done', { text });
     if (io.from !== 'discord') alerts.replyFinished((PERSONAS[s.character] || PERSONAS.cat).name, text);
-    return { ok: true, text, ...(cut ? { cut: true } : {}) };
+    return { ok: true, text, ...(cut ? { cut: true } : {}), ...leftover(cut || outOfSteps) };
   };
   // One tool call the model asked for: run it and give back the result text.
   const runToolCall = async (call) => {
+    const result = await useTool(call);
+    steps.push(carry.step(call.function.name, call.function.arguments, result));
+    return result;
+  };
+  const useTool = async (call) => {
     const { name, arguments: args } = call.function;
     // ⚡ The model asked for a service we didn't send: add it for the next round.
     if (name === 'tools_enable') {
@@ -1210,12 +1227,14 @@ async function runChat(history, io) {
     if (request) {
       const out = await rust.runAnswer({
         ...request,
-        maxRounds: MAX_TOOL_ROUNDS,
+        maxRounds: maxSteps,
         signal: currentChat.signal,
         onToken,
-        round: (n) => (anyTools && n < MAX_TOOL_ROUNDS
-          ? { tools: offeredTools(enabled, active), known: knownTools() }
-          : { tools: null, note: anyTools ? lastRoundNote : '' }),
+        round: (n) => {
+          if (anyTools && n < maxSteps) return { tools: offeredTools(enabled, active), known: knownTools() };
+          outOfSteps = anyTools;
+          return { tools: null, note: anyTools ? lastRoundNote : '' };
+        },
         fit: ({ model, messages: list, tools: offered, error, sent }) => {
           const out = fitchat.prepare({ s, name: model, messages: list, tools: offered, error, sent });
           if (!out.dropped && !out.shortened) return null;
@@ -1236,10 +1255,13 @@ async function runChat(history, io) {
       buddyWin?.webContents.send('mini:done', { text: '' });
       return { ok: true, text: '' };
     }
-    for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-      const lastRound = round === MAX_TOOL_ROUNDS;
+    for (let round = 0; round <= maxSteps; round++) {
+      const lastRound = round === maxSteps;
       const lastTool = messages[messages.length - 1];
-      if (lastRound && anyTools && lastTool?.role === 'tool') lastTool.content = `${lastTool.content}${lastRoundNote}`;
+      if (lastRound && anyTools && lastTool?.role === 'tool') {
+        outOfSteps = true;
+        lastTool.content = `${lastTool.content}${lastRoundNote}`;
+      }
       const askModel = (sp) => providers.chat({
         s,
         spec: sp,
@@ -1284,11 +1306,11 @@ async function runChat(history, io) {
     if (err.name === 'AbortError' && cap.expired) {
       const text = timecap.capMessage(capMinutes);
       buddyWin?.webContents.send('mini:done', { text });
-      return { ok: true, text, timedOut: true };
+      return { ok: true, text, timedOut: true, ...leftover(true) };
     }
     if (err.name === 'AbortError') {
       buddyWin?.webContents.send('mini:done', { text: '(stopped)' });
-      return { ok: true, stopped: true };
+      return { ok: true, stopped: true, ...leftover(false) };
     }
     // 🩺 "model failed to load" → the reason from llama-server.log, in plain words.
     const message = modelErrors.explain(err, { model: providers.parseSpec(spec).name, logFile: llamaServer.status().log });

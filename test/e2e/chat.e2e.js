@@ -97,7 +97,14 @@ test('the chat, end to end', { skip: process.platform !== 'linux' && 'runs on Li
 
   await t.test('endless tool calls stop, with an answer in words', async () => {
     const r = await ask('LOOP forever');
-    assert.strictEqual(r.sent.length, 9); // 8 tool rounds + the last answer
+    assert.strictEqual(r.sent.length, 25); // 24 tool steps + the last answer
+    // ▶ Keep going: the next message gets what the tools found. The saved chat doesn't.
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll('.retry')].some((b) => /Keep going/.test(b.textContent))));
+    assert.doesNotMatch(await page.evaluate(() => JSON.stringify(localStorage)), /"steps"/);
+    const next = await ask('keep going');
+    assert.match(JSON.stringify(next.sent[0].messages.at(-1)), /Tool steps you already did.*math_calculate/);
+    const after = await ask('thanks');
+    assert.doesNotMatch(JSON.stringify(after.sent[0].messages), /Tool steps you already did/);
     assert.strictEqual(r.sent.at(-1).tools, undefined);
     assert.match(r.shown, /Loop ended in words/);
   });

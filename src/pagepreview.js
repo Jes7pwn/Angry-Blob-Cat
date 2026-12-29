@@ -212,7 +212,9 @@ const within = (promise, ms) => {
 
 // A picture of the page, without our toolbar. null = no screenshots here (Tauri preview, tiny window).
 async function pageShot(w) {
-  const shot = await w.webContents.capturePage();
+  await preview3d.inPage(w, 'window.page.quiet(true)', 'page').catch(() => {});
+  let shot;
+  try { shot = await w.webContents.capturePage(); } finally { preview3d.inPage(w, 'window.page.quiet(false)', 'page').catch(() => {}); }
   const { width, height } = shot.getSize();
   if (width < 50 || height < 100) return null;
   const [, winHeight] = w.getContentSize();
@@ -220,17 +222,17 @@ async function pageShot(w) {
   return shot.crop({ x: 0, y: top, width, height: height - top });
 }
 
-// Does the page's part of the window show just one flat colour?
+// Does the page's part of the window show just one flat colour? null = can't tell (no screenshots here).
 async function looksBlank(w) {
   try {
     const shot = await pageShot(w);
-    if (!shot) return false;
+    if (!shot) return null;
     const px = shot.resize({ width: 160, height: 120 }).toBitmap();
     for (let i = 4; i < px.length; i += 4) {
       if (Math.abs(px[i] - px[0]) + Math.abs(px[i + 1] - px[1]) + Math.abs(px[i + 2] - px[2]) > 9) return false;
     }
-    return px.length > 0;
-  } catch { return false; } // no screenshots here (Tauri preview)
+    return px.length > 0 || null;
+  } catch { return null; } // no screenshots here (Tauri preview)
 }
 
 async function run(file, title) {
@@ -261,19 +263,29 @@ async function run(file, title) {
   for (const line of w.pageProblems || []) {
     if (/failed to (resolve|load|fetch)/i.test(line) && !/https?:\/\/(?!abc3d)/.test(line) && got.errors.length < 10) got.errors.push(line);
   }
-  return describe(file, html, got, await looksBlank(w));
+  return describe(file, html, got, await within(looksBlank(w), 8000).then((b) => (b === frozen ? null : b)));
 }
 
-// The report the model reads.
+// Links to the internet, and files that would have to lie next to the page (it is one single file here).
+function blockedNote(list) {
+  const web = list.filter((b) => /^(https?|wss?):/.test(b));
+  const named = list.some((b) => b.startsWith('the font '));
+  const files = list.filter((b) => !web.includes(b) && !(named && b === 'a font')); // the same font, reported twice
+  return (web.length ? ` Blocked, because the window has no internet: ${web.join(', ')}. Put what you need inside the page (three.js is built in).` : '') +
+    (files.length ? ` Not loaded: ${files.join(', ')}. A page here is one single file, so put it inside the page as a data: link, or take it out.` +
+      (files.every((f) => /\bfont\b/.test(f)) ? ' A missing font only changes how the letters look; everything else still runs.' : '') : '');
+}
+
+// The report the model reads. blank: true = one flat color · false = something is drawn · null = can't tell
 function describe(file, html, got, blank) {
   const page = pageName(file);
   const facts = [`${html.split('\n').length} lines`, got.fps ? `about ${got.fps} frames per second` : '', got.gpu ? `drawn on: ${got.gpu}` : ''].filter(Boolean).join('; ');
   const where = `page: "${page}", saved at ${file} (${facts})`;
   const how = `Fix it with page_preview_edit { page: "${page}", find, replace } (use page_preview_read to see the code). Don't send the whole page again.`;
-  const blocked = got.blocked.length ? ` Blocked, because the window has no internet: ${got.blocked.join(', ')}. Put what you need inside the page (three.js is built in).` : '';
+  const blocked = blockedNote(got.blocked);
   if (got.left) return `The page tried to go to another address, which this window does not allow, so it is empty now. ${where}. Remove the redirect, link or form submit. ${how}`;
   if (!got.loaded) return `The page did not finish loading in time. ${where}.${got.errors.length ? ` Errors: ${got.errors.join(' | ')}.` : ''}${blocked} ${how}`;
-  if (got.errors.length) return `The page opened but has errors: ${got.errors.join(' | ')}. ${where}.${blocked} ${how}`;
+  if (got.errors.length) return `The page opened but has errors: ${got.errors.join(' | ')}. ${blank === true ? 'The window shows only ONE flat colour. ' : blank === false ? 'It did still draw something, so look at it with page_preview_look before you rebuild anything. ' : ''}${where}.${blocked} ${how}`;
   if (blank) return `The page runs with no errors, but the window shows only ONE flat colour, so it is probably blank. ${where}.${blocked} Check the camera, sizes, and that something is drawn. If a plain screen is what the user wants, leave it. ${how}`;
   // Drawing with the graphics chip but no speed yet = less than 1 frame a second.
   const slow = (got.fps ? got.fps < 25 : got.gpu) ? ' It is SLOW: lower the pixel ratio, steps or particle count, or tell the user they can pick the graphics card in Settings → Services → 🧊 3D previews → "Draw 3D with" (then restart the app).' : '';

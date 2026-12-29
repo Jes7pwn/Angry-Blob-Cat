@@ -893,6 +893,7 @@
           </label>
           <label>Messages of a long chat to send (only the newest) <input id="historyLimit" type="number" min="6" max="200" step="1" /></label>
           <label>⏱️ Stop an answer after this many minutes (0 = never; waiting for your Yes/No doesn't count) <input id="answerMinutes" type="number" min="0" max="240" step="1" /></label>
+          <label title="Reading a big file takes a few steps. When they run out, the cat says what is left and you can press Keep going. On a cloud model, more steps can cost more.">🔧 Tool steps for one message (4 to 60) <input id="toolSteps" type="number" min="4" max="60" step="1" /></label>
           <label class="check" title="Faster answers on local models. The cat can still ask for the other tools when it needs them."><input type="checkbox" id="toolPicking" /> Send only the tools a message needs</label>
         </fieldset>
         <fieldset>

@@ -16,8 +16,20 @@
     }
     tell('error', (e.message || 'script error') + where(e.filename, e.lineno));
   }, true);
-  addEventListener('unhandledrejection', function (e) { tell('error', show(e.reason)); });
-  addEventListener('securitypolicyviolation', function (e) { tell('blocked', e.blockedURI); });
+  var badFonts = function () { return Array.from(document.fonts || []).filter(function (f) { return f.status === 'error'; }).map(function (f) { return 'the font "' + f.family.replace(/["']/g, '') + '"'; }).join(', '); };
+  addEventListener('unhandledrejection', function (e) {
+    var fonts = e.reason && e.reason.name === 'NetworkError' ? badFonts() : '';
+    if (fonts) { tell('blocked', fonts); return; }
+    tell('error', show(e.reason));
+  });
+  // For a file next to the page the browser only says "abc3d", so say what kind of file it was.
+  var kinds = { font: 'a font', img: 'a picture', connect: 'a data file (fetch)', style: 'a stylesheet', media: 'a sound or video', script: 'a script', worker: 'a worker script' };
+  addEventListener('securitypolicyviolation', function (e) {
+    var kind = String(e.effectiveDirective).split('-')[0];
+    if (kind === 'font') { setTimeout(function () { tell('blocked', badFonts() || 'a font'); }, 300); return; }
+    var ours = /^(abc3d|http:..abc3d.localhost)/.test(e.blockedURI);
+    tell('blocked', ours ? kinds[kind] || 'a file (' + e.effectiveDirective + ')' : e.blockedURI);
+  });
   addEventListener('webglcontextlost', function () { tell('lost', 'the graphics chip gave up on this page (WebGL context lost): it is probably too heavy'); }, true);
   addEventListener('message', function (e) { if (e.source === parent && e.data === 'abcPing') { tell('pong', ''); } });
   addEventListener('load', function () { tell('loaded', ''); });
