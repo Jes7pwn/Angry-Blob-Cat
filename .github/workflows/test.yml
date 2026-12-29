@@ -46,6 +46,7 @@ jobs:
   # so check it on Windows too, where the app really runs.
   wakeword-windows:
     runs-on: windows-latest
+    timeout-minutes: 15 # normally about 2
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
     steps:
