@@ -21,6 +21,11 @@ html, body {
 body { display: flex; flex-direction: column; justify-content: flex-end; }
 
 #buddyWrap { flex: none; }
+/* 🐾 cat cursor mode: the buddy shrinks into the puff of smoke, or grows back out of it */
+#buddyWrap.to-cat { animation: to-cat .3s ease-in forwards; transform-origin: 50% 60%; }
+#buddyWrap.from-cat { animation: from-cat .5s cubic-bezier(.3, 1.6, .5, 1) backwards; transform-origin: 50% 60%; }
+@keyframes to-cat { to { transform: scale(.1) rotate(200deg); opacity: 0; } }
+@keyframes from-cat { from { transform: scale(.1) rotate(-160deg); opacity: 0; } }
 #buddy { width: calc(120px * var(--buddy-scale, 1)); height: calc(120px * var(--buddy-scale, 1)); margin: 0 auto; cursor: pointer; flex: none; }
 #label {
   text-align: center;

@@ -44,6 +44,7 @@ const BUILTIN = [
   { name: 'quiz', emoji: '🃏', description: 'Quiz me on the flashcards due today.' },
   { name: 'animate', emoji: '🎬', args: '<what happens>', description: 'Make a video from the last picture.' },
   { name: 'focus', emoji: '🎯', description: 'Focus mode on/off (the cat holds still).' },
+  { name: 'cat', emoji: '🐾', description: 'Cat cursor mode on/off: your buddy turns into a cat and follows your mouse.' },
   { name: 'plugins', emoji: '🧩', args: '[folder]', description: 'List every plugin. "/plugins folder" opens the folder for your own.' }
 ].map((c) => ({ ...c, builtin: true, mode: 'builtin' }));
 const BUILTIN_NAMES = new Set(BUILTIN.map((c) => c.name));

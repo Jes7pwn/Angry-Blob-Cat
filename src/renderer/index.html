@@ -120,6 +120,38 @@
           </label>
           <p class="note">A small 3D room on your desktop. Its objects open the app's features, and you can change everything in it with Decorate. Also in the tray menu and the buddy's click menu.</p>
         </fieldset>
+        <fieldset class="actions-box">
+          <legend>🐾 Cat cursor mode</legend>
+          <p class="note"><b>Quick tip:</b> press the button and move your mouse. Your buddy turns into a small 3D cat and runs after it. Press it again to change back.</p>
+          <div class="row left"><button type="button" id="petToggle">🐾 Turn into a cat (or back)</button></div>
+          <label>Animal
+            <select id="petAnimal">
+              <option value="auto">Same as my character (Theme tab)</option>
+              <option value="cat">Cat</option>
+              <option value="skunk">Skunk</option>
+            </select>
+          </label>
+          <label>Size
+            <select id="petSize">
+              <option value="0.7">Small</option>
+              <option value="1">Normal</option>
+              <option value="1.4">Large</option>
+              <option value="1.9">Extra large</option>
+            </select>
+          </label>
+          <label class="check">
+            <input type="checkbox" id="petReactions" />
+            React to my mouse: swat on a click, hold on while I drag, roll when I scroll, get dizzy when I shake it
+          </label>
+          <label class="check" data-windows-only>
+            <input type="checkbox" id="petPaw" />
+            Show a paw instead of the arrow while the cat is out
+          </label>
+          <label>Shortcut (empty = none)
+            <input id="petHotkey" placeholder="Control+Shift+Alt+C" />
+          </label>
+          <p class="note">Clicks go through the cat. For the reactions the app sees mouse buttons and the wheel while the cat is out, never the keyboard, and saves nothing. Also in the tray menu, the buddy's click menu, or type /cat.</p>
+        </fieldset>
         <fieldset class="moods-box">
           <legend>😺 Moods</legend>
           <label class="check">

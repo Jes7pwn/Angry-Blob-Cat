@@ -130,6 +130,30 @@ test('the nook, end to end', { skip: process.platform !== 'linux' && 'runs on Li
     assert.strictEqual(await page.evaluate(() => JSON.stringify(window.nook.items())), other);
   });
 
+  await t.test('Animations: on, character only and off, and a bored character does something', async () => {
+    const motion = (v) => page.evaluate((x) => { const e = document.getElementById('fMotion'); e.value = x; e.dispatchEvent(new Event('change')); }, v);
+    const lamp = () => page.evaluate(() => { const g = window.nook.live().find((e) => e.i.k === 'minicats').g; return g.children.map((m) => m.scale.y).join(); });
+    const moves = async () => { const seen = new Set(); for (let i = 0; i < 60 && seen.size < 2; i++) { seen.add(await lamp()); await page.waitForTimeout(100); } return seen.size > 1; };
+    // This PC has animation effects off: the room follows, and says so, until you pick On.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.waitForFunction(() => !document.getElementById('motionNote').hidden);
+    assert.strictEqual(await moves(), false);
+    await motion('all');
+    assert.strictEqual(await moves(), true);
+    // The pack in this test has only an idle picture, so Neko shows the extra moods.
+    const who = (v) => page.evaluate((x) => { const e = document.getElementById('fWho'); e.value = x; e.dispatchEvent(new Event('change')); }, v);
+    await who('neko');
+    await page.evaluate(() => window.nook.mood({ state: 'idle', music: false, asleep: false }));
+    await page.waitForFunction(() => { window.nook.bored(); return window.nook.walker.mood !== 'idle'; }, null, { timeout: 30000 });
+    await page.waitForFunction(() => window.nook.walker.mood === 'idle', null, { timeout: 20000 });
+    await who('app');
+    await motion('character');
+    assert.strictEqual(await moves(), false);
+    await motion('none');
+    assert.strictEqual(await moves(), false);
+    await motion('all');
+  });
+
   await t.test('your room and files are there again after Hide', async () => {
     // Click a moment later: Hide closes the window, sometimes before evaluate() could answer.
     await page.evaluate(() => { setTimeout(() => document.getElementById('hide').click(), 50); });
@@ -137,6 +161,7 @@ test('the nook, end to end', { skip: process.platform !== 'linux' && 'runs on Li
     assert.strictEqual(await bounds(), undefined);
     page = await open();
     await page.waitForFunction(() => window.nook.live().some((e) => e.i.k === 'picture') && window.nook.live().some((e) => e.i.k === 'plant'));
+    assert.strictEqual(await page.evaluate(() => document.getElementById('fMotion').value), 'all');
     assert.strictEqual(fs.readdirSync(path.join(data, 'nook', 'files')).length, 1);
   });
 

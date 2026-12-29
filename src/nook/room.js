@@ -33,7 +33,6 @@ import {
 } from './data.js';
 
 const $ = (id) => document.getElementById(id);
-const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // If the room can't start (no 3D graphics, say), show why instead of an empty window.
 addEventListener('error', (e) => {
@@ -62,6 +61,7 @@ const EXTRA = {
   touch: 'stop',
   snap: true,
   who: 'app', // who lives here: your character in the app, or 'neko'
+  motion: 'windows', // what moves: 'all', 'character', 'none', or 'windows' (all, unless Windows' animation effects are off)
 };
 let S = { ...EXTRA, ...PRESETS.alley, size: 45, px: true, preset: 'alley', rooms: {} };
 const knownItem = (i) => i && (i.k === 'import' || i.k in NAMES || (i.e && i.k in EDGE_NAMES)) && i.f in FEATURES;
@@ -71,6 +71,17 @@ const knownItem = (i) => i && (i.k === 'import' || i.k in NAMES || (i.e && i.k i
   for (const k in S.rooms) S.rooms[k] = S.rooms[k].filter(knownItem);
   S.edge = S.edge?.filter(knownItem) || null;
 }
+// ---------- What may move (Decorate → Animations) ----------
+const calm = matchMedia('(prefers-reduced-motion: reduce)'); // Windows' "Animation effects: off"
+let still = false, // nothing moves
+  lively = true; // the room moves too: stars, lights, leaves…
+function readMotion() {
+  const m = S.motion === 'windows' ? (calm.matches ? 'none' : 'all') : S.motion;
+  still = m === 'none';
+  lively = m === 'all';
+}
+if (!['windows', 'all', 'character', 'none'].includes(S.motion)) S.motion = 'windows';
+readMotion();
 let who = await (await fetch('who')).json(); // the app's character: { kind, name, ... }
 // The ready-made signs name whoever lives here: "Skunk Alley", "Cat Bookstore".
 const whoName = () =>
@@ -317,6 +328,23 @@ function put(g, geo, c, w, h, d, x, y, z, o = {}) {
   g.add(m);
   return m;
 }
+// Room movement: BUILD adds little functions here; tick() calls them with the seconds so far.
+const animate = (g, fn) => (g.userData.moves ||= []).push(fn);
+// Grow and shrink a piece while its bottom stays where it is.
+function breathe(g, m, size, speed, late = 0) {
+  const h = m.scale.y,
+    foot = m.position.y - h / 2;
+  animate(g, (t) => {
+    m.scale.y = h * (1 + size * Math.sin(t * speed + late));
+    m.position.y = foot + m.scale.y / 2;
+  });
+}
+// A light that glows a bit more and less.
+function glimmer(g, m, c, speed, late = 0) {
+  animate(g, (t) => {
+    m.material = mat(c, [0.45, 0.6, 0.75, 0.9][Math.round(1.5 + 1.5 * Math.sin(t * speed + late))]);
+  });
+}
 const B = (g, ...a) => put(g, boxGeo, ...a),
   C = (g, ...a) => put(g, cylGeo, ...a);
 
@@ -414,7 +442,7 @@ const BUILD = {
   },
   core(g, c, f) {
     B(g, '#3a3f4c', 0.8, 0.3, 0.7, 0, 0, 0);
-    C(g, mat(c, 0.75), 0.46, 0.95, 0.46, 0, 0.3, 0);
+    glimmer(g, C(g, c, 0.46, 0.95, 0.46, 0, 0.3, 0, { glow: 0.75 }), c, 1.6);
     for (const y of [0.42, 0.74, 1.06]) C(g, '#3a3f4c', 0.54, 0.06, 0.54, 0, y, 0);
     B(g, '#3a3f4c', 0.7, 0.24, 0.6, 0, 1.25, 0);
     face(g, screen(f, '#ffb52e'), 0.2, 0.2, 0, 1.37, 0.305);
@@ -431,13 +459,14 @@ const BUILD = {
     velvet(0.95, 0.22, 0.89, 0, 0.27, 0);
     velvet(1, 1, 0.29, 0, 0.23, -0.32).rotation.x = -0.13;
     for (const x of [-0.17, 0, 0.17]) put(g, sphGeo, '#d9a557', 0.04, 0.04, 0.04, x, 0.9, -0.16);
-    put(g, sphGeo, fur, 0.54, 0.29, 0.41, 0.04, 0.46, 0.05);
+    breathe(g, put(g, sphGeo, fur, 0.54, 0.29, 0.41, 0.04, 0.46, 0.05), 0.07, 1.7); // asleep
     put(g, sphGeo, fur, 0.29, 0.26, 0.25, -0.13, 0.52, 0.2);
     for (const s of [-1, 1]) {
       put(g, coneGeo, fur, 0.12, 0.13, 0.1, -0.13 + s * 0.09, 0.71, 0.2, { rz: -s * 0.29 });
       B(g, '#deb673', 0.045, 0.009, 0.015, -0.13 + s * 0.063, 0.64, 0.31);
     }
-    put(g, sphGeo, fur, 0.32, 0.09, 0.11, 0.12, 0.49, 0.23);
+    const tail = put(g, sphGeo, fur, 0.32, 0.09, 0.11, 0.12, 0.49, 0.23);
+    animate(g, (t) => (tail.rotation.z = Math.max(0, Math.sin(t * 0.7)) ** 8 * 0.35)); // a flick now and then
   },
   bed(g, c) {
     C(g, c, 1.15, 0.24, 1.15, 0, 0, 0);
@@ -503,7 +532,8 @@ const BUILD = {
       put(g, sphGeo, k, 0.28, 0.25, 0.25, x, 0.22, z + 0.04);
       for (const e of [-0.08, 0.08]) {
         put(g, coneGeo, k, 0.1, 0.12, 0.08, x + e, 0.42, z + 0.04, { ry: 0.78 });
-        B(g, '#2ee6df', 0.035, 0.05, 0.02, x + e * 0.75, 0.33, z + 0.165, { glow: 0.8 });
+        const eye = B(g, '#2ee6df', 0.035, 0.05, 0.02, x + e * 0.75, 0.33, z + 0.165, { glow: 0.8 });
+        animate(g, (t) => (eye.scale.y = (t + x * 3 + 9) % 4.3 < 0.17 ? 0.008 : 0.05)); // blink
       }
     });
   },
@@ -539,8 +569,11 @@ const BUILD = {
   },
   plant(g, c) {
     C(g, '#c9704a', 0.36, 0.34, 0.36, 0, 0, 0);
-    for (let i = 0; i < 6; i++)
-      put(g, sphGeo, c, 0.2, 0.62, 0.12, Math.sin(i) * 0.15, 0.3, Math.cos(i) * 0.15, { rz: -Math.sin(i) * 0.5, rx: Math.cos(i) * 0.5 });
+    for (let i = 0; i < 6; i++) {
+      const rz = -Math.sin(i) * 0.5,
+        leaf = put(g, sphGeo, c, 0.2, 0.62, 0.12, Math.sin(i) * 0.15, 0.3, Math.cos(i) * 0.15, { rz, rx: Math.cos(i) * 0.5 });
+      animate(g, (t) => (leaf.rotation.z = rz + Math.sin(t * 0.9 + i) * 0.045));
+    }
   },
   lamp(g, c) {
     C(g, '#3a3f4c', 0.36, 0.05, 0.36, 0, 0, 0);
@@ -563,7 +596,7 @@ const BUILD = {
       [0.02, 0.44, '#ffc24d'],
       [0.18, 0.26, '#ff8a3c'],
     ])
-      put(g, coneGeo, k, 0.22, h, 0.1, x, 0.16, 0.24, { glow: 1, flat: 1 });
+      breathe(g, put(g, coneGeo, k, 0.22, h, 0.1, x, 0.16, 0.24, { glow: 1, flat: 1 }), 0.22, 7 + x * 9, x * 20);
     for (const x of [-0.1, 0.1]) B(g, '#6b4326', 0.42, 0.08, 0.1, x * 0.6, 0.08 + Math.abs(x), 0.25, { rz: x });
   },
   window(g, c) {
@@ -575,7 +608,10 @@ const BUILD = {
       disk('#324477', 1.06, 0, 0.04, 0.032, 0.6);
       B(g, '#324477', 1.06, 0.88, 0.025, 0, -0.84, 0.034, { glow: 0.6 });
       disk('#d9eaff', 0.26, 0, 0.23, 0.066, 0.52);
-      for (let i = 0; i < 16; i++) disk('#adcaff', 0.017, 0.46 * Math.sin(i * 17), -0.72 + (i * 0.37) % 0.75, 0.065, 0.8);
+      for (let i = 0; i < 16; i++) {
+        const star = disk('#adcaff', 0.017, 0.46 * Math.sin(i * 17), -0.72 + ((i * 0.37) % 0.75), 0.065, 0.8);
+        animate(g, (t) => (star.scale.x = star.scale.z = 0.017 * (1 + 0.75 * Math.sin(t * (0.9 + (i % 5) * 0.3) + i * 2)))); // twinkle
+      }
       for (const s of [-1, 1]) B(g, gold, 0.026, 1.33, 0.035, s * 0.22, -0.84, 0.082);
       for (const y of [0.04, -0.42]) B(g, gold, 1.1, 0.028, 0.035, 0, y, 0.082);
       B(g, c, 1.29, 0.07, 0.19, 0, -0.91, 0.06);
@@ -605,14 +641,15 @@ const BUILD = {
         x = Math.cos(a) * 0.46,
         z = Math.sin(a) * 0.46;
       B(g, c, 0.46, 0.035, 0.035, x / 2, -1.03, z / 2, { ry: -a });
-      put(g, sphGeo, '#ffd98a', 0.17, 0.2, 0.17, x, -0.99, z, { glow: 1, flat: 1 });
+      breathe(g, put(g, sphGeo, '#ffd98a', 0.17, 0.2, 0.17, x, -0.99, z, { glow: 1, flat: 1 }), 0.08, 5, i * 2);
     }
   },
   lights(g, c) {
     for (let i = 0; i < 6; i++) {
       const u = i / 5,
         y = -0.42 - Math.sin(u * Math.PI) * 0.28;
-      put(g, sphGeo, i % 2 ? '#ffcf7a' : c, 0.15, 0.19, 0.15, (u - 0.5) * (dim.w - 0.5), y, 0, { glow: 0.9, flat: 1 });
+      const k = i % 2 ? '#ffcf7a' : c;
+      glimmer(g, put(g, sphGeo, k, 0.15, 0.19, 0.15, (u - 0.5) * (dim.w - 0.5), y, 0, { glow: 0.9, flat: 1 }), k, 1.1, i * 1.9);
       B(g, '#3a2a22', 0.012, 0.16, 0.012, (u - 0.5) * (dim.w - 0.5), y + 0.18, 0, { flat: 1 });
     }
   },
@@ -707,6 +744,7 @@ function tiled(g, kind, a, b, w, h, x, y, z, rx, ry, tag) {
   return m;
 }
 function buildShell() {
+  loft.userData.moves = null;
   for (const g of [shell, loft, front]) {
     g.traverse((o) => {
       if (o.userData.tile) o.material.map.dispose();
@@ -800,6 +838,11 @@ function buildShell() {
       vine.scale.setScalar(0.8);
       stem(vine, s + 2, ['#638652', '#93ab65', '#39705b']);
       loft.add(vine);
+      const x = vine.position.x;
+      animate(loft, (t) => {
+        vine.rotation.z = Math.sin(t * 0.8 + s) * 0.06;
+        vine.position.x = x + Math.sin(vine.rotation.z) * 0.37; // it hangs from its top
+      });
     }
   }
   buildFront();
@@ -1524,6 +1567,36 @@ function setMood(m) {
     dirty = true;
   }
 }
+// Now and then, while nothing happens, a mood your character has pictures for (like the buddy's idle moods).
+const FIDGETS = ['yawn', 'grooming', 'lookaround', 'stare', 'plotting', 'tinkering', 'typing', 'reading', 'happy'];
+const pause = () => 20 + Math.random() * 25; // seconds
+let fidget = null; // { name, left }: left = seconds to go once it has started
+let boredIn = pause();
+function stepFidget(dt) {
+  const quiet = hero && !still && !edit && dlg.hidden && !N.go && !N.hop && restMood() === 'idle';
+  if (!quiet || (N.mood !== 'idle' && N.mood !== fidget?.name)) {
+    if (fidget && N.mood === fidget.name) setMood(restMood());
+    fidget = null;
+    boredIn = pause();
+    return;
+  }
+  if (!fidget) {
+    if ((boredIn -= dt) > 0) return;
+    const can = FIDGETS.filter((name) => hero.has(name));
+    boredIn = pause();
+    if (can.length) fidget = { name: can[Math.floor(Math.random() * can.length)], left: null };
+  } else if (fidget.left === null) {
+    const m = hero.mood(fidget.name); // get its pictures ready first, so it starts smoothly
+    if (m.source) return;
+    const once = m.times.reduce((a, b) => a + b, 0) / 1000;
+    if (!once) return void (fidget = null);
+    fidget.left = Math.min(12, once * Math.ceil(3 / once)); // whole rounds, at least 3 seconds
+    setMood(fidget.name);
+  } else if ((fidget.left -= dt) <= 0) {
+    fidget = null;
+    setMood(restMood());
+  }
+}
 function walkTo(p, l, then) {
   if (still) {
     N.p.copy(p);
@@ -2186,6 +2259,8 @@ function sync() {
   $('fWho').value = S.who;
   $('size').value = S.size;
   $('px').checked = S.px;
+  $('fMotion').value = S.motion;
+  $('motionNote').hidden = !(S.motion === 'windows' && calm.matches);
   $('undo').disabled = !undo.length;
 }
 function home() {
@@ -2281,6 +2356,22 @@ $('size').addEventListener('input', (e) => {
   S.size = +e.target.value;
   rebuild();
 });
+// Build the room again, so pieces that moved go back to where they belong.
+function motionChanged() {
+  readMotion();
+  controls.enableDamping = !still;
+  buildShell();
+  buildStuff();
+  sync();
+  dirty = true;
+}
+$('fMotion').addEventListener('change', (e) => {
+  mark();
+  S.motion = e.target.value;
+  motionChanged();
+  save();
+});
+calm.addEventListener('change', motionChanged);
 $('px').addEventListener('change', (e) => {
   S.px = e.target.checked;
   resize();
@@ -2675,6 +2766,7 @@ let usedNow = new Set();
 setInterval(() => {
   usedNow = usedFiles();
 }, 700);
+let roomMoved = 0;
 function tick(now) {
   requestAnimationFrame(tick);
   const dt = Math.min(0.1, (now - last) / 1000);
@@ -2694,7 +2786,17 @@ function tick(now) {
         g.userData.spin.rotation.y += t * (g.userData.spinY ? 1 : 3);
         dirty = true;
       }
+  stepFidget(t);
   stepHero();
+  // The room's own movement: 12 pictures a second are enough, and easy on the graphics chip.
+  if (lively && now - roomMoved > 80) {
+    roomMoved = now;
+    for (const { userData } of [loft, ...live.map((e) => e.g)])
+      if (userData.moves) {
+        for (const move of userData.moves) move(now / 1000);
+        dirty = true;
+      }
+  }
   if (dirty) {
     dirty = false;
     draw();
@@ -2735,4 +2837,5 @@ Object.assign(window.nook, {
   setView,
   setEdit,
   live: () => live,
+  bored: () => (boredIn = 0),
 }); // for the tests

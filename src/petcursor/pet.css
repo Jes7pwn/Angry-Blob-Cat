@@ -1,0 +1,27 @@
+/* pet.css: the see-through window around the cat, and the small things drawn over it
+   (thought bubble, Zzz, stars, the skunk's cloud, the puff of smoke).
+   1u = 1/240 of the window, so everything grows with the size setting. */
+:root { --u: calc(100vw / 240); }
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+#pet { position: absolute; inset: 0; width: 100%; height: 100%; }
+#fx { position: absolute; inset: 0; pointer-events: none; }
+
+#think { position: absolute; left: 50%; top: calc(34 * var(--u)); transform: translateX(-50%); display: flex; gap: calc(5 * var(--u)); padding: calc(8 * var(--u)) calc(11 * var(--u)); background: #fff; border-radius: 99px; box-shadow: 0 calc(1 * var(--u)) calc(5 * var(--u)) #0004; }
+#think[hidden] { display: none; }
+#think i { width: calc(7 * var(--u)); height: calc(7 * var(--u)); border-radius: 50%; background: #1b1a24; animation: dot 1s infinite; }
+#think i:nth-child(2) { animation-delay: .15s; }
+#think i:nth-child(3) { animation-delay: .3s; background: #17b9ba; }
+@keyframes dot { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(calc(-4 * var(--u))); } }
+
+#fx > * { position: absolute; }
+.puff { width: calc(74 * var(--u)); height: calc(74 * var(--u)); margin: calc(-37 * var(--u)); border-radius: 50%; background: radial-gradient(circle at 38% 32%, #fff 45%, #dfe6ee 78%, #c6d0dc); animation: puff .8s cubic-bezier(.2, .7, .3, 1) both; }
+@keyframes puff { 0% { transform: scale(0); } 32% { transform: translate(calc(var(--dx) * .55), calc(var(--dy) * .55)) scale(1.15); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(.1); opacity: 0; } }
+.star { color: #ffd257; font: 900 calc(21 * var(--u)) / 1 sans-serif; -webkit-text-stroke: calc(3 * var(--u)) #fff; paint-order: stroke fill; }
+.star.pop { animation: pop .75s ease-out both; }
+@keyframes pop { 0% { transform: scale(0); } 40% { opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) rotate(140deg) scale(1.1); opacity: 0; } }
+.star.orbit { left: 50%; top: 49%; animation: orbit 1.3s linear infinite; animation-delay: var(--late); }
+@keyframes orbit { from { transform: rotate(0) translateX(calc(48 * var(--u))) scaleY(1) rotate(0); } to { transform: rotate(360deg) translateX(calc(48 * var(--u))) rotate(-360deg); } }
+.zed { left: 60%; top: 44%; color: #17b9ba; font: 900 calc(20 * var(--u)) / 1 ui-rounded, "Segoe UI", sans-serif; -webkit-text-stroke: calc(4 * var(--u)) #fff; paint-order: stroke fill; animation: zed 3.6s linear infinite both; animation-delay: var(--late); }
+@keyframes zed { 0% { transform: scale(.4); opacity: 0; } 20% { opacity: 1; } 100% { transform: translate(calc(26 * var(--u)), calc(-58 * var(--u))) scale(1.1); opacity: 0; } }
+.stink { width: calc(52 * var(--u)); height: calc(52 * var(--u)); margin: calc(-26 * var(--u)); border-radius: 50%; background: radial-gradient(circle at 40% 35%, #d8f27a, #9ccb3b 60%, #7fb02ecc); animation: stink 1.5s ease-out both; animation-delay: var(--late); }
+@keyframes stink { 0% { transform: scale(0); opacity: 0; } 30% { opacity: .92; } 100% { transform: translate(var(--dx), var(--dy)) scale(1.5); opacity: 0; } }

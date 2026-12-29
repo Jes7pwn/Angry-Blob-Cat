@@ -338,6 +338,8 @@ export async function load(who) {
     scale: Math.min(1.8 / (b.bottom - b.top), 1.35 / (b.right - b.left)) * SIZE,
     foot: 0.5 - b.bottom / SIZE,
     middle: 0.5 - (b.left + b.right) / 2 / SIZE,
+    // Does it have pictures of its own for this mood?
+    has: (name) => who.kind === 'drawn' || (who.kind === 'neko' ? !!NEKO[name] : who.kind === 'pack' && who.files.includes(name)),
     // Which way to face. Only Neko's sheet stays turned after a walk.
     walks: (name) => who.kind === 'neko' || (who.kind === 'pack' && sourceOf(name).startsWith('walk')),
     mirror: (name, left) =>
