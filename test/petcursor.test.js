@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 require('./stub-electron');
-const { createBrain, NEAR } = require('../src/petcursor/brain');
+const { createBrain, NEAR, LIFT } = require('../src/petcursor/brain');
 const mousewatch = require('../src/local/mousewatch');
 
 const PAGE = path.join(__dirname, '..', 'src', 'petcursor');
@@ -17,40 +17,58 @@ function play(brain, ms, pointer) {
   for (let t = 0; t < ms; t += 16) { s = brain.step(16, typeof pointer === 'function' ? pointer(t) : pointer); if (seen.at(-1) !== s.move) seen.push(s.move); }
   return { seen, ...s };
 }
-const far = (s, p) => Math.hypot(p.x - s.x, p.y - s.y);
+// How far it is from the place beside the pointer, on whichever side it is.
+const far = (s, p) => Math.hypot(Math.abs(p.x - s.x) - NEAR, p.y - s.y - LIFT);
+const beside = { x: 100 + NEAR, y: 100 + LIFT }; // a pointer that a cat at 100, 100 is already next to
 
-test('it runs to a far pointer, slows to a walk, and stops beside it', () => {
+test('it runs to a far pointer and stops with a paw on it', () => {
   const p = { x: 1400, y: 500 };
-  const s = play(createBrain({ x: 0, y: 0 }), 4000, p);
-  assert.deepStrictEqual(s.seen.filter((m) => ['run', 'walk'].includes(m)).slice(0, 3), ['walk', 'run', 'walk']);
+  const s = play(createBrain({ x: 0, y: 0 }), 2000, p);
+  assert.ok(s.seen.includes('run'));
   assert.strictEqual(s.move, 'stand');
-  assert.ok(Math.abs(far(s, p) - NEAR) < 4, `stopped ${far(s, p)} px away`);
+  assert.ok(far(s, p) < 4, `stopped ${far(s, p)} px off`);
+});
+
+test('it keeps up with a quick flick and is there soon after the pointer stops', () => {
+  const b = createBrain({ x: 300 - NEAR, y: 350 - LIFT }), flick = (t) => ({ x: Math.min(1000, 300 + t * 2), y: 350 });
+  const mid = play(b, 350, flick);
+  assert.ok(1000 - NEAR - mid.x < 220, `${1000 - NEAR - mid.x} px behind`);
+  assert.ok(far(play(b, 250, { x: 1000, y: 350 }), { x: 1000, y: 350 }) < 12);
+});
+
+test('it changes sides when the pointer turns back, but not for a small wiggle', () => {
+  const b = createBrain({ x: 450, y: 350 - LIFT });
+  play(b, 500, { x: 500, y: 350 });
+  assert.ok(play(b, 600, (t) => ({ x: 500 + 12 * Math.sin(t / 60), y: 350 })).x < 500);
+  assert.ok(play(b, 1200, (t) => ({ x: Math.max(200, 500 - t / 2), y: 350 })).x > 200);
 });
 
 test('left alone it sits, then sleeps, and wakes when the pointer leaves', () => {
-  const b = createBrain({ x: 100, y: 100 }), p = { x: 170, y: 100 };
-  assert.deepStrictEqual(play(b, 60000, p).seen, ['stand', 'sit', 'sleep']);
-  assert.strictEqual(play(b, 600, { x: 900, y: 100 }).move, 'run');
+  const b = createBrain({ x: 100, y: 100 }), p = beside;
+  const { seen } = play(b, 60000, p);
+  assert.deepStrictEqual(seen.filter((m) => !['groom', 'stretch', 'meow'].includes(m)).filter((m, i, all) => m !== all[i - 1]), ['stand', 'sit', 'sleep']);
+  assert.ok(['groom', 'stretch', 'meow'].some((m) => seen.includes(m)), 'it does something small while it waits');
+  assert.strictEqual(play(b, 200, { x: 900, y: 100 }).move, 'run');
 });
 
-test('a pointer resting on the cat makes it step aside', () => {
-  const p = { x: 100, y: 100 };
-  const s = play(createBrain({ x: 105, y: 100 }), 2500, p);
-  assert.ok(far(s, p) > 44, `still ${far(s, p)} px away`);
-});
-
-test('click = swat, drag = hold on, wheel = roll, and all of them end', () => {
-  const p = { x: 170, y: 100 }, b = createBrain({ x: 100, y: 100 });
+test('clicks = left paw, right paw, both; drag = yarn; wheel = roll, and all of them end', () => {
+  const p = beside, b = createBrain({ x: 100, y: 100 });
   b.press(p);
   assert.strictEqual(b.step(16, p).move, 'swat');
   b.release();
   assert.strictEqual(play(b, 800, p).move, 'stand');
+  for (const [which, move] of [['right', 'swatR'], ['middle', 'pounce']]) { b.press(p, which); assert.strictEqual(b.step(16, p).move, move); play(b, 700, p); }
   b.press(p);
-  assert.strictEqual(play(b, 1500, (t) => ({ x: 170 + t / 4, y: 100 })).move, 'hold');
+  const s = play(b, 1500, (t) => ({ x: p.x + t / 4, y: p.y }));
+  assert.strictEqual(s.move, 'drag');
   b.release();
+  const first = b.step(16, p).count;
+  b.press(p); b.release();
+  assert.ok(b.step(16, p).count > first, 'a second click starts a new swat');
+  play(b, 700, p);
   b.wheel(1);
-  assert.strictEqual(b.step(16, { x: 545, y: 100 }).move, 'roll');
-  assert.notStrictEqual(play(b, 900, { x: 545, y: 100 }).move, 'roll');
+  assert.strictEqual(b.step(16, p).move, 'roll');
+  assert.notStrictEqual(play(b, 900, p).move, 'roll');
 });
 
 test('shaking makes the cat dizzy and the skunk stink; moving normally does neither', () => {
@@ -61,8 +79,21 @@ test('shaking makes the cat dizzy and the skunk stink; moving normally does neit
   assert.ok(!wander.seen.includes('dizzy'));
 });
 
+test('a small shake close to it is petting', () => {
+  const rub = (t) => ({ x: 170 + 18 * Math.sin(t / 40), y: 100 });
+  const s = play(createBrain({ x: 100, y: 100 }), 1500, rub);
+  assert.ok(s.seen.includes('purr') && !s.seen.includes('dizzy'), s.seen.join());
+  assert.ok(!play(createBrain({ x: 100, y: 100 }), 600, (t) => ({ x: 900 + 18 * Math.sin(t / 40), y: 100 })).seen.includes('purr'), 'not from far away');
+});
+
+test('a bored cat still follows at once', () => {
+  const b = createBrain({ x: 100, y: 100, random: () => 0 });
+  assert.strictEqual(play(b, 9600, beside).move, 'groom');
+  assert.strictEqual(play(b, 200, { x: 900, y: 100 }).move, 'run');
+});
+
 test('reactions off: it only follows', () => {
-  const p = { x: 170, y: 100 }, b = createBrain({ x: 100, y: 100, reactions: false });
+  const p = beside, b = createBrain({ x: 100, y: 100, reactions: false });
   b.press(p); b.wheel(1);
   assert.strictEqual(b.step(16, p).move, 'stand');
 });
@@ -81,8 +112,9 @@ test('the mouse helper: Windows lines and xinput blocks', () => {
   const got = [], read = mousewatch.readXinput((...e) => got.push(e));
   const block = (type, name, detail) => `EVENT type ${type} (${name})\n    device: 2 (4)\n    detail: ${detail}\n    valuators:`.split('\n').forEach(read);
   block(15, 'RawButtonPress', 1); block(16, 'RawButtonRelease', 1); block(17, 'RawMotion', 0);
+  block(15, 'RawButtonPress', 3); block(15, 'RawButtonPress', 2);
   block(15, 'RawButtonPress', 5); block(16, 'RawButtonRelease', 5); block(15, 'RawButtonPress', 4); block(13, 'RawKeyPress', 38);
-  assert.deepStrictEqual(got, [['down', 0], ['up', 0], ['wheel', 1], ['wheel', -1]]);
+  assert.deepStrictEqual(got, [['down', 0], ['up', 0], ['right', 0], ['middle', 0], ['wheel', 1], ['wheel', -1]]);
 });
 
 test('cat.glb and skunk.glb have the skeleton, eyes and moves the app uses', async () => {

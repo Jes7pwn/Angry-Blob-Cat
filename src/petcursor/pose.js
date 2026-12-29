@@ -29,58 +29,96 @@ function sitting(t) {
   return p;
 }
 
+// A whole turn, said as the shortest angle, so melting into the next move never unwinds it.
+const wrap = (a) => a - TAU * Math.round(a / TAU);
+
+// Up with the paw, down hard on the pointer, stay low a moment, back. Both paws = it rears up.
+function slap(t, long, left, right) {
+  const p = {}, k = t / long, both = left * right, one = left - right;
+  const up = ease(0.02, 0.3, k) * (1 - ease(0.34, 0.45, k)), hit = ease(0.35, 0.45, k) * (1 - ease(0.66, 1, k));
+  const rear = up * (0.2 + 0.4 * both), low = 0.24 * hit;
+  for (const i of TAIL) p[`tail${i}`] = { rx: 0.05 * up + 0.04 * hit, rz: one * 0.08 * up };
+  fourLegs(p, (front, isLeft) => {
+    if (!front) return [{ rx: rear - low, py: 0.02 * hit }, { rx: 0 }];
+    const on = isLeft ? left : right;
+    return on ? [{ rx: -(1.7 + 0.35 * both) * up - 1.25 * hit, rz: (isLeft ? 0.35 : -0.35) * up, pz: 0.1 * hit, py: 0.05 * hit }, { rx: 0.7 * up - 0.1 * hit }]
+      : [{ rx: rear - low - 0.25 * hit, py: 0.06 * hit }, { rx: 0.15 * hit }];
+  });
+  return Object.assign(p, { root: { rx: -rear + low, py: 0.1 * rear - 0.05 * hit, pz: 0.12 * hit - 0.08 * up, sy: 0.06 * up - 0.07 * hit, sz: 0.09 * hit }, chest: { rx: -0.12 * up + 0.1 * hit, ry: one * (0.18 * up - 0.12 * hit) },
+    head: { rx: 0.5 * rear - 0.12 * hit, rz: one * 0.1 * up }, earL: { rx: -0.25 * hit }, earR: { rx: -0.25 * hit } });
+}
+
 const MOVES = {
   stand(t) {
     const p = sway({}, t, 3.2, 0.1);
     return Object.assign(p, { chest: { rx: breathe(t, 2.6, 0.015) }, head: { rx: breathe(t, 2.6, -0.02), rz: 0.03 * wave(t, 5) }, root: { sy: breathe(t, 2.6, 0.012) } });
   },
-  // Walk: the legs take turns, each crossways pair together.
+  // Walk: the legs take turns, each crossways pair together. One round = one full stride, so the app can
+  // match it to the ground covered and the paws don't slide.
   walk(t) {
-    const p = sway({}, t, 0.56, 0.1), a = (t / 0.56) * TAU;
-    fourLegs(p, (front, left) => { const s = a + (front === left ? 0 : PI); return [{ rx: 0.55 * sin(s) }, { rx: 0.75 * max(0, cos(s + PI)) }]; });
-    return Object.assign(p, { root: { py: 0.022 * abs(sin(a)), rz: 0.035 * sin(a) }, hips: { ry: 0.07 * sin(a) }, chest: { ry: -0.08 * sin(a) }, head: { ry: 0.04 * sin(a), rx: 0.03 * sin(a * 2) } });
+    const p = {}, a = (t / 0.56) * TAU, dip = cos(a * 2);
+    for (const i of TAIL) p[`tail${i}`] = { rz: 0.11 * sin(a - i * 0.6), rx: 0.05 * sin(a * 2 - i * 0.7) };
+    fourLegs(p, (front, left) => { const s = a + (front === left ? 0 : PI) + (front ? 0 : 0.35); return [{ rx: 0.62 * sin(s), py: 0.035 * max(0, -cos(s)) }, { rx: 0.95 * max(0, -cos(s)) }]; });
+    return Object.assign(p, { root: { py: 0.018 - 0.026 * dip, rz: 0.055 * sin(a), sy: -0.022 * dip }, hips: { ry: 0.1 * sin(a), rz: 0.05 * sin(a + 0.6) }, chest: { ry: -0.13 * sin(a), rx: 0.04 * dip },
+      head: { ry: 0.05 * sin(a), rx: 0.06 + 0.055 * sin(a * 2 + 0.5), rz: -0.05 * sin(a) }, earL: { rz: 0.06 * sin(a * 2) }, earR: { rz: -0.06 * sin(a * 2) } });
   },
-  // Run: both front legs, then both back legs, and the back bends.
+  // Run: gather all four paws under the body, then fly out long. The back bends with it.
   run(t) {
-    const p = {}, a = (t / 0.36) * TAU, s = sin(a);
-    fourLegs(p, (front, left) => { const x = a + (front ? 0 : PI * 0.85) + (left ? 0.35 : 0); return [{ rx: 0.95 * sin(x) }, { rx: 0.9 * max(0, -cos(x)) }]; });
-    for (const i of TAIL) p[`tail${i}`] = { rx: (i === 1 ? -0.42 : 0) + 0.1 * sin(a - i * 0.6) };
-    return Object.assign(p, { root: { py: 0.05 + 0.07 * sin(a + 0.9), rx: 0.05 * cos(a) }, hips: { rx: -0.16 * s }, chest: { rx: 0.22 * s }, head: { rx: -0.1 * s }, earL: { rx: -0.35 }, earR: { rx: -0.35 } });
+    const p = {}, a = (t / 0.36) * TAU, s = sin(a), out = 0.5 + 0.5 * s; // out: 0 = bunched up, 1 = stretched
+    fourLegs(p, (front, left) => { const x = a + (left ? 0.3 : -0.1), k = front ? -1 : 1; return [{ rx: k * (1.12 * sin(x) - 0.12), pz: k * -0.03 * s }, { rx: 0.95 * max(0, -sin(x + 0.5)) * (front ? 1 : 0.7) }]; });
+    for (const i of TAIL) p[`tail${i}`] = { rx: [-0.42, -0.1, -0.05, 0, 0.05][i - 1] + 0.12 * sin(a - 0.7 - i * 0.6) };
+    return Object.assign(p, { root: { py: 0.02 + 0.13 * max(0, sin(a + 0.35)), rx: 0.11 * cos(a), sz: 0.12 * (out - 0.45), sy: -0.09 * (out - 0.45) }, hips: { rx: 0.3 * (0.5 - out) },
+      chest: { rx: -0.42 * (0.5 - out) }, head: { rx: 0.06 + 0.16 * (0.5 - out), pz: 0.03 * out }, earL: { rx: -0.5, rz: 0.1 }, earR: { rx: -0.5, rz: -0.1 } });
   },
-  sit: sitting,
-  // Curled up on the floor.
-  sleep(t) {
-    const b = breathe(t, 3.8, 1), p = {};
-    fourLegs(p, (front) => (front ? [{ rx: -1.25, py: 0.05 }, { rx: 0.2 }] : [{ rx: -1.2, py: 0.09 }, { rx: 0.1 }]));
-    [-1.5, 0, 0.05, 0.05, 0.05].forEach((rx, i) => { p[`tail${i + 1}`] = { rx, ry: i ? 0 : 0, rz: [0.5, 0.62, 0.55, 0.45, 0.4][i] }; });
-    return Object.assign(p, { root: { py: -0.21, sy: 0.02 * b, sx: 0.008 * b }, hips: { ry: 0.25 }, chest: { ry: -0.5, rx: 0.06 }, head: { ry: -0.35, rx: 0.12, rz: 0.22, py: -0.17, pz: 0.09 }, earL: { rz: -0.1 }, earR: { rz: 0.1 } });
+  // Clicks: left button = left paw, right button = right paw, wheel button = both.
+  swat: (t) => slap(t, 0.42, 1, 0), swatR: (t) => slap(t, 0.42, 0, 1), pounce: (t) => slap(t, 0.52, 1, 1),
+  // Licking a paw.
+  groom(t) {
+    const p = sitting(t), k = ease(0, 0.3, t) * (1 - ease(2.7, 3, t)), lick = sin(t * 11) * k;
+    p.legFR = { rx: 0.6 - 1.75 * k, py: -0.03 + 0.06 * k, rz: 0.22 * k }; p.footFR = { rx: -0.03 - 0.85 * k + 0.1 * lick };
+    p.head = { rx: 0.52 + 0.3 * k + 0.09 * lick, py: 0.03, ry: -0.22 * k, rz: 0.14 * k };
+    return p;
   },
-  // One quick slap at the pointer (a click).
-  swat(t) {
-    const p = sway({}, t, 0.9, 0.2), up = ease(0, 0.09, t) * (1 - ease(0.13, 0.2, t)), hit = ease(0.13, 0.2, t) * (1 - ease(0.3, 0.45, t));
-    return Object.assign(p, { hips: { rx: -0.1 * up + 0.14 * hit }, chest: { rx: -0.12 * up + 0.12 * hit, ry: 0.12 * up }, head: { rx: 0.1 * up + 0.12 * hit },
-      legFR: { rx: -1.9 * up - 0.95 * hit, rz: -0.15 * up, pz: 0.05 * hit }, footFR: { rx: 0.5 * up }, earL: { rz: -0.25 * hit }, earR: { rz: 0.25 * hit } });
+  // A long stretch: chest down, bottom up.
+  stretch(t) {
+    const p = {}, k = ease(0, 0.5, t) * (1 - ease(1.4, 1.8, t)), shake = 0.02 * sin(t * 45) * ease(0.5, 0.8, t) * k;
+    for (const i of TAIL) p[`tail${i}`] = { rx: (i === 1 ? -0.1 : -0.12) * k, rz: shake * 2 };
+    fourLegs(p, (front) => (front ? [{ rx: -1.35 * k, py: 0.03 * k }, { rx: 0.12 * k }] : [{ rx: -0.32 * k }, { rx: 0 }]));
+    return Object.assign(p, { hips: { rx: 0.36 * k, py: 0.01 * k }, chest: { rx: 0.06 * k + shake }, head: { rx: -0.72 * k, py: 0.02 * k }, earL: { rx: -0.35 * k }, earR: { rx: -0.35 * k } });
   },
-  // Up on the back legs, hugging the thing you drag.
-  hold(t) {
-    const p = sway({}, t, 0.8, 0.2, -0.1), k = 0.1 * wave(t, 0.5);
-    p.tail1.rx = 0.45;
-    return Object.assign(p, { root: { py: -0.02, pz: 0.1 }, hips: { rx: -0.95 }, chest: { rx: -0.12 }, head: { rx: 0.72, py: 0.02 },
-      legFL: { rx: -1.15 + k, rz: 0.1 }, legFR: { rx: -1.15 - k, rz: -0.1 }, footFL: { rx: -0.25 }, footFR: { rx: -0.25 }, legBL: { rx: 0.95, rz: 0.1 }, legBR: { rx: 0.95, rz: -0.1 }, footBL: { rx: k }, footBR: { rx: -k } });
+  // Petted by a gentle shake: eyes shut, it turns one slow circle on the spot in little steps.
+  purr(t) {
+    const p = sway({}, t, 0.9, 0.14), k = ease(0.1, 0.5, t) * (1 - ease(2.2, 2.6, t)), a = (t / 0.44) * TAU, b = 0.012 * sin(t * 70) * k;
+    fourLegs(p, (front, left) => { const s = a + (front === left ? 0 : PI); return [{ rx: 0.25 * sin(s) * k, py: 0.05 * max(0, cos(s)) * k }, { rx: 0.3 * max(0, cos(s)) * k }]; });
+    p.tail1.rx = 0.12 * k;
+    return Object.assign(p, { root: { ry: wrap(TAU * ease(0.2, 2.4, t)), rz: 0.05 * sin(a) * k, py: 0.02 * abs(sin(a)) * k, sx: b, sy: -b }, head: { rx: -0.18 * k, rz: 0.13 * sin(a / 2) * k }, earL: { rz: 0.12 * k }, earR: { rz: -0.12 * k } });
+  },
+  // Head up, mouth open.
+  meow(t) {
+    const p = sway({}, t, 0.9, 0.16), k = ease(0, 0.12, t) * (1 - ease(0.75, 0.95, t));
+    return Object.assign(p, { root: { sy: 0.07 * k, sx: -0.03 * k }, chest: { rx: -0.12 * k }, head: { rx: -0.42 * k, py: 0.03 * k }, earL: { rx: -0.3 * k }, earR: { rx: -0.3 * k } });
   },
   // A ball that rolls forward (scrolling). t = how far it has rolled, in turns.
   roll(t) {
     const p = {};
     fourLegs(p, (front) => (front ? [{ rx: -0.9, py: 0.06 }, { rx: 1.1 }] : [{ rx: -1.15, py: 0.05 }, { rx: 0.9 }]));
-    [0.95, 0.75, 0.75, 0.6, 0.5].forEach((rx, i) => { p[`tail${i + 1}`] = { rx }; });
-    return Object.assign(p, { root: { rx: t * TAU, py: 0.52 - 0.55 * cos(t * TAU), pz: -0.55 * sin(t * TAU) }, hips: { rx: -0.6 }, chest: { rx: 1.15 }, head: { rx: 1.05, py: -0.06, pz: -0.1 }, earL: { rx: -0.6 }, earR: { rx: -0.6 } });
+    [1.3, 0.95, 0.7, 0.5, 0.4].forEach((rx, i) => { p[`tail${i + 1}`] = { rx }; });
+    return Object.assign(p, { root: { rx: wrap(t * TAU), py: 0.52 - 0.55 * cos(t * TAU), pz: -0.55 * sin(t * TAU) }, hips: { rx: -0.6 }, chest: { rx: 1.15 }, head: { rx: 1.05, py: -0.06, pz: -0.1 }, earL: { rx: -0.6 }, earR: { rx: -0.6 } });
   },
-  // Shaken too hard: flopped on its side, paws wobbling.
+  // Shaken too hard: it spins, staggers, drops on its back with its paws in the air, and gets up again.
   dizzy(t) {
-    const p = {}, w = 0.2 * wave(t, 0.7);
-    fourLegs(p, (front, left) => [{ rx: (front ? -0.35 : 0.35) + (left ? w : -w), rz: left ? 0.12 : -0.12 }, { rx: 0.25 }]);
-    [-0.5, -0.1, 0.05, 0.15, 0.2].forEach((rx, i) => { p[`tail${i + 1}`] = { rx, rz: 0.1 * wave(t, 1.4, i) - 0.05 }; });
-    return Object.assign(p, { root: { rz: -1.38, py: 0.3, px: -0.5 }, hips: { ry: 0.1 }, chest: { rz: 0.12 }, head: { rz: 0.16 + 0.1 * wave(t, 0.9), rx: 0.05 }, earL: { rz: -0.2 }, earR: { rz: 0.2 } });
+    const p = {}, spin = ease(0, 0.2, t) * (1 - ease(1.3, 1.6, t)), down = ease(1.45, 1.75, t) * (1 - ease(2.95, 3.35, t)), w = 0.14 * wave(t, 0.5);
+    const a = (t / 0.3) * TAU, roll = -2.75 * down, c = 0.42;
+    fourLegs(p, (front, left) => [{ rx: 0.4 * sin(a + (front === left ? 0 : PI)) * spin + ((front ? -0.12 : 0.2) + (left ? w : -w)) * down, rz: (left ? 0.16 : -0.16) * (spin + down) }, { rx: 0.15 * down }]);
+    [-0.75, -0.1, 0, 0.05, 0.1].forEach((rx, i) => { p[`tail${i + 1}`] = { rx: rx * down - 0.1 * spin, rz: 0.22 * spin + 0.06 * wave(t, 1.4, i) * down }; });
+    return Object.assign(p, { root: { ry: wrap(2 * TAU * ease(0, 1.5, t)), rx: 0.08 * sin(a / 2) * spin, rz: roll + 0.16 * sin(a / 3) * spin, px: c * sin(roll), py: down ? c - c * cos(roll) + 0.2 * down : 0 }, head: { rz: (0.3 + 0.12 * wave(t, 0.9)) * down + 0.18 * sin(a / 3) * spin, rx: -0.15 * down }, earL: { rz: -0.1 * down }, earR: { rz: 0.1 * down } });
+  },
+  // Pushing the ball of yarn along (a drag): chest low, bottom up, back legs trotting.
+  drag(t) {
+    const p = {}, a = (t / 0.5) * TAU;
+    for (const i of TAIL) p[`tail${i}`] = { rz: 0.16 * sin(a - i * 0.6), rx: 0.03 };
+    fourLegs(p, (front, left) => { const s = a + (left ? 0 : PI); return front ? [{ rx: -1.2 + 0.16 * sin(s), py: 0.05 + 0.03 * max(0, cos(s)) }, { rx: 0.2 }] : [{ rx: -0.24 + 0.42 * sin(s), py: 0.04 * max(0, -cos(s)) }, { rx: 0.6 * max(0, -cos(s)) }]; });
+    return Object.assign(p, { root: { rx: 0.24, py: -0.03 + 0.015 * cos(a * 2) }, hips: { rz: 0.07 * sin(a) }, chest: { rx: 0.08 }, head: { rx: -0.2, rz: 0.06 * sin(a) } });
   },
   // The skunk's own answer to being shaken: tail straight up, then the cloud.
   stink(t) {
@@ -99,12 +137,12 @@ const MOVES = {
 // How long each move is; loop = it goes round and round.
 export const CLIPS = {
   stand: { seconds: 5.2, loop: true }, walk: { seconds: 0.56, loop: true }, run: { seconds: 0.36, loop: true }, sit: { seconds: 5.2, loop: true },
-  sleep: { seconds: 3.8, loop: true }, swat: { seconds: 0.5 }, hold: { seconds: 0.8, loop: true }, roll: { seconds: 1, loop: true },
-  dizzy: { seconds: 1.4, loop: true }, stink: { seconds: 1.4 }, hop: { seconds: 0.7 }
+  sleep: { seconds: 3.8, loop: true }, swatR: { seconds: 0.42 }, pounce: { seconds: 0.52 }, drag: { seconds: 0.5, loop: true }, groom: { seconds: 3 }, stretch: { seconds: 1.8 }, purr: { seconds: 2.6 }, meow: { seconds: 1 }, swat: { seconds: 0.5 }, roll: { seconds: 1, loop: true },
+  dizzy: { seconds: 3.6 }, stink: { seconds: 1.4 }, hop: { seconds: 0.7 }
 };
 
 // The skunk's plume is too big to lie on the floor, so it carries it high where the cat lays its tail down.
-const PLUME = { sit: [0.62, 0.05, 0, 0, 0], sleep: [-0.95, 0.1, 0.1, 0.1, 0.1], dizzy: [-0.2, 0, 0.1, 0.1, 0.1] };
+const PLUME = { sit: [0.62, 0.05, 0, 0, 0], groom: [0.62, 0.05, 0, 0, 0], run: [-0.02, 0.02, 0.05, 0.05, 0.05], sleep: [-0.95, 0.1, 0.1, 0.1, 0.1], dizzy: [-0.2, 0, 0.1, 0.1, 0.1] };
 export function poseAt(name, t, who = 'cat') {
   const p = (MOVES[name] || MOVES.stand)(t);
   if (who === 'skunk' && PLUME[name]) PLUME[name].forEach((rx, i) => { p[`tail${i + 1}`].rx = rx; });

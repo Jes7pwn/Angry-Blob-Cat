@@ -1,6 +1,6 @@
 // page.js: the cat's window. src/petcursor.js calls window.pet.<name>(…) from outside; this page never asks for anything.
 //
-//   go({ move, rate, face, x, y })   what to do now, how fast, which way, where to look
+//   go({ move, count, rate, face, x, y })   what to do now, how fast, which way, where to look
 //   appear() / vanish()              the puff of smoke (answers when the smoke is thickest)
 //   become('skunk')                  another animal, with a puff in between
 //   think(true)                      the thought bubble
@@ -11,7 +11,7 @@ const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const fx = $('fx');
 let canvas = $('pet');
-let pet = null, now = { move: 'stand', rate: 1, face: 0.5, x: 0, y: 0 }, shown = 0, wanted = 0, last = 0, held = '';
+let pet = null, now = { move: 'stand', rate: 1, face: 0.5, x: 0, y: 0 }, shown = 0, wanted = 0, last = 0, held = '', yarn = null, turned = 0, due = null, was = '', animalNow = 'cat';
 
 const add = (cls, text = '', style = {}) => { const e = document.createElement('div'); e.className = cls; e.textContent = text; for (const [k, v] of Object.entries(style)) e.style.setProperty(k, v); fx.append(e); return e; };
 const u = (n) => `calc(${n.toFixed(1)} * var(--u))`;
@@ -33,28 +33,47 @@ function smoke() {
 function extras(move) {
   if (held === move) return;
   held = move;
-  fx.querySelectorAll('.zed, .orbit, .stink').forEach((e) => e.remove());
+  fx.querySelectorAll('.zed, .orbit, .stink, .heart, .meow, .wiggle, .yarn').forEach((e) => e.remove());
+  yarn = null;
+  const side = now.face < 0 ? -1 : 1; // which way it looks
   if (move === 'sleep') for (let i = 0; i < 3; i++) add('zed', i === 2 ? 'Z' : 'z', { '--late': `${i * 1.2}s` });
-  if (move === 'dizzy') for (let i = 0; i < 4; i++) add('star orbit', '★', { '--late': `${-i * 0.325}s` });
+  if (move === 'purr') {
+    for (let i = 0; i < 6; i++) add('heart', '♥', { left: `${[24, 66, 44, 72, 30, 60][i]}%`, '--late': `${0.35 + i * 0.27}s`, '--dx': u([-10, 12, -4, 8, -8, 6][i]) });
+    for (const s of [-1, 1]) add('wiggle', '', { left: `${50 + s * 25}%`, '--s': s });
+  }
+  if (move === 'drag') yarn = add('yarn', '', { left: `${50 + side * 21}%`, '--s': side });
+  if (move === 'meow') add('meow', animalNow === 'skunk' ? 'CHIRP!' : 'MEOW!', { left: side > 0 ? '56%' : '4%' });
   if (move === 'stink') for (let i = 0; i < 7; i++) {
-    const side = now.face < 0 ? 1 : -1; // the way the tail points
-    add('stink', '', { left: `${50 + side * 16}%`, top: '38%', '--late': `${0.35 + i * 0.09}s`, '--dx': u(side * (18 + 9 * (i % 4))), '--dy': u(-34 + 13 * i) });
+    add('stink', '', { left: `${50 - side * 16}%`, top: '38%', '--late': `${0.35 + i * 0.09}s`, '--dx': u(-side * (18 + 9 * (i % 4))), '--dy': u(-34 + 13 * i) });
   }
 }
 
-const EYES = { sleep: 'sleep', dizzy: 'dizzy', hop: 'happy', roll: 'happy' };
+// A click: little lines where the paw lands, and a ring on the floor.
+function slap() {
+  const side = now.face < 0 ? -1 : 1, left = `${50 + side * 21}%`;
+  const all = [-70, -35, 0, 35, 70].map((a) => add('line', '', { left, top: '75%', '--turn': `${side > 0 ? a : 180 - a}deg` }));
+  all.push(add('ring', '', { left, top: '75%' }));
+  setTimeout(() => all.forEach((e) => e.remove()), 420);
+}
+const stars = () => { for (let i = 0; i < 5; i++) add('star orbit', '★', { left: `${50 + (now.face < 0 ? -8 : 8)}%`, '--late': `${-i * 0.26}s` }); };
+// Seconds into a move when its marks appear: the paw lands, the cat hits the floor.
+const MARKS = { swat: [0.17, slap], swatR: [0.17, slap], pounce: [0.22, slap], dizzy: [1.65, stars] };
+
+const EYES = { purr: 'happy', meow: 'happy', stretch: 'happy', groom: 'happy', sleep: 'sleep', dizzy: 'dizzy', hop: 'happy', roll: 'happy' };
 function frame(time) {
   requestAnimationFrame(frame);
   if (!pet) return;
   // Fewer pictures when little happens: 60 a second on the move, 24 at rest, 10 asleep.
   const settling = Math.abs(shown - wanted) > 0.01;
-  const every = settling || !['sit', 'stand', 'sleep'].includes(now.move) ? 15 : now.move === 'sleep' ? 100 : 41;
+  const every = !['sit', 'stand', 'sleep'].includes(now.move) || settling ? 15 : now.move === 'sleep' ? 100 : 41;
   if (time - last < every) return;
-  const dt = Math.min(0.12, (time - last) / 1000);
+  const dt = Math.min(0.25, (time - last) / 1000);
   last = time;
   shown += (wanted - shown) * (1 - Math.exp(-dt * 12));
   pet.scale(shown);
   pet.update(dt, now.rate);
+  if (due && pet.at >= due[0]) { due[1](); due = null; }
+  if (yarn) { turned += dt * now.rate * 520 * (now.face < 0 ? -1 : 1); yarn.style.setProperty('--roll', `${turned}deg`); }
   pet.draw();
 }
 
@@ -65,6 +84,7 @@ async function load(animal) {
   made.resize(fx.clientWidth, devicePixelRatio);
   canvas.replaceWith(next);
   pet?.free();
+  animalNow = animal;
   canvas = next; pet = made;
   window.pet.go(now);
 }
@@ -73,11 +93,14 @@ window.pet = {
   go(next) {
     now = next;
     if (!pet) return;
-    pet.move(next.move);
-    pet.face(next.face, next.move === 'swat' ? 24 : 9);
+    const id = next.move + (next.count || 0), fresh = id !== was;
+    was = id;
+    pet.move(next.move, fresh && next.move in MARKS);
+    if (fresh) due = MARKS[next.move];
+    pet.face(next.face, ['swat', 'swatR', 'pounce'].includes(next.move) ? 26 : 16);
     pet.lookAt(next.x, next.y);
     pet.eyes(EYES[next.move] || 'open');
-    pet.mouth(next.move === 'hop');
+    pet.mouth(['hop', 'meow'].includes(next.move));
     extras(next.move);
   },
   async appear() { smoke(); await wait(240); shown = 0.2; wanted = 1; await wait(120); return true; },
