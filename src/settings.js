@@ -57,7 +57,8 @@ const DEFAULTS = {
   //   historyLimit only send the newest N messages of a long chat
   //   warmUp       load the model when the app starts
   //   answerMinutes ⏱️ stop an answer that runs longer than this (0 = never; Yes/No time doesn't count). src/timecap.js
-  speed: { keepAlive: '30m', thinking: 'low', lastThinking: 'low', historyLimit: 30, answerMinutes: 15, warmUp: true, style: 'normal', device: 'auto', toolPicking: true }, // style: normal | short | caveman; toolPicking: send only the tools a message needs (src/toolpick.js)
+  //   toolSteps     🔧 how many times in a row the model may use tools for one message (4-60)
+  speed: { keepAlive: '30m', thinking: 'low', lastThinking: 'low', historyLimit: 30, answerMinutes: 15, toolSteps: 24, warmUp: true, style: 'normal', device: 'auto', toolPicking: true }, // style: normal | short | caveman; toolPicking: send only the tools a message needs (src/toolpick.js)
   // device: where the chat model runs. auto = graphics card (steps aside while ComfyUI draws),
   // ram = system RAM on the CPU (slower, leaves the graphics card free). An old 'gpu' = auto.
   // 🧩 Models (src/providers.js). The default is ALWAYS a local model (llama.cpp).

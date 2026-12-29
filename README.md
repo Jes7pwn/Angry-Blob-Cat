@@ -725,6 +725,7 @@ every message the model gets ONE text:
    - **⏱️ Stop an answer after 15 minutes** (v0.45): a stuck model or tool can't hang the cat anymore. Time waiting for your Yes/No doesn't count. 0 = never. Tests of local models found the same small job can take 1 minute in one run and 21 in another, so a limit is a safety net.
    - **✂️ Long chats always fit** (v0.69): when a chat is bigger than the model's **Context size**, the oldest messages are left out of what's sent, then very long texts are shortened. A chip says so: "✂️ Long chat: left out 6 older messages". Your saved chat doesn't change. See it often? Raise **Context size** in 🦙 Models, or tick **Send only the tools a message needs** (every tool switched on takes a lot of room).
    - **✂️ Cut-off answers say so** (v0.70): when the model runs out of room halfway, the answer ends with "Cut off here" and a **▶ Keep going** button.
+   - **🔧 24 tool steps per message** (v0.80, was 8): big jobs, like changing a long code file, stop less often. When the steps run out, press **▶ Keep going**: the cat now remembers what its tools found, so it carries on instead of reading everything again. Change the number (4 to 60) in Memory & Answers. On a cloud model, more steps can cost more.
 5. **💭 Thinking:** *Off*, *Low*, *Medium*, *High*, *Extra high* (for hard jobs, Qwen4) or *Model's default*. Works with gpt-oss, Qwen (like `qwen3.8`), DeepSeek and other models that think before answering. **Off** answers right away and is the fastest. gpt-oss can't fully stop thinking, so it uses Low instead. Switch it quickly with **`/nothink`** and **`/think`**. `/think` goes back to your last level, and `/think high` picks a level. If a model doesn't understand levels (only on/off), or can't think at all, the app notices and adjusts by itself.
 
    ```
@@ -862,7 +863,8 @@ Safety: the window is sandboxed, has no Node.js and **no internet** (a Content-S
 3. **Open it again:** *"open my black hole page"*. The version before the last change is next to it as `.html.bak`.
 4. **Make it prettier:** say *"start from the cosy island and make it a snowy village"* (a good-looking scene that comes with the app), or *"look at it and make it look better"*.
 5. **Show it your taste:** drop one or two pictures you like into `Documents\Angry Blob Cat 3D\References`. The model compares its page with the newest two.
-6. **Slow?** Pick the graphics card in "Draw 3D with" and restart the app. It shares memory with the model.
+6. **Page made of several files?** A page here is one single file, so a font or picture next to it can't load. The report says which kind of file is missing, and if the page still drew.
+7. **Slow?** Pick the graphics card in "Draw 3D with" and restart the app. It shares memory with the model.
 
 <img src="docs/images/page-base.png" width="560" alt="The cosy island base: a floating island at sunset with a cottage, glowing windows, pine trees, flowers, clouds and chimney smoke">
 
@@ -1876,6 +1878,7 @@ flowchart TB
 | `src/learn.js` | 🧮 Calculator (mathjs), currency, 🃏 spaced-repetition flashcards |
 | `src/preview3d.js` + `src/preview3d/` | 🧊 3D preview windows: locked-down `abc3d://` window, three.js viewer, scene code and 3D files |
 | `src/nook.js` + `src/nook/` | 🏠 The nook: the see-through window, the list of what objects may open, saved designs and files; the 3D room page |
+| `src/carry.js` | 🎒 "Keep going": hands the last answer's tool results to the next message (memory only) |
 | `src/pagepreview.js` + `src/preview3d/page*` | 🌐 Live web pages in a locked iframe: runs the model's page, collects its errors and speed, edits it |
 | `src/local/blender.js` + `src/local/blender-runner.py` | 🧱 Hidden Blender: finds blender.exe, runs scripts on the workshop .blend, exports .glb for the viewer |
 | `src/meshy.js` | ☁️ Meshy AI: text/picture to 3D, waits for the job, downloads the .glb into the 3D folder |

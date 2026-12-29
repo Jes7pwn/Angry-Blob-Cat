@@ -91,6 +91,15 @@ test('the report tells the model what went wrong and how to fix it', () => {
   assert.match(say({ fps: 9 }), /SLOW/);
   assert.match(say({ left: true }), /another address/);
   assert.match(say({ blocked: ['https://fonts.googleapis.com'] }), /no internet: https:\/\/fonts/);
+  // A file next to the page: named, and not blamed on the internet.
+  const font = say({ blocked: ['a font', 'the font "Jersey 10"'] });
+  assert.match(font, /runs with no errors.*Not loaded: the font "Jersey 10".*only changes how the letters look/);
+  assert.doesNotMatch(font, /internet/);
+  assert.doesNotMatch(say({ blocked: ['a font', 'a script'] }), /only changes how the letters/);
+  // Errors: say if something was drawn anyway (null = no screenshots here, so say nothing).
+  assert.match(say({ errors: ['x'] }, false), /still draw something/);
+  assert.match(say({ errors: ['x'] }, true), /ONE flat colour/);
+  assert.doesNotMatch(say({ errors: ['x'] }, null), /draw something|flat colour/);
 });
 
 test('long files are read in parts that fit together', () => {

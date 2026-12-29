@@ -80,6 +80,12 @@
       await load();
       return true;
     },
+    // Hide the red error bar while a screenshot is taken, so it isn't taken for part of the page.
+    async quiet(on) {
+      $('error').hidden = on || !state.errors.length;
+      await new Promise((r) => { setTimeout(r, 300); requestAnimationFrame(() => requestAnimationFrame(r)); });
+      return true;
+    },
     async report() {
       await retry;
       const left = visits > 1;
