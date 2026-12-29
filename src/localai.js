@@ -19,6 +19,7 @@
 
 const llamacpp = require('./llamacpp');
 const llamaServer = require('./local/llama-server');
+const strata = require('./local/strata-server');
 const modelLog = require('./local/model-log');
 const providers = require('./providers');
 const catalog = require('./local/model-catalog');
@@ -39,6 +40,7 @@ async function online(s = load()) {
 
 // Load a model before the first question. (RAM mode is set when llama-server starts.)
 async function warmUp(spec, s = load()) {
+  if (spec && providers.isStrata(spec) && s.strata?.on) return strata.ensure(s).catch(() => {}); // the first message says what's wrong
   if (!spec || !providers.isLocal(spec)) return;
   const model = await providers.routeSpec(s, spec);
   if (model) return llamacpp.load(url(s), model);
@@ -48,6 +50,7 @@ async function warmUp(spec, s = load()) {
 // force = "💤 Unload now" (frees RAM too, so it runs even in RAM mode).
 // why = the reason written in the load log (model-loads.log).
 async function unloadAll(s = load(), { force = false, why = 'to make room for ComfyUI' } = {}) {
+  await strata.unload(s); // ⚡ always on the graphics card
   if (s.speed.device === 'ram' && !force) return; // the models aren't on the graphics card anyway
   modelLog.unloadAsked(why);
   return llamacpp.unloadAll(url(s));
@@ -55,7 +58,8 @@ async function unloadAll(s = load(), { force = false, why = 'to make room for Co
 
 // 📊 Every model with its status (for the memory chip). [] when llama.cpp is off.
 async function modelStatus(s = load()) {
-  try { return await llamacpp.listModelInfo(url(s)); } catch { return []; }
+  const [other, models] = await Promise.all([strata.status(s), llamacpp.listModelInfo(url(s)).catch(() => [])]);
+  return [...other, ...models];
 }
 
 // 🧠 Memory search vectors.

@@ -1,11 +1,12 @@
 // providers.js
 // ------------------------------------------------------------
-// 🧩 Where the AI model lives. One small interface, four kinds of "brain":
+// 🧩 Where the AI model lives. One small interface, five kinds of "brain":
 //
 //   model id in Settings            provider        where it runs
 //   ─────────────────────────────   ─────────────   ─────────────────────────────
 //   Qwen3-8B-Q4_K_M  (no prefix)    llamacpp        🦙 llama.cpp's llama-server on this PC
 //   llamacpp:Qwen3-8B-Q4_K_M        llamacpp        (the same, said out loud)
+//   strata:qwen4-35b-a3b/Balanced   strata          ⚡ Strata on this PC (src/local/strata-server.js)
 //   openai:qwen2.5-7b-instruct      openai          any OpenAI-compatible server:
 //                                                   LM Studio, vLLM, Jan…
 //   claude:claude-opus-5-5          claude          ☁️ Anthropic's cloud (optional,
@@ -31,6 +32,7 @@ const fitchat = require('./fitchat'); // ✂️ a long chat is cut to the model'
 const cloud = require('./cloud'); // ☁️ OpenAI, Gemini, OpenRouter…
 const rust = require('./host/rust'); // the Tauri preview: Rust streams llama.cpp answers
 
+const strata = require('./local/strata-server'); // ⚡ the other engine for chat models
 const secrets = require('./secrets'); // 🔐 the only place that saves keys
 
 // ☁️ Claude models offered when Claude is turned on (newest first).
@@ -46,12 +48,15 @@ const llamaUrl = (s) => trimUrl(s?.llamacpp?.url || DEFAULT_URL);
 function parseSpec(spec = '') {
   const c = cloud.parse(spec);
   if (c) return { provider: `cloud-${c.id}`, name: c.name };
-  const m = /^(openai|claude|ollama|llamacpp):(.+)$/.exec(String(spec));
+  const m = /^(openai|claude|strata|ollama|llamacpp):(.+)$/.exec(String(spec));
   if (!m) return { provider: 'llamacpp', name: String(spec) };
   return { provider: m[1] === 'ollama' ? 'llamacpp' : m[1], name: m[2] };
 }
 const isCloud = (spec) => /^(claude$|cloud-)/.test(parseSpec(spec).provider);
 const isLocal = (spec) => parseSpec(spec).provider === 'llamacpp';
+const isStrata = (spec) => parseSpec(spec).provider === 'strata';
+// How much chat this model reads at once (cloud models don't use this number).
+const contextSize = (s, spec) => (isStrata(spec) ? s.strata?.contextSize : s.llamacpp?.contextSize);
 
 // ---------- 🔐 API keys (encrypted by src/secrets.js, never in settings.json) ----------
 // 'openai' is the key of your OWN OpenAI-compatible server; OpenAI's cloud is 'cloud-openai'.
@@ -121,6 +126,9 @@ async function listAll(s) {
     for (const m of models) out.push({ id: m.name, name: m.name, provider: 'llamacpp', capabilities: m.capabilities, cloud: false });
   } catch (err) { localErr = err; }
 
+  // ⚡ Listed whenever it's switched on: it starts by itself with your first message.
+  if (s.strata?.on && s.strata.model) out.unshift({ id: strata.spec(s), name: `⚡ ${s.strata.model}`, provider: 'strata', capabilities: await strataCaps(s), cloud: false });
+
   const oa = s.providers?.openai;
   if (oa?.enabled && oa.baseUrl) {
     try {
@@ -167,10 +175,16 @@ async function routeSpec(s, spec) {
   return name;
 }
 
+const strataCaps = async (s) => {
+  const h = await strata.health(s);
+  return ['completion', 'tools', 'thinking', ...(h.up && !h.sees ? [] : ['vision'])]; // off right now: Qwen4 can see
+};
+
 // What can this model do? ['completion', 'tools', 'vision', …], or null (don't know).
 async function capabilities(s, spec) {
   const { provider, name } = parseSpec(await routeSpec(s, spec));
   if (provider === 'claude') return CLAUDE_CAPS;
+  if (provider === 'strata') return strataCaps(s);
   const c = cloud.parse(spec);
   if (c) return cloud.capabilities(c.id, name, readKey(cloudKey(c.id)));
   try {
@@ -329,11 +343,42 @@ async function postLlamaCpp({ s, name, body, tools, knownTools, onToken, onToolW
   return withRescue(await readOpenAIStream(res.body, toolTextFilter(onToken), onToolWriting), tools, knownTools);
 }
 
+// ---------- Provider: ⚡ Strata (this PC) ----------
+// The same OpenAI-style chat. The graphics card has room for one big model, so llama.cpp's
+// chat models step aside first (memory search has its own small server and stays).
+async function chatStrata({ s, name, messages, tools, knownTools, onToken, onToolWriting, signal, think, onFit }) {
+  if (!s.strata?.on) throw new Error('Strata is switched off. Turn it on in Settings → 🦙 Models → ⚡ Strata, or pick another model.');
+  await llamacpp.unloadAll(llamaUrl(s));
+  signal?.throwIfAborted();
+  const server = await untilAbort(strata.ensure(s), signal); // the first message can wait while it loads
+  const body = { ...llamaBody({}, name, messages, think), model: server.model };
+  if (tools?.length) body.tools = tools;
+  // ✂️ fitchat reads the size from the llama.cpp settings, so it gets Strata's here.
+  const size = { ...s, llamacpp: { url: strata.url(s), contextSize: server.context || s.strata.contextSize } };
+  return fitchat.ask({ s: size, name, messages: body.messages, tools, onFit, post: async (fitted) => {
+    const res = await fetch(`${strata.url(s)}/v1/chat/completions`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, messages: fitted }), signal
+    });
+    if (!res.ok) throw new Error(`Strata answered ${res.status}: ${await res.text()}`);
+    return withRescue(await readOpenAIStream(res.body, toolTextFilter(onToken), onToolWriting), tools, knownTools);
+  } });
+}
+// Stop waiting when you press Stop (what we waited for goes on by itself).
+function untilAbort(promise, signal) {
+  if (!signal) return promise;
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(signal.reason);
+    signal.addEventListener('abort', stop, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+  });
+}
+
 // 🦀 For the Tauri preview's Rust chat loop (src-tauri/src/chat.rs): the request it sends
 // each round, before tools are added. null = not a llama.cpp model (Node does those).
 async function llamaRequest({ s, spec, messages, think }) {
   const { provider, name } = parseSpec(await routeSpec(s, spec));
   if (provider !== 'llamacpp') return null;
+  await strata.unload(s);
   return { url: llamaUrl(s), body: llamaBody(s, name, messages, think) };
 }
 
@@ -572,6 +617,8 @@ function chooseModel(s, { text = '', attachments = false, active = {} } = {}) {
   const main = s.model;
   const quick = s.routing?.quickModel;
   if (!quick || quick === main) return main;
+  // Strata and llama.cpp can't both be on the graphics card: swapping for one short answer is slower.
+  if (isStrata(main) !== isStrata(quick) && !isCloud(quick) && !isCloud(main)) return main;
   const woke = Object.keys(active).filter((k) => active[k] && !CORE_SERVICES.includes(k));
   const short = String(text).trim().length <= (s.routing?.quickMaxChars || 160);
   return short && !attachments && woke.length === 0 ? quick : main;
@@ -584,12 +631,14 @@ async function chat(opts) {
   if (provider === 'claude') return chatClaude({ ...opts, name });
   const c = cloud.parse(opts.spec);
   if (c) return cloud.chat({ ...opts, name }, c.id, readKey(cloudKey(c.id)), { withIds, toOpenAI, imageUrl, argsObject, argsOrText, readOpenAIStream, toolTextFilter, withRescue });
+  if (provider === 'strata') return chatStrata({ ...opts, name });
+  await strata.unload(opts.s); // ⚡ Strata's model steps aside (nothing to do when Strata is off)
   return chatLlamaCpp({ ...opts, name });
 }
 
 module.exports = {
   closestEffort, llamaRequest,
-  parseSpec, isCloud, isLocal, llamaUrl, DEFAULT_URL, listAll, chooseModel, canUseTools, canSee, capabilities, routeSpec, chat, saveKey, hasKey, readKey, CLAUDE_MODELS, cloudStatus, cloudChange, cloudCheck,
+  parseSpec, isCloud, isLocal, isStrata, contextSize, llamaUrl, DEFAULT_URL, listAll, chooseModel, canUseTools, canSee, capabilities, routeSpec, chat, saveKey, hasKey, readKey, CLAUDE_MODELS, cloudStatus, cloudChange, cloudCheck,
   // for tests
   _test: { isHome, imageUrl, argsObject, argsOrText, withIds, toOpenAI, toClaude, readOpenAIStream, claudeTools, rescueToolCalls, toolTextFilter, withRescue }
 };

@@ -20,7 +20,7 @@
 // This file only works out the new settings; main.js saves them and unloads the old Main.
 // ------------------------------------------------------------
 
-const short = (id) => String(id || '').replace(/^(llamacpp|openai|claude|cloud-[a-z]+):/i, '');
+const short = (id) => String(id || '').replace(/^(llamacpp|strata|openai|claude|cloud-[a-z]+):/i, '');
 
 // "gemma" → the one model whose name has every word in it. Exact names win.
 //   returns { id } or { error }

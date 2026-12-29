@@ -155,7 +155,7 @@ const HAS_MTP = /^unsloth\/qwen4-|(^|[-_/])mtp([-_:.]|$)/i;
 // The chat model's own preset section: "llamacpp:Qwen…" ─► "Qwen…". Cloud picks have none.
 function chatSection(s, model = s.model) {
   const m = String(model || '').trim();
-  if (!m || /^(openai|claude|cloud-[a-z]+):/i.test(m)) return '';
+  if (!m || /^(openai|claude|strata|cloud-[a-z]+):/i.test(m)) return '';
   return m.replace(/^llamacpp:/i, '');
 }
 // Returns { global: [...lines for [*]], sections: [{ name, lines }] }

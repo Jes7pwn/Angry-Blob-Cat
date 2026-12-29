@@ -2,7 +2,7 @@
 
 <!-- Made by `node scripts/ipc-contract.js`. Do not edit by hand: `npm test` checks it. -->
 
-Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 187 bridge functions over 184 channels.
+Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 193 bridge functions over 190 channels.
 Stage 1 of the Rust plan (Tauri) must answer each of these the same way, so nothing on screen notices the change.
 
 ```
@@ -11,7 +11,7 @@ invoke('models:list') ── asks, waits ──► ipcMain.handle('models:list')
 on('chat:token')      ◄── pushed ─────── webContents.send('chat:token')
 ```
 
-## Asks and waits for an answer (150)
+## Asks and waits for an answer (155)
 
 The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[tauri::command]`.
 
@@ -41,6 +41,11 @@ The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[taur
 | `localai:pickExe` | `localAiPickExe` | src/main.js |
 | `localai:pickModels` | `localAiPickModels` | src/main.js |
 | `localai:pickDraft` | `localAiPickDraft` | src/main.js |
+| `strata:status` | `strataStatus` | src/main.js |
+| `strata:use` | `strataUse` | src/main.js |
+| `strata:off` | `strataOff` | src/main.js |
+| `strata:openLog` | `strataOpenLog` | src/main.js |
+| `strata:pickFolder` | `strataPickFolder` | src/main.js |
 | `llamaupdate:get` | `llamaUpdateGet` | src/main.js |
 | `llamaupdate:check` | `llamaUpdateCheck` | src/main.js |
 | `llamaupdate:prefs` | `llamaUpdatePrefs` | src/main.js |
@@ -168,13 +173,14 @@ The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[taur
 | `update:check` | `checkForUpdates` | src/main.js |
 | `update:install` | `installUpdate` | src/main.js |
 
-## Pushed by the engine (37)
+## Pushed by the engine (38)
 
 The engine calls `webContents.send`; the screen listens with `ipcRenderer.on`. In Tauri: `emit` + `listen`.
 
 | Channel | window.assistant | Sent from |
 | --- | --- | --- |
 | `mcp:status` | `onMcpStatus` | src/main.js |
+| `strata:progress` | `onStrataProgress` | src/main.js |
 | `llamaupdate:status` | `onLlamaUpdateStatus` | src/main.js |
 | `llamaupdate:progress` | `onLlamaUpdateProgress` | src/main.js |
 | `usage:update` | `onUsage` | src/main.js |
