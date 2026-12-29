@@ -49,7 +49,7 @@ const DEFAULTS = {
   // 🧠 Memory: Soul.md (who the cat is) + Memories.md (facts about you) in your vault ("Angry Blob Cat" folder),
   // and meaning-search (RAG) over your notes with a small embedding model
   // ("embeddinggemma" = the one llama.cpp downloads by itself; see llamacpp.embedRepo).
-  memory: { enabled: true, folder: 'Angry Blob Cat', autoRecall: true, indexVault: true, embedModel: 'embeddinggemma', minScore: 0.4 },
+  memory: { enabled: true, folder: 'Angry Blob Cat', autoRecall: true, indexVault: true, embedModel: 'embeddinggemma', minScore: 0.4, device: 'auto' }, // device: auto | gpu | ram (where the memory-search model runs, see embedInRam in src/local/llama-server.js)
   // ⚡ Speed
   //   keepAlive    keep the chat model loaded this long after answering (no reload wait)
   //   thinking     'off' | 'low' | 'medium' | 'high' | 'xhigh' | 'default' | 'auto' (picked per message, src/thinkpick.js) (gpt-oss, Qwen and other thinking models; see llamacpp.js thinkFields)

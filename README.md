@@ -560,7 +560,7 @@ Switching animals also switches colors, unless you made custom colors. Each char
 | 🔁 Your old Ollama models | Shows once after the update: each old Ollama pick and its llama.cpp twin, with **📥 Download** |
 | 📦 Your models | Everything llama.cpp has. **Use for chat / Quick / ⇄ Second**, ⏸️ pause a download, 🗑️ delete a download |
 | 📥 Get more models | Suggestions sized for a 24 GB card (below), plus a box for any Hugging Face name like `unsloth/Qwen3.5-9B-GGUF:UD-Q4_K_XL` |
-| 🧠 Memory search | Whether memory search is running, and **Use for memory search** to swap EmbeddingGemma. It runs in its own small llama-server on port 9932 (log: `llama-embed.log`) |
+| 🧠 Memory search | Whether memory search is running, and **Use for memory search** to swap EmbeddingGemma. It runs in its own small llama-server on port 9932 (log: `llama-embed.log`). **Memory search runs on** (v0.87) picks where: *Automatic* (RAM while ⚡ Strata is on, otherwise the graphics card), *Graphics card*, or *RAM* (uses up to 8 processor threads) |
 | 🔀 Which model does what | ⇄ Second, ⚡ Quick and 👀 Vision model |
 | ⚡ Speed and memory | Speed-up, idle unload, graphics card or RAM |
 
@@ -665,7 +665,7 @@ Behind the scenes it goes into `llama-presets.ini`: `spec-type = draft-mtp`, `sp
 | Tools, pictures, thinking on/off | Work the same way |
 | Quick model from llama.cpp | Rests. Two chat models don't fit on one card, and swapping for each message would be slow |
 | Speed-up and Extra flags | Not used. Those are llama.cpp settings |
-| Memory search | Stays on llama.cpp, because Strata can't do it |
+| Memory search | Stays on llama.cpp, because Strata can't do it. It moves to RAM, so Strata gets the whole graphics card (v0.87) |
 | Updates | By hand: type `strata update` in PowerShell. The cat switches off Strata's own automatic updates |
 
 ### Extras

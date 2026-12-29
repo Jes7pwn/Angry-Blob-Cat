@@ -650,7 +650,15 @@
           <label>Memory-search model (downloaded by itself the first time)
             <select id="embedRepo"></select>
           </label>
-          <p class="note">It runs in its own small llama-server (port 9932), so it works next to any chat model. Changing it rebuilds the memory index once (a few minutes on a big vault).</p>
+          <label>Memory search runs on
+            <select id="memDevice">
+              <option value="auto">Automatic (RAM while Strata is on)</option>
+              <option value="gpu">Graphics card: fastest</option>
+              <option value="ram">RAM: keeps the graphics card free</option>
+            </select>
+          </label>
+          <p class="note"><b>Quick tip:</b> leave it on Automatic. In RAM, searches stay quick, but reading your whole vault again takes longer.</p>
+          <p class="note">It runs in its own small llama-server (port 9932), so it works next to any chat model. Changing the model rebuilds the memory index once (a few minutes on a big vault).</p>
         </fieldset>
 
         <details class="service">

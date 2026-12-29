@@ -278,13 +278,29 @@ function embedUrl(s) {
   u.port = String(Number(u.port || 9931) + 1);
   return u.origin;
 }
+// 🧠 Does memory search run in normal RAM (on the processor) instead of the graphics card?
+//   Settings → 🦙 Models → Memory search runs on (memory.device):
+//     'ram' / 'gpu'   what you picked
+//     'auto'          RAM while ⚡ Strata is on, or when the chat model is set to "RAM only"
+let clearCard = false; // Strata is being switched on or off: 'auto' stays off the card until that's done
+function embedInRam(s) {
+  const pick = s.memory?.device;
+  if (pick === 'ram' || pick === 'gpu') return pick === 'ram';
+  return clearCard || !!s.strata?.on || s.speed?.device === 'ram';
+}
+function holdEmbedInRam(on) { clearCard = !!on; }
+// About half of the real cores (8 at most): reading a whole vault must not slow the PC or Strata.
+const embedThreads = (logical = os.cpus().length) => Math.max(2, Math.min(8, Math.floor(logical / 4)));
 function embedArgs(s) {
   const u = new URL(embedUrl(s));
   const a = ['--host', u.hostname, '--port', u.port, '-hf', embedRepo(s), '--alias', catalog.EMBED_ALIAS,
     '--embeddings', '--no-mmproj', '-c', '0', '-b', '2048', '-ub', '2048'];
-  if (s.speed?.device === 'ram') a.push('-ngl', '0');
+  // "--device none", because "-ngl 0" alone can still use the card for its calculations.
+  if (embedInRam(s)) a.push('--device', 'none', '--threads', String(embedThreads()));
   return a;
 }
+// Hides the card from NVIDIA's and AMD's own libraries, so they don't reserve memory on it either.
+const NO_CARD = { CUDA_VISIBLE_DEVICES: '-1', HIP_VISIBLE_DEVICES: '-1' };
 const embedConfigKey = (s) => JSON.stringify([embedArgs(s), s.llamacpp?.cacheDir, s.llamacpp?.exePath]);
 const isEmbedOurs = () => !!embedChild && embedChild.exitCode === null && !embedChild.signalCode;
 function embedStatus() {
@@ -295,10 +311,17 @@ function embedStatus() {
 // Returns { ok, message }.
 // One check at a time: two quick calls (start + settings) used to both see "nobody there"
 // while the first server was still loading, and start a second copy on the same port.
+// Different settings wait for their turn, so the newest ones win.
 let embedBusy = null;
+let embedBusyKey = '';
 function ensureEmbed(s) {
-  if (!embedBusy) embedBusy = ensureEmbedNow(s).finally(() => { embedBusy = null; });
-  return embedBusy;
+  const key = embedConfigKey(s);
+  if (embedBusy && key === embedBusyKey) return embedBusy;
+  const turn = (embedBusy || Promise.resolve()).catch(() => {}).then(() => ensureEmbedNow(s))
+    .finally(() => { if (embedBusy === turn) embedBusy = null; });
+  embedBusy = turn;
+  embedBusyKey = key;
+  return turn;
 }
 // Is anything listening there? A server that's still loading answers 503, which counts.
 async function answersAt(url) {
@@ -319,7 +342,7 @@ async function ensureEmbedNow(s) {
   const logFile = path.join(userDataDir, 'llama-embed.log');
   embedError = '';
   try {
-    embedChild = procs.startServer(exe, embedArgs(s), { cwd: path.dirname(exe), env: cacheEnv(s.llamacpp || {}), logFile });
+    embedChild = procs.startServer(exe, embedArgs(s), { cwd: path.dirname(exe), env: { ...cacheEnv(s.llamacpp || {}), ...(embedInRam(s) ? NO_CARD : {}) }, logFile });
   } catch (err) {
     embedError = `The memory-search server could not start: ${err.message}`;
     return { ok: false, message: embedError };
@@ -432,5 +455,5 @@ async function applySettings(s) {
 
 module.exports = {
   configure, findExe, isFolder, scanModels, presetText, configKey, draftSettings, draftPreset, cacheEnv, repairRefs, args, keepAliveSeconds, start, stop, restart, hold, isHeld, applySettings, status,
-  embedUrl, embedArgs, ensureEmbed, embedStatus
+  embedUrl, embedArgs, embedInRam, holdEmbedInRam, embedThreads, ensureEmbed, embedStatus
 };

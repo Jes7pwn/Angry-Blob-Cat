@@ -729,6 +729,7 @@ ipcMain.handle('settings:get', () => settings.load());
 // 🦙 llama.cpp settings changed (its folders, memory model, RAM mode, or the chat model a speed-up
 // belongs to): restart llama-server if needed, then check again so the model list follows.
 function applyLlamaSettings(before, next) {
+  llamaServer.ensureEmbed(next).catch(() => {}); // 🧠 memory search moves (card ↔ RAM) only if its own settings changed
   if (llamaServer.configKey(before) === llamaServer.configKey(next)) return;
   llamaServer.applySettings(next).catch(() => {}).finally(() => { aiUp = null; checkAiNow(); });
 }
@@ -905,6 +906,11 @@ ipcMain.handle('strata:status', async () => {
 });
 let strataBusy = false;
 const strataSay = (text) => win?.webContents.send('strata:progress', text);
+// The switch is done (or failed): memory search follows the saved settings again.
+function embedFollows() {
+  llamaServer.holdEmbedInRam(false);
+  llamaServer.ensureEmbed(settings.load()).catch(() => {});
+}
 ipcMain.handle('strata:use', async (_e, choice = {}) => {
   if (strataBusy) return { ok: false, message: 'Strata is already being set up.' };
   strataBusy = true;
@@ -923,6 +929,9 @@ ipcMain.handle('strata:use', async (_e, choice = {}) => {
     if (!ok) return { ok: false, message: 'Nothing was changed.' };
     await localAi.unloadAll(s, { force: true, why: 'switching to Strata' }).catch(() => {});
     if (next.dataDir) fs.mkdirSync(next.dataDir, { recursive: true });
+    // 🧠 Memory search leaves the card first: Strata measures the free space when it starts.
+    llamaServer.holdEmbedInRam(true);
+    await llamaServer.ensureEmbed(s).catch(() => {});
     await strata.start(trial, { onLine: strataSay });
     // Read the settings again: a download can take an hour, and you may have changed something.
     const now = settings.load();
@@ -932,7 +941,7 @@ ipcMain.handle('strata:use', async (_e, choice = {}) => {
     applyLlamaSettings(now, saved);
     for (const w of [win, buddyWin]) w?.webContents.send('models:changed', { main: saved.model, second });
     return { ok: true, message: `✅ Strata answers now. ⇄ switches to ${modelSlots.short(second) || 'your Second model, once you pick one'}.` };
-  } catch (err) { return { ok: false, message: err.message }; } finally { strataBusy = false; setTimeout(refreshUsage, 1500); }
+  } catch (err) { return { ok: false, message: err.message }; } finally { strataBusy = false; embedFollows(); setTimeout(refreshUsage, 1500); }
 });
 ipcMain.handle('strata:off', async () => {
   if (strataBusy) return { ok: false, message: 'Strata is still being set up. Wait until it is done.' };
@@ -941,9 +950,10 @@ ipcMain.handle('strata:off', async () => {
   const main = keep(s.model) || s.strata.before || keep(s.routing.fallbackModel) || '';
   const second = keep(s.routing.fallbackModel);
   const saved = settings.save({ strata: { on: false }, model: main, routing: { fallbackModel: second === main ? '' : second, quickModel: keep(s.routing.quickModel) } });
+  llamaServer.holdEmbedInRam(true); // stay in RAM until Strata has left the card
   applyLlamaSettings(s, saved);
   for (const w of [win, buddyWin]) w?.webContents.send('models:changed', { main, second: saved.routing.fallbackModel });
-  try { await strata.stop(s); } catch (err) { return { ok: false, message: `Back on llama.cpp, but Strata did not stop: ${err.message}` }; }
+  try { await strata.stop(s); } catch (err) { return { ok: false, message: `Back on llama.cpp, but Strata did not stop: ${err.message}` }; } finally { embedFollows(); }
   setTimeout(refreshUsage, 1500);
   return { ok: true, message: `✅ Back on llama.cpp (${modelSlots.short(main) || 'pick a model at the top'}).` };
 });

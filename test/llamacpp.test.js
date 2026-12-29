@@ -129,7 +129,7 @@ test('llama-server settings: models folder, presets, flags', () => {
   assert.strictEqual(llamaServer.embedUrl({ llamacpp: {} }), 'http://127.0.0.1:9932');
   assert.strictEqual(llamaServer.embedUrl({ llamacpp: { embedUrl: 'http://127.0.0.1:7000/' } }), 'http://127.0.0.1:7000');
   assert.deepStrictEqual(llamaServer.embedArgs(cfg), ['--host', '127.0.0.1', '--port', '8100', '-hf', 'unsloth/embeddinggemma-2-GGUF:Q8_0',
-    '--alias', 'embeddinggemma', '--embeddings', '--no-mmproj', '-c', '0', '-b', '2048', '-ub', '2048', '-ngl', '0']);
+    '--alias', 'embeddinggemma', '--embeddings', '--no-mmproj', '-c', '0', '-b', '2048', '-ub', '2048', '--device', 'none', '--threads', String(llamaServer.embedThreads())]);
   assert.ok(llamaServer.embedArgs({ ...cfg, llamacpp: { ...cfg.llamacpp, embedRepo: 'ggml-org/embeddinggemma-300M-GGUF:Q8_0' } })
     .includes('ggml-org/embeddinggemma-300M-GGUF:Q8_0'));
   assert.ok(llamaServer.embedArgs({ ...cfg, llamacpp: { ...cfg.llamacpp, embedRepo: 'not a repo' } }).includes('unsloth/embeddinggemma-2-GGUF:Q8_0'));
@@ -246,4 +246,42 @@ test('🧠 memory search uses the memory server next door first, then the chat s
   const off = { ...s, llamacpp: { ...s.llamacpp, embedUrl: 'http://127.0.0.1:1' } };
   assert.deepStrictEqual(await localAi.embed('embeddinggemma', ['a'], off), [[0, 1, 0]]);
   assert.strictEqual((await localAi.memoryStatus(off)).ready, false);
+});
+
+// 🧠 Settings → 🦙 Models → Memory search runs on
+test('memory search: automatic uses RAM while Strata is on, your own pick always wins', () => {
+  const s = (device, strata, chat = 'auto') => ({ memory: { device }, strata: { on: strata }, speed: { device: chat }, llamacpp: {} });
+  const inRam = (...a) => { const x = llamaServer.embedArgs(s(...a)); return x.includes('--device') && x.includes('--threads'); };
+  assert.deepStrictEqual([inRam('auto', false), inRam('auto', true), inRam('auto', false, 'ram')], [false, true, true]);
+  assert.deepStrictEqual([inRam('gpu', true), inRam('gpu', false, 'ram'), inRam('ram', false)], [false, false, true]);
+  // While Strata is being switched on or off, automatic stays off the card; "graphics card" doesn't move.
+  llamaServer.holdEmbedInRam(true);
+  assert.deepStrictEqual([inRam('auto', false), inRam('gpu', false)], [true, false]);
+  llamaServer.holdEmbedInRam(false);
+  assert.ok(!inRam('auto', false));
+  assert.deepStrictEqual([2, 8, 16, 32, 128].map((n) => llamaServer.embedThreads(n)), [2, 2, 4, 8, 8]);
+  // Moving it never restarts the chat server.
+  assert.strictEqual(llamaServer.configKey(s('gpu', false)), llamaServer.configKey(s('ram', true)));
+});
+
+test('memory search: switching the setting restarts only that server, and the newest pick wins', { skip: process.platform === 'win32' }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'abc-embed-'));
+  const exe = path.join(dir, 'llama-server');
+  const starts = path.join(dir, 'starts.log');
+  fs.writeFileSync(exe, `#!${process.execPath}
+const a = process.argv.slice(2);
+require('fs').appendFileSync(${JSON.stringify(starts)}, (a.includes('--device') ? 'ram' : 'gpu') + ' ' + (process.env.CUDA_VISIBLE_DEVICES || 'all') + '\\n');
+require('http').createServer((q, r) => r.end('{"status":"ok"}')).listen(+a[a.indexOf('--port') + 1], '127.0.0.1');`, { mode: 0o755 });
+  llamaServer.configure({ userData: dir });
+  const s = (device) => ({ memory: { device }, speed: {}, llamacpp: { exePath: exe, embedUrl: 'http://127.0.0.1:19955' } });
+  t.after(() => llamaServer.stop('test over'));
+  const lines = () => { try { return fs.readFileSync(starts, 'utf8').trim().split('\n'); } catch { return []; } };
+  const until = async (n) => { for (let i = 0; i < 100 && lines().length < n; i++) await new Promise((r) => setTimeout(r, 50)); };
+  await llamaServer.ensureEmbed(s('gpu')); await until(1);
+  await llamaServer.ensureEmbed(s('gpu')); // nothing changed: no restart
+  await llamaServer.ensureEmbed(s('ram')); await until(2);
+  assert.deepStrictEqual(lines(), ['gpu all', 'ram -1']);
+  const both = [llamaServer.ensureEmbed(s('ram')), llamaServer.ensureEmbed(s('gpu'))]; // two at once
+  await Promise.all(both); await until(3);
+  assert.deepStrictEqual(lines(), ['gpu all', 'ram -1', 'gpu all']);
 });
