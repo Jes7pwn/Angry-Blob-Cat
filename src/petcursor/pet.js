@@ -8,7 +8,7 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CLIPS, poseAt, blend, applyPose, restOf } from './pose.js';
+import { CLIPS, SEATED, poseAt, blend, applyPose, restOf } from './pose.js';
 
 export const VIEW = 3; // how many units fit in the window, top to bottom
 const TILT = 0.36; // the camera looks down a little
@@ -71,7 +71,7 @@ function shadowPicture() {
 }
 
 // Seconds to melt into a move. Snappy moves start almost at once.
-const QUICK = { swat: 0.03, swatR: 0.03, pounce: 0.03, roll: 0.09, meow: 0.07, hop: 0.05, drag: 0.1, dizzy: 0.08, sleep: 0.9, sit: 0.3, stretch: 0.2, groom: 0.2 };
+const QUICK = { swat: 0.03, swatR: 0.03, pounce: 0.03, roll: 0.09, meow: 0.07, hop: 0.05, drag: 0.1, dizzy: 0.08, sleep: 0.9, sit: 0.3, load: 0.3, lie: 0.2, wake: 0.1, stretch: 0.2, groom: 0.2 };
 
 export async function createPet(canvas, url) {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
@@ -118,7 +118,7 @@ export async function createPet(canvas, url) {
     move(name, again = false) { // again: start it over, such as a second click
       const now = playing[playing.length - 1];
       if (now.name === name && !again) return;
-      playing.push({ name, at: 0, weight: 0 });
+      playing.push({ name, at: name === 'lie' && ['sit', 'load'].includes(now.name) ? SEATED : 0, weight: 0 });
     },
     get moving() { return playing[playing.length - 1].name; },
     get at() { return playing.at(-1)?.at || 0; }, // seconds into the move
@@ -151,7 +151,7 @@ export async function createPet(canvas, url) {
       const lean = (pose.root ||= {}); // lean into the turn
       lean.rz = (lean.rz || 0) + Math.max(-0.16, Math.min(0.16, -turned * 0.02));
       head.x += (head.wx - head.x) * (1 - Math.exp(-dt * 7)); head.y += (head.wy - head.y) * (1 - Math.exp(-dt * 7));
-      if (['stand', 'walk', 'sit', 'run'].includes(top.name)) {
+      if (['stand', 'walk', 'sit', 'run', 'load'].includes(top.name)) {
         const side = Math.max(-0.95, Math.min(0.95, head.x * 1.2 - facing)); // turn the head from where the body faces
         const h = (pose.head ||= {});
         h.ry = (h.ry || 0) + side * 0.75; h.rx = (h.rx || 0) + head.y * 0.32;
@@ -170,6 +170,17 @@ export async function createPet(canvas, url) {
       const high = Math.max(0, rig.root.position.y);
       ground.material.opacity = top.name === 'dizzy' ? 0.9 : Math.max(0.25, 1 - high * 1.6);
       turn.scale.setScalar(Math.max(0.001, size));
+    },
+    // One exact picture of a move, for a sheet of frames.
+    freeze(name, at) { playing = [{ name, at, weight: 1 }]; facing = wanted; head.x = head.wx; head.y = head.wy; blinkIn = 2; pet.update(0, 0); },
+    // Where its forehead is in the window (0…1), how far it faces you (1 = straight), or null when you see the back of the head.
+    brow() {
+      turn.updateWorldMatrix(true, true);
+      const [l, r] = ['eyeL', 'eyeR'].map((n) => model.getObjectByName(n).getWorldPosition(new THREE.Vector3()));
+      const out = new THREE.Vector3(0, 0, 1).applyQuaternion(rig.head.getWorldQuaternion(new THREE.Quaternion()));
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(rig.head.getWorldQuaternion(new THREE.Quaternion()));
+      const at = l.add(r).multiplyScalar(0.5).addScaledVector(up, 0.2 * size).project(camera);
+      return out.z < 0.1 ? null : { x: (at.x + 1) / 2, y: (1 - at.y) / 2, front: out.z, lean: Math.atan2(l.y - r.y, 1) };
     },
     resize(px, dpr) { renderer.setPixelRatio(dpr); renderer.setSize(px, px, false); },
     draw() { renderer.render(scene, camera); },

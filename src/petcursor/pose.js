@@ -70,6 +70,14 @@ const MOVES = {
     return Object.assign(p, { root: { py: 0.02 + 0.13 * max(0, sin(a + 0.35)), rx: 0.11 * cos(a), sz: 0.12 * (out - 0.45), sy: -0.09 * (out - 0.45) }, hips: { rx: 0.3 * (0.5 - out) },
       chest: { rx: -0.42 * (0.5 - out) }, head: { rx: 0.06 + 0.16 * (0.5 - out), pz: 0.03 * out }, earL: { rx: -0.5, rz: 0.1 }, earR: { rx: -0.5, rz: -0.1 } });
   },
+  sit: sitting,
+  // Curled up on the floor.
+  sleep(t) {
+    const b = breathe(t, 3.8, 1), p = {};
+    fourLegs(p, (front) => (front ? [{ rx: -1.25, py: 0.05 }, { rx: 0.2 }] : [{ rx: -1.2, py: 0.09 }, { rx: 0.1 }]));
+    [-1.5, 0, 0.05, 0.05, 0.05].forEach((rx, i) => { p[`tail${i + 1}`] = { rx, ry: i ? 0 : 0, rz: [0.5, 0.62, 0.55, 0.45, 0.4][i] }; });
+    return Object.assign(p, { root: { py: -0.21, sy: 0.02 * b, sx: 0.008 * b }, hips: { ry: 0.25 }, chest: { ry: -0.5, rx: 0.06 }, head: { ry: -0.35, rx: 0.12, rz: 0.22, py: -0.17, pz: 0.09 }, earL: { rz: -0.1 }, earR: { rz: 0.1 } });
+  },
   // Clicks: left button = left paw, right button = right paw, wheel button = both.
   swat: (t) => slap(t, 0.42, 1, 0), swatR: (t) => slap(t, 0.42, 0, 1), pounce: (t) => slap(t, 0.52, 1, 1),
   // Licking a paw.
@@ -81,10 +89,32 @@ const MOVES = {
   },
   // A long stretch: chest down, bottom up.
   stretch(t) {
-    const p = {}, k = ease(0, 0.5, t) * (1 - ease(1.4, 1.8, t)), shake = 0.02 * sin(t * 45) * ease(0.5, 0.8, t) * k;
+    const p = {}, k = ease(0, 0.5, t) * (1 - ease(2.3, 2.8, t)), shake = 0.02 * sin(t * 45) * ease(0.5, 0.8, t) * k;
     for (const i of TAIL) p[`tail${i}`] = { rx: (i === 1 ? -0.1 : -0.12) * k, rz: shake * 2 };
     fourLegs(p, (front) => (front ? [{ rx: -1.35 * k, py: 0.03 * k }, { rx: 0.12 * k }] : [{ rx: -0.32 * k }, { rx: 0 }]));
     return Object.assign(p, { hips: { rx: 0.36 * k, py: 0.01 * k }, chest: { rx: 0.06 * k + shake }, head: { rx: -0.72 * k, py: 0.02 * k }, earL: { rx: -0.35 * k }, earR: { rx: -0.35 * k } });
+  },
+  // Waiting for an answer: sitting up straight, the tip of the tail tapping. page.js draws the little wheel on its head.
+  load(t) {
+    const p = sitting(t), tap = max(0, sin(t * 3.9));
+    p.head.rx -= 0.06; p.head.rz = 0.05 * wave(t, 3.2);
+    p.tail4.rx += 0.35 * tap; p.tail5.rx += 0.45 * tap;
+    return p;
+  },
+  // Going to sleep: stand, sit, down on the belly, head on the paws. It can start at SEATED when it sits already.
+  lie(t, who) {
+    const sit = ease(0, 0.6, t), down = ease(0.95, 1.6, t), nod = 0.16 * ease(1.2, 1.45, t) * (1 - ease(1.6, 2.1, t));
+    const p = blend([[MOVES.stand(t), 1 - sit], [poseAt('sit', t, who), sit * (1 - down)], [poseAt('sleep', t, who), sit * down]]);
+    (p.head ||= {}).rx = (p.head.rx || 0) - nod; // the head comes down last
+    return p;
+  },
+  // Waking up: head up, onto its feet, a long stretch, and a shake of the head.
+  wake(t, who) {
+    const up = ease(0.7, 1.15, t), low = ease(1.15, 1.45, t) * (1 - ease(1.95, 2.3, t)), shake = ease(2.3, 2.4, t) * (1 - ease(2.65, 2.8, t)), look = ease(0.1, 0.4, t) * (1 - up);
+    const p = blend([[poseAt('sleep', t, who), 1 - up], [MOVES.stand(t), up * (1 - low)], [MOVES.stretch(1), up * low]]);
+    const h = (p.head ||= {});
+    h.rx = (h.rx || 0) - 0.42 * look; h.py = (h.py || 0) + 0.1 * look; h.rz = (h.rz || 0) + 0.22 * sin(t * 38) * shake;
+    return p;
   },
   // Petted by a gentle shake: eyes shut, it turns one slow circle on the spot in little steps.
   purr(t) {
@@ -137,14 +167,23 @@ const MOVES = {
 // How long each move is; loop = it goes round and round.
 export const CLIPS = {
   stand: { seconds: 5.2, loop: true }, walk: { seconds: 0.56, loop: true }, run: { seconds: 0.36, loop: true }, sit: { seconds: 5.2, loop: true },
-  sleep: { seconds: 3.8, loop: true }, swatR: { seconds: 0.42 }, pounce: { seconds: 0.52 }, drag: { seconds: 0.5, loop: true }, groom: { seconds: 3 }, stretch: { seconds: 1.8 }, purr: { seconds: 2.6 }, meow: { seconds: 1 }, swat: { seconds: 0.5 }, roll: { seconds: 1, loop: true },
+  sleep: { seconds: 3.8, loop: true }, swatR: { seconds: 0.42 }, pounce: { seconds: 0.52 }, drag: { seconds: 0.5, loop: true }, groom: { seconds: 3 }, stretch: { seconds: 2.8 }, load: { seconds: 3.2, loop: true }, lie: { seconds: 2.1 }, wake: { seconds: 2.8 }, purr: { seconds: 2.6 }, meow: { seconds: 1 }, swat: { seconds: 0.5 }, roll: { seconds: 1, loop: true },
   dizzy: { seconds: 3.6 }, stink: { seconds: 1.4 }, hop: { seconds: 0.7 }
 };
 
+export const SEATED = 0.7; // seconds into 'lie' when it sits
+// What the eyes do during a move.
+export function eyesAt(name, t) {
+  if (name === 'lie') return t < 1.5 ? 'open' : 'sleep';
+  if (name === 'wake') return t < 0.2 ? 'sleep' : t > 1.2 && t < 2.1 ? 'happy' : 'open';
+  return { purr: 'happy', meow: 'happy', stretch: 'happy', groom: 'happy', hop: 'happy', roll: 'happy', sleep: 'sleep', dizzy: 'dizzy' }[name] || 'open';
+}
+
 // The skunk's plume is too big to lie on the floor, so it carries it high where the cat lays its tail down.
-const PLUME = { sit: [0.62, 0.05, 0, 0, 0], groom: [0.62, 0.05, 0, 0, 0], run: [-0.02, 0.02, 0.05, 0.05, 0.05], sleep: [-0.95, 0.1, 0.1, 0.1, 0.1], dizzy: [-0.2, 0, 0.1, 0.1, 0.1] };
+const PLUME = { sit: [0.62, 0.05, 0, 0, 0], groom: [0.62, 0.05, 0, 0, 0], load: [0.62, 0.05, 0, 0, 0], run: [-0.02, 0.02, 0.05, 0.05, 0.05], sleep: [-0.95, 0.1, 0.1, 0.1, 0.1], dizzy: [-0.2, 0, 0.1, 0.1, 0.1] };
+export const MOVE_NAMES = Object.keys(MOVES); // the tests check that every clip really has its move
 export function poseAt(name, t, who = 'cat') {
-  const p = (MOVES[name] || MOVES.stand)(t);
+  const p = (MOVES[name] || MOVES.stand)(t, who);
   if (who === 'skunk' && PLUME[name]) PLUME[name].forEach((rx, i) => { p[`tail${i + 1}`].rx = rx; });
   return p;
 }

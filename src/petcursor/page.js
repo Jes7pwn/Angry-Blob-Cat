@@ -3,9 +3,10 @@
 //   go({ move, count, rate, face, x, y })   what to do now, how fast, which way, where to look
 //   appear() / vanish()              the puff of smoke (answers when the smoke is thickest)
 //   become('skunk')                  another animal, with a puff in between
-//   think(true)                      the thought bubble
+//   think(true)                      the little loading wheel on its forehead
 
 import { createPet } from './pet.js';
+import { eyesAt } from './pose.js';
 
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -59,22 +60,30 @@ const stars = () => { for (let i = 0; i < 5; i++) add('star orbit', '★', { lef
 // Seconds into a move when its marks appear: the paw lands, the cat hits the floor.
 const MARKS = { swat: [0.17, slap], swatR: [0.17, slap], pounce: [0.22, slap], dizzy: [1.65, stars] };
 
-const EYES = { purr: 'happy', meow: 'happy', stretch: 'happy', groom: 'happy', sleep: 'sleep', dizzy: 'dizzy', hop: 'happy', roll: 'happy' };
 function frame(time) {
   requestAnimationFrame(frame);
   if (!pet) return;
   // Fewer pictures when little happens: 60 a second on the move, 24 at rest, 10 asleep.
   const settling = Math.abs(shown - wanted) > 0.01;
-  const every = !['sit', 'stand', 'sleep'].includes(now.move) || settling ? 15 : now.move === 'sleep' ? 100 : 41;
+  const every = !['sit', 'stand', 'load', 'sleep'].includes(now.move) || settling ? 15 : now.move === 'sleep' ? 100 : 41;
   if (time - last < every) return;
   const dt = Math.min(0.25, (time - last) / 1000);
   last = time;
   shown += (wanted - shown) * (1 - Math.exp(-dt * 12));
   pet.scale(shown);
+  pet.eyes(eyesAt(pet.moving, pet.at));
   pet.update(dt, now.rate);
+  if (!$('think').hidden) wheel();
   if (due && pet.at >= due[0]) { due[1](); due = null; }
   if (yarn) { turned += dt * now.rate * 520 * (now.face < 0 ? -1 : 1); yarn.style.setProperty('--roll', `${turned}deg`); }
   pet.draw();
+}
+
+// The loading wheel sits on the forehead and goes where the head goes.
+function wheel() {
+  const b = pet.brow(), s = $('think').style;
+  s.opacity = b ? 1 : 0;
+  if (b) { s.left = `${b.x * 100}%`; s.top = `${b.y * 100}%`; s.transform = `scaleX(${b.front.toFixed(2)})`; }
 }
 
 async function load(animal) {
@@ -99,7 +108,6 @@ window.pet = {
     if (fresh) due = MARKS[next.move];
     pet.face(next.face, ['swat', 'swatR', 'pounce'].includes(next.move) ? 26 : 16);
     pet.lookAt(next.x, next.y);
-    pet.eyes(EYES[next.move] || 'open');
     pet.mouth(['hop', 'meow'].includes(next.move));
     extras(next.move);
   },

@@ -6,12 +6,18 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 #pet { position: absolute; inset: 0; width: 100%; height: 100%; }
 #fx { position: absolute; inset: 0; pointer-events: none; }
 
-#think { position: absolute; left: 50%; top: calc(34 * var(--u)); transform: translateX(-50%); display: flex; gap: calc(5 * var(--u)); padding: calc(8 * var(--u)) calc(11 * var(--u)); background: #fff; border-radius: 99px; box-shadow: 0 calc(1 * var(--u)) calc(5 * var(--u)) #0004; }
+#think { position: absolute; width: 0; height: 0; }
 #think[hidden] { display: none; }
-#think i { width: calc(7 * var(--u)); height: calc(7 * var(--u)); border-radius: 50%; background: #1b1a24; animation: dot 1s infinite; }
-#think i:nth-child(2) { animation-delay: .15s; }
-#think i:nth-child(3) { animation-delay: .3s; background: #17b9ba; }
-@keyframes dot { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(calc(-4 * var(--u))); } }
+#think i { position: absolute; left: calc(-2 * var(--u)); top: calc(-10.5 * var(--u)); width: calc(4 * var(--u)); height: calc(6 * var(--u)); border-radius: 9px; background: #fff; box-shadow: 0 0 0 calc(.8 * var(--u)) #1b1a24; transform-origin: 50% calc(10.5 * var(--u)); animation: dot .8s linear infinite; }
+#think i:nth-child(1) { rotate: 0deg; animation-delay: -0.8s; }
+#think i:nth-child(2) { rotate: 45deg; animation-delay: -0.7s; }
+#think i:nth-child(3) { rotate: 90deg; animation-delay: -0.6s; }
+#think i:nth-child(4) { rotate: 135deg; animation-delay: -0.5s; }
+#think i:nth-child(5) { rotate: 180deg; animation-delay: -0.4s; }
+#think i:nth-child(6) { rotate: 225deg; animation-delay: -0.3s; }
+#think i:nth-child(7) { rotate: 270deg; animation-delay: -0.2s; }
+#think i:nth-child(8) { rotate: 315deg; animation-delay: -0.1s; }
+@keyframes dot { from { opacity: 1; } to { opacity: .12; } }
 
 #fx > * { position: absolute; }
 .puff { width: calc(74 * var(--u)); height: calc(74 * var(--u)); margin: calc(-37 * var(--u)); border-radius: 50%; background: radial-gradient(circle at 38% 32%, #fff 45%, #dfe6ee 78%, #c6d0dc); animation: puff .8s cubic-bezier(.2, .7, .3, 1) both; }

@@ -137,7 +137,7 @@ function show() {
     brain.hop();
     tick();
     watchMouse();
-    if (doing === 'thinking') tellPage('think', true);
+    if (doing === 'thinking') { tellPage('think', true); brain.think(true); }
   });
   mine.loadURL(`${preview3d.SCHEME}://app/petcursor/index.html?animal=${animal()}`);
   remember(true);
@@ -197,7 +197,7 @@ function characterChanged() {
 let doing = 'idle';
 function react(state) {
   if (state === doing) return;
-  if ((state === 'thinking') !== (doing === 'thinking')) tellPage('think', state === 'thinking');
+  if ((state === 'thinking') !== (doing === 'thinking')) { tellPage('think', state === 'thinking'); brain?.think(state === 'thinking'); }
   const finished = state === 'idle';
   doing = state;
   if (finished && isOn() && ready) { brain.hop(); tick(); }

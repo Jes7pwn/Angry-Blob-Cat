@@ -46,7 +46,7 @@ test('it changes sides when the pointer turns back, but not for a small wiggle',
 test('left alone it sits, then sleeps, and wakes when the pointer leaves', () => {
   const b = createBrain({ x: 100, y: 100 }), p = beside;
   const { seen } = play(b, 60000, p);
-  assert.deepStrictEqual(seen.filter((m) => !['groom', 'stretch', 'meow'].includes(m)).filter((m, i, all) => m !== all[i - 1]), ['stand', 'sit', 'sleep']);
+  assert.deepStrictEqual(seen.filter((m) => !['groom', 'stretch', 'meow', 'lie'].includes(m)).filter((m, i, all) => m !== all[i - 1]), ['stand', 'sit', 'sleep']);
   assert.ok(['groom', 'stretch', 'meow'].some((m) => seen.includes(m)), 'it does something small while it waits');
   assert.strictEqual(play(b, 200, { x: 900, y: 100 }).move, 'run');
 });
@@ -86,8 +86,27 @@ test('a small shake close to it is petting', () => {
   assert.ok(!play(createBrain({ x: 100, y: 100 }), 600, (t) => ({ x: 900 + 18 * Math.sin(t / 40), y: 100 })).seen.includes('purr'), 'not from far away');
 });
 
+test('every move is really there, and each one is different from standing', async () => {
+  const { CLIPS, MOVE_NAMES, poseAt } = await import('../src/petcursor/pose.js');
+  assert.deepStrictEqual([...MOVE_NAMES].sort(), Object.keys(CLIPS).sort());
+  for (const n of MOVE_NAMES) if (n !== 'stand') assert.notDeepStrictEqual(poseAt(n, 0.3), poseAt('stand', 0.3), n);
+});
+
+test('it lies down before it sleeps, wakes up properly, and waits with a wheel while the app thinks', () => {
+  const b = createBrain({ x: 100, y: 100 });
+  const { seen } = play(b, 49000, beside);
+  assert.deepStrictEqual(seen, ['stand', 'sit', 'groom', 'sit', 'meow', 'sit', 'stretch', 'sit', 'lie', 'sleep']);
+  assert.deepStrictEqual(play(b, 3000, { x: beside.x + 5, y: beside.y }).seen, ['wake', 'stand']);
+  b.think(true);
+  assert.strictEqual(play(b, 60000, beside).move, 'load');
+  b.think(false);
+  assert.strictEqual(play(b, 200, beside).move, 'sit');
+  assert.strictEqual(play(b, 60000, beside).move, 'sleep');
+  assert.ok(play(b, 1300, { x: 900, y: 100 }).seen.includes('run'), 'a far pointer makes it hurry');
+});
+
 test('a bored cat still follows at once', () => {
-  const b = createBrain({ x: 100, y: 100, random: () => 0 });
+  const b = createBrain({ x: 100, y: 100 });
   assert.strictEqual(play(b, 9600, beside).move, 'groom');
   assert.strictEqual(play(b, 200, { x: 900, y: 100 }).move, 'run');
 });

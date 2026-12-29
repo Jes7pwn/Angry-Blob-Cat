@@ -9,7 +9,7 @@
 //   left click ─► left paw     right click ─► right paw     wheel button ─► both paws
 //   drag ─► push the yarn      wheel ─► roll
 //   small shake on the cat ─► purr and turn     big shake ─► spin and fall (the skunk: stink)
-//   bored = it licks a paw, stretches or meows
+//   bored = it licks a paw, meows, then stretches     the app is thinking ─► it sits and waits with a loading wheel
 //
 // x, y = the middle of the animal on the screen. Numbers in pixels are for size 1.
 
@@ -27,14 +27,15 @@ const PET = { turns: 5, size: 10, within: 1200, near: 150 }; // the same, but sm
 const STRIDE = { walk: 62, run: 150 };                       // pixels covered in one round of the legs
 const BORED = [9000, 20000, 32000];                          // at these times of rest it does something small
 const FACES = { drag: 1.15, roll: 1.35, dizzy: 0.9, swat: 1.05, swatR: 1.05, pounce: 0.85 }; // which way these look best
-const IDLE = { groom: 3000, stretch: 1800, meow: 950 };      // ms
+const IDLE = { groom: 3000, meow: 950, stretch: 2800 };      // ms, in the order it does them
+const LIE = 2100, WAKE = 2800, UP = 900;                     // going to sleep, waking up, and when it's awake enough to run
 const PAWS = { left: ['swat', 420], right: ['swatR', 420], middle: ['pounce', 520] };
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-function createBrain({ animal = 'cat', size = 1, x = 0, y = 0, reactions = true, random = Math.random } = {}) {
+function createBrain({ animal = 'cat', size = 1, x = 0, y = 0, reactions = true } = {}) {
   let vx = 0, vy = 0;
-  let chasing = false;
+  let chasing = false, thinking = false, asleep = false;
   let restingFor = 0, act = null;        // act = { move, left } a short move that plays to its end
   let button = null, rolling = 0, rollDir = 1;
   let last = null, turns = [], swing = { from: 0, dir: 0 };
@@ -109,7 +110,8 @@ function createBrain({ animal = 'cat', size = 1, x = 0, y = 0, reactions = true,
     } else if (act) {
       act.left -= ms;
       move = act.move;
-      if (move in IDLE) { restingFor += ms; if (far > SLACK * size) act.left = 0; } // never too busy to follow
+      if (move in IDLE || move === 'lie') { restingFor += ms; if (far > SLACK * size) { act.left = 0; asleep = false; } } // never too busy to follow
+      if (move === 'wake' && far > 160 * size && act.left < WAKE - UP) act.left = 0;
       if (Object.values(PAWS).some(([m]) => m === move)) moveTo(to.x, to.y, dt); // a click on the way doesn't stop it
       else vx = vy = 0;
       if (act.left <= 0) act = null;
@@ -138,9 +140,13 @@ function createBrain({ animal = 'cat', size = 1, x = 0, y = 0, reactions = true,
     }
     const before = restingFor;
     restingFor = moved > 3 && restingFor < SLEEP_AFTER ? Math.min(restingFor, SIT_AFTER) : restingFor + ms;
-    const bored = Object.keys(IDLE)[Math.floor(random() * 3)];
-    if (BORED.some((t) => before < t && restingFor >= t)) act = { move: bored, left: IDLE[bored] };
-    if (before > SLEEP_AFTER && moved > 3) { act = { move: 'stretch', left: IDLE.stretch }; restingFor = 0; } // waking up
+    if (asleep && (moved > 3 || thinking)) { asleep = false; restingFor = 0; play('wake', WAKE); return out('wake', 0, p); }
+    if (thinking) { restingFor = Math.min(restingFor, SIT_AFTER); face = 0.95 * side; return out(restingFor > 300 ? 'load' : 'stand', 0, p); }
+    const bored = BORED.findIndex((t) => before < t && restingFor >= t);
+    if (bored >= 0) { const m = Object.keys(IDLE)[bored]; act = { move: m, left: IDLE[m] }; count++; }
+    if (before <= SLEEP_AFTER && restingFor > SLEEP_AFTER) { act = { move: 'lie', left: LIE }; count++; }
+    asleep = restingFor > SLEEP_AFTER;
+    if (act) return out(act.move, 0, p);
     move = restingFor > SLEEP_AFTER ? 'sleep' : restingFor > SIT_AFTER ? 'sit' : 'stand';
     face = 0.95 * side;
     return out(move, 0, p);
@@ -153,7 +159,7 @@ function createBrain({ animal = 'cat', size = 1, x = 0, y = 0, reactions = true,
     if (move in FACES) f = side * FACES[move];
     if (move === 'stink') f = p.x >= x ? -2.2 : 2.2; // tail toward the pointer
     return { x, y, move, count, rate, face: f, look: { x: clamp((p.x - x) / (260 * size), -1, 1), y: clamp((p.y - (y - 20 * size)) / (260 * size), -1, 1) },
-      home: !!home?.done, asleep: move === 'sleep', still: ['sit', 'stand', 'sleep'].includes(move) };
+      home: !!home?.done, asleep: move === 'sleep', still: ['sit', 'stand', 'load', 'sleep'].includes(move) };
   }
 
   return {
@@ -164,6 +170,7 @@ function createBrain({ animal = 'cat', size = 1, x = 0, y = 0, reactions = true,
       if (!home) play(...PAWS[which]);
     },
     release() { button = null; },
+    think(on) { thinking = !!on; },
     wheel(dir) { if (reactions && !act) { rolling = 640; rollDir = dir < 0 ? -1 : 1; restingFor = 0; } },
     hop() { if (!home && !button) play('hop', 680); },
     goHome(to, ms = 2500) { home = { ...to, left: ms, done: false }; act = null; button = null; rolling = 0; },

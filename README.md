@@ -1010,8 +1010,9 @@ Your character copies what the app is doing: it thinks and talks with the chat, 
    | scroll | rolls like a ball |
    | wiggle the mouse a little | purrs and turns around, with hearts |
    | shake the mouse hard | spins and falls on its back (the skunk lifts its tail…) |
-   | do nothing | sits after 3 seconds, then licks a paw, stretches or meows, sleeps after 45 |
-   | ask it something | shows a thought bubble, then hops when the answer is done |
+   | do nothing | sits after 3 seconds, then licks a paw, meows, stretches, and lies down to sleep after 45 |
+   | wake it up | lifts its head, gets up, and stretches (move far and it hurries) |
+   | ask it something | sits and waits with a loading wheel on its forehead, then hops when the answer is done |
 
 4. **Change it:** animal (cat, skunk, or the same as your character), size, reactions on or off, the shortcut, and on Windows a **paw instead of the arrow**.
 5. **Chat while the cat is out:** press your normal show/hide shortcut or click the tray icon.
@@ -1021,7 +1022,7 @@ Your character copies what the app is doing: it thinks and talks with the chat, 
 - Clicks go straight through the cat, and it never takes the keyboard from the window you're in.
 - **Private:** for the reactions, the app sees mouse buttons and the wheel while the cat is out. It never sees the keyboard, and saves and sends nothing. With reactions and the paw off, that helper doesn't run at all.
 - **Linux:** clicks and scrolling need `xinput` (CachyOS: `sudo pacman -S xorg-xinput`). Without it the cat still follows. On Wayland it only knows where the mouse is over some windows.
-- **The models are ours:** `scripts/make-pets.mjs` builds both from numbers, so change a number and run it again. The .glb files have a skeleton and 17 moves, and open in Blender.
+- **The models are ours:** `scripts/make-pets.mjs` builds both from numbers, so change a number and run it again. The .glb files have a skeleton and 20 moves, and open in Blender.
 - The idea comes from [Cat Cursor](https://www.catcursor.space/). No code or art from it is used here.
 
 ---
