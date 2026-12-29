@@ -1022,7 +1022,7 @@ Your character copies what the app is doing: it thinks and talks with the chat, 
 - Clicks go straight through the cat, and it never takes the keyboard from the window you're in.
 - **Private:** for the reactions, the app sees mouse buttons and the wheel while the cat is out. It never sees the keyboard, and saves and sends nothing. With reactions and the paw off, that helper doesn't run at all.
 - **Linux:** clicks and scrolling need `xinput` (CachyOS: `sudo pacman -S xorg-xinput`). Without it the cat still follows. On Wayland it only knows where the mouse is over some windows.
-- **The models are ours:** `scripts/make-pets.mjs` builds both from numbers, so change a number and run it again. The .glb files have a skeleton and 20 moves, and open in Blender.
+- **The models are ours:** `scripts/make-pets.mjs` builds both from numbers, so change a number and run it again. The .glb files have a skeleton with a neck, a bending back, ankles and a smooth tail, plus 20 moves, and open in Blender.
 - The idea comes from [Cat Cursor](https://www.catcursor.space/). No code or art from it is used here.
 
 ---

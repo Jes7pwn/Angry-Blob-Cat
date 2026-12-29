@@ -136,6 +136,21 @@ test('the mouse helper: Windows lines and xinput blocks', () => {
   assert.deepStrictEqual(got, [['down', 0], ['up', 0], ['right', 0], ['middle', 0], ['wheel', 1], ['wheel', -1]]);
 });
 
+test('a standing paw stays flat however the leg leans, and shared bends add up to what was asked', async () => {
+  const { poseAt, share } = await import('../src/petcursor/pose.js');
+  const rx = (p, b) => p[b]?.rx || 0;
+  for (const [move, t] of [['stand', 1], ['sit', 1], ['stretch', 1.2], ['pounce', 0.3]]) {
+    const p = poseAt(move, t), body = rx(p, 'root') + rx(p, 'hips');
+    assert.ok(Math.abs(body + rx(p, 'spine') + rx(p, 'chest') + rx(p, 'legFL') + rx(p, 'footFL') + rx(p, 'pawFL')) < 0.02, `${move}: front paw`);
+    assert.ok(Math.abs(body + rx(p, 'legBL') + rx(p, 'footBL') + rx(p, 'pawBL')) < 0.02, `${move}: back paw`);
+  }
+  const asked = { chest: { rx: 0.4 }, head: { rz: -0.6 }, tail3: { rx: 0.2 } }, got = share(asked);
+  assert.ok(Math.abs(rx(got, 'spine') + rx(got, 'chest') - 0.4) < 1e-9 && rx(got, 'spine') > 0);
+  assert.ok(Math.abs(got.neck.rz + got.head.rz + 0.6) < 1e-9);
+  assert.ok(Math.abs(rx(got, 'tail2b') + rx(got, 'tail3') - 0.2) < 1e-9);
+  assert.strictEqual(asked.chest.rx, 0.4, 'the pose it was given stays as it was');
+});
+
 test('cat.glb and skunk.glb have the skeleton, eyes and moves the app uses', async () => {
   const { CLIPS } = await import('../src/petcursor/pose.js');
   for (const name of ['cat', 'skunk']) {
@@ -143,7 +158,7 @@ test('cat.glb and skunk.glb have the skeleton, eyes and moves the app uses', asy
     assert.strictEqual(file.toString('latin1', 0, 4), 'glTF');
     const gltf = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)));
     const nodes = gltf.nodes.map((n) => n.name);
-    for (const n of ['root', 'hips', 'chest', 'head', 'legFL', 'footBR', 'tail5', 'eyeL', 'eyeR', 'mouth', 'smile', 'fur']) assert.ok(nodes.includes(n), `${name}: ${n}`);
+    for (const n of ['root', 'hips', 'chest', 'head', 'spine', 'neck', 'legFL', 'footBR', 'pawFL', 'pawBR', 'tail5', 'tail5b', 'earTipL', 'eyeL', 'eyeR', 'mouth', 'smile', 'fur']) assert.ok(nodes.includes(n), `${name}: ${n}`);
     assert.deepStrictEqual(gltf.animations.map((a) => a.name).sort(), Object.keys(CLIPS).sort());
   }
 });

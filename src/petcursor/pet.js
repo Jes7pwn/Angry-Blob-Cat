@@ -173,6 +173,12 @@ export async function createPet(canvas, url) {
     },
     // One exact picture of a move, for a sheet of frames.
     freeze(name, at) { playing = [{ name, at, weight: 1 }]; facing = wanted; head.x = head.wx; head.y = head.wy; blinkIn = 2; pet.update(0, 0); },
+    // Every joint and the one it hangs on, where they are in the picture (0…1). For showing the bones on a sheet of frames.
+    joints() {
+      turn.updateWorldMatrix(true, true);
+      const spot = (b) => { const v = b.getWorldPosition(new THREE.Vector3()).project(camera); return [(v.x + 1) / 2, (1 - v.y) / 2]; };
+      return Object.values(rig).filter((b) => b.name !== 'root').map((b) => ({ name: b.name, at: spot(b), from: b.name === 'hips' ? null : spot(b.parent) }));
+    },
     // Where its forehead is in the window (0…1), how far it faces you (1 = straight), or null when you see the back of the head.
     brow() {
       turn.updateWorldMatrix(true, true);
