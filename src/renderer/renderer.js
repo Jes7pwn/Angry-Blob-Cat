@@ -1332,7 +1332,7 @@ async function refreshModelsTab() {
   // A download is running: look again soon so the bar moves.
   // 🧠 Memory search status line
   const mem = info.memory || {};
-  $('memorySearchStatus').textContent = mem.ready ? `✅ Memory search is running (${mem.repo}).`
+  $('memorySearchStatus').textContent = mem.ready ? `✅ Memory search is running${mem.ours ? (mem.inRam ? ' in RAM' : ' on the graphics card') : ''} (${mem.repo}).`
     : mem.starting ? '⏬ Memory search is downloading or loading its model (the first time is ~300 MB)…'
       : `❌ Memory search is not running. ${mem.error || ''}`;
   if (info.models.some((m) => m.status === 'downloading') || mem.starting) modelsTimer = setTimeout(refreshModelsTab, 2000);
@@ -2484,6 +2484,7 @@ function fillMemoryTab(s) {
   $('memRecall').checked = s.memory.autoRecall;
   $('memVault').checked = s.memory.indexVault;
   $('memModel').value = s.memory.embedModel;
+  $('memDevice').value = s.memory.device;
   $('keepAlive').value = String(s.speed.keepAlive);
   $('thinking').value = s.speed.thinking;
   $('replyStyle').value = s.speed.style || 'normal';
@@ -2633,7 +2634,8 @@ function readMemoryTab() {
       enabled: $('memOn').checked,
       autoRecall: $('memRecall').checked,
       indexVault: $('memVault').checked,
-      embedModel: $('memModel').value.trim() || 'embeddinggemma'
+      embedModel: $('memModel').value.trim() || 'embeddinggemma',
+      device: $('memDevice').value || 'auto'
     },
     speed: {
       keepAlive: $('keepAlive').value === '-1' ? -1 : $('keepAlive').value,

@@ -17,8 +17,8 @@ const fitchat = require('../src/fitchat');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'abc-strata-'));
 const exe = path.join(dir, 'strata');
 const calls = path.join(dir, 'calls.log');
-const PORT = 19941;
-const LLAMA = 19942;
+const PORT = 19961;
+const LLAMA = 19962;
 strata.configure({ userData: dir });
 
 fs.writeFileSync(path.join(dir, 'server.js'), `

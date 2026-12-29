@@ -88,7 +88,7 @@ async function memoryStatus(s = load()) {
   const st = llamaServer.embedStatus();
   const eurl = llamaServer.embedUrl(s);
   const ready = await llamacpp.health(eurl).catch(() => false);
-  return { ready, starting: !ready && st.running, repo: s.llamacpp?.embedRepo || catalog.DEFAULT_EMBED, url: eurl, error: ready ? '' : st.error, log: st.log };
+  return { ready, starting: !ready && st.running, inRam: llamaServer.embedInRam(s), ours: st.running, repo: s.llamacpp?.embedRepo || catalog.DEFAULT_EMBED, url: eurl, error: ready ? '' : st.error, log: st.log };
 }
 
 // 👀 Which model looks at pictures? Settings → 🦙 Models → Vision model:
