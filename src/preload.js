@@ -55,6 +55,9 @@ contextBridge.exposeInMainWorld('assistant', {
   buddyClicked: () => ipcRenderer.invoke('buddy:clicked'),
   // 🏠 The nook, and the text an object there puts in the chat box
   openNook: () => ipcRenderer.invoke('nook:open'),
+  // 🐾 Cat cursor mode on/off, and the buddy shrinking into (or growing out of) the smoke
+  togglePet: () => ipcRenderer.invoke('pet:toggle'),
+  onBuddyMorph: (callback) => ipcRenderer.on('buddy:morph', (_event, into) => callback(into)),
   onPrefill: (callback) => ipcRenderer.on('chat:prefill', (_event, text) => callback(text)),
   onOpenSettings: (callback) => ipcRenderer.on('settings:open', (_event, tab) => callback(tab)),
   onLocalAiStatus: (callback) => ipcRenderer.on('localai:up', (_event, st) => callback(st)),

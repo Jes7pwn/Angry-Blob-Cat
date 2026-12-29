@@ -168,6 +168,12 @@ $('askForm').addEventListener('submit', (e) => {
 askEl.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') setChatOpen(false);
 });
+// 🐾 Cat cursor mode: shrink into the smoke, or grow back out of it.
+window.assistant.onBuddyMorph((into) => {
+  if (into === 'cat' && !chatEl.hidden) setChatOpen(false);
+  $('buddyWrap').classList.toggle('to-cat', into === 'cat');
+  $('buddyWrap').classList.toggle('from-cat', into !== 'cat');
+});
 $('closeChat').addEventListener('click', () => setChatOpen(false));
 $('openFull').addEventListener('click', () => {
   setChatOpen(false);

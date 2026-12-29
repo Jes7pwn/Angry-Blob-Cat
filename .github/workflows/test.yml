@@ -55,3 +55,5 @@ jobs:
       - run: node --test test/wakeword.test.js
       # 🎮 The graphics card check asks Windows through PowerShell: run the real script once.
       - run: node --test test/gpu.test.js
+      # 🐾 Cat cursor mode listens for clicks through PowerShell: run the real helper once.
+      - run: node --test test/petcursor.test.js

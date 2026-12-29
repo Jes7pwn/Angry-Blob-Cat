@@ -127,6 +127,10 @@ const DEFAULTS = {
   // 🏠 The nook (src/nook.js): open = it was showing, so show it at the next start; onTop = stay in front of other windows;
   // height in pixels; x, y = its place (null = bottom right). The room itself is in nook\design.json.
   nook: { open: false, onTop: false, height: 760, x: null, y: null },
+  // 🐾 Cat cursor mode (src/petcursor.js): the buddy turns into a 3D cat that follows your mouse.
+  //   on = the cat is out (it comes back at the next start); animal 'auto' = the same as `character`, or 'cat' | 'skunk'
+  //   size 0.6-2; reactions = swat, hold on, roll and dizzy; paw = a paw instead of the arrow (Windows); hotkey '' = none
+  petCursor: { on: false, animal: 'auto', size: 1, reactions: true, paw: false, hotkey: 'Control+Shift+Alt+C' },
   // 👀 The model that looks at pictures you attach (gpt-oss can't see). '' = off,
   // 'auto' = the chat model if it can see (Qwen-VL .gguf + mmproj), else any model that can
   vision: { model: 'auto', keepAlive: '5m' },                           // let the floating cat scoot around when idle
@@ -266,6 +270,7 @@ function load() {
       llamaUpdates: { ...DEFAULTS.llamaUpdates, ...(saved.llamaUpdates || {}) },
       buddy: { ...DEFAULTS.buddy, ...(saved.buddy || {}) },
       nook: { ...DEFAULTS.nook, ...(saved.nook || {}) },
+      petCursor: { ...DEFAULTS.petCursor, ...(saved.petCursor || {}) },
       vision: { ...DEFAULTS.vision, ...(saved.vision || {}) },
       search: { ...DEFAULTS.search, ...(saved.search || {}) },
       coach: { ...DEFAULTS.coach, ...(saved.coach || {}) },

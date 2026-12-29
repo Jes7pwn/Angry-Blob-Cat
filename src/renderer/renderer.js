@@ -378,6 +378,13 @@ async function send(item) {
   const clearBox = () => { if (fromBox) inputEl.value = ''; };
   const takeFiles = () => (fromBox ? window.attach.take() : itemFiles);
 
+  // 🐾 "/cat": the buddy turns into a cat that follows the mouse, or back.
+  if (/^\/cat$/i.test(text)) {
+    clearBox();
+    const on = await window.assistant.togglePet();
+    addBubble('assistant', on ? '🐾 *poof!* Move your mouse, I\'ll chase it. Type /cat again and I\'ll change back.' : '😼 *poof!* I\'m myself again.');
+    return;
+  }
   // 🎯 "/focus" turns focus mode on/off (the cat holds perfectly still).
   if (/^\/focus$/i.test(text)) {
     clearBox();
@@ -859,6 +866,11 @@ async function openSettings() {
   window.assistant.githubStatus().then(showGithubStatus);
   $('roam').checked = s.roam;
   $('nookOnTop').checked = !!s.nook.onTop;
+  $('petAnimal').value = s.petCursor.animal;
+  $('petSize').value = String(s.petCursor.size);
+  $('petReactions').checked = s.petCursor.reactions;
+  $('petPaw').checked = s.petCursor.paw;
+  $('petHotkey').value = s.petCursor.hotkey;
   $('miniAttach').checked = s.miniAttach;
   $('spellcheck').checked = s.spellcheck;
   fillVision(s.vision);
@@ -1459,6 +1471,7 @@ async function saveSettings(event) {
     preview3dGpu: $('preview3dGpu').value,
     roam: $('roam').checked,
     nook: { onTop: $('nookOnTop').checked },
+    petCursor: { animal: $('petAnimal').value, size: Number($('petSize').value) || 1, reactions: $('petReactions').checked, paw: $('petPaw').checked, hotkey: $('petHotkey').value.trim() },
     miniAttach: $('miniAttach').checked,
     spellcheck: $('spellcheck').checked,
     search: readSearch(),
@@ -1533,6 +1546,7 @@ window.assistant.onPrefill((text) => {
   inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length);
 });
 $('nookOpen').addEventListener('click', () => window.assistant.openNook());
+$('petToggle').addEventListener('click', () => window.assistant.togglePet());
 window.assistant.onOpenSettings(async (tab) => { await openSettings(); if (tab) showTab(tab); });
 
 // ---------- 📊 Memory chip + 📥 download bar (under the header) ----------

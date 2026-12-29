@@ -2,7 +2,7 @@
 
 <!-- Made by `node scripts/ipc-contract.js`. Do not edit by hand: `npm test` checks it. -->
 
-Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 185 bridge functions over 182 channels.
+Every message between the screens (`src/preload.js` → `window.assistant`) and the engine (`src/main.js` and friends): 187 bridge functions over 184 channels.
 Stage 1 of the Rust plan (Tauri) must answer each of these the same way, so nothing on screen notices the change.
 
 ```
@@ -11,7 +11,7 @@ invoke('models:list') ── asks, waits ──► ipcMain.handle('models:list')
 on('chat:token')      ◄── pushed ─────── webContents.send('chat:token')
 ```
 
-## Asks and waits for an answer (149)
+## Asks and waits for an answer (150)
 
 The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[tauri::command]`.
 
@@ -51,6 +51,7 @@ The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[taur
 | `models:swap` | `swapModels` | src/main.js |
 | `buddy:clicked` | `buddyClicked` | src/main.js |
 | `nook:open` | `openNook` | src/main.js |
+| `pet:toggle` | `togglePet` | src/main.js |
 | `localai:models` | `localAiModels` | src/main.js |
 | `localai:download` | `localAiDownload` | src/main.js |
 | `localai:pause` | `localAiPause` | src/main.js |
@@ -167,7 +168,7 @@ The screen calls `ipcRenderer.invoke` and gets a value back. In Tauri: a `#[taur
 | `update:check` | `checkForUpdates` | src/main.js |
 | `update:install` | `installUpdate` | src/main.js |
 
-## Pushed by the engine (36)
+## Pushed by the engine (37)
 
 The engine calls `webContents.send`; the screen listens with `ipcRenderer.on`. In Tauri: `emit` + `listen`.
 
@@ -178,6 +179,7 @@ The engine calls `webContents.send`; the screen listens with `ipcRenderer.on`. I
 | `llamaupdate:progress` | `onLlamaUpdateProgress` | src/main.js |
 | `usage:update` | `onUsage` | src/main.js |
 | `models:changed` | `onModelsChanged` | src/main.js |
+| `buddy:morph` | `onBuddyMorph` | src/main.js |
 | `chat:prefill` | `onPrefill` | src/main.js |
 | `settings:open` | `onOpenSettings` | src/main.js |
 | `localai:up` | `onLocalAiStatus` | src/main.js |

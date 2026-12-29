@@ -91,6 +91,8 @@ const learn = require('./learn');
 const video = require('./video');
 const preview3d = require('./preview3d');
 const nook = require('./nook');
+const petcursor = require('./petcursor');
+const mousewatch = require('./local/mousewatch');
 const pagepreview = require('./pagepreview');
 const blender = require('./local/blender');
 const meshy = require('./meshy');
@@ -247,7 +249,7 @@ function createWindow() {
   openLinksOutside(win);
   safely('spellcheck', () => spellcheck.attach(win));
   win.once('ready-to-show', () => {
-    if (startHidden) buddyWin.showInactive(); // started with Windows: just the buddy
+    if (startHidden) showBuddy(); // started with Windows: just the buddy
     else win.show();
   });
 
@@ -473,8 +475,42 @@ ipcMain.handle('buddy:resize', (_e, step) => {
 
 function minimizeToBuddy() {
   win.hide();
-  buddyWin.showInactive(); // show without stealing focus from what you're doing
+  showBuddy();
 }
+// Show the buddy without stealing focus from what you're doing. In cat cursor mode the buddy IS the cat, so it stays away.
+function showBuddy() { if (!petcursor.isOn()) buddyWin.showInactive(); }
+
+// ---------- 🐾 Cat cursor mode (src/petcursor.js) ----------
+// The buddy shrinks into the smoke when the cat comes, and grows out of it when the cat goes home.
+const morphBuddy = (into) => buddyWin?.webContents.send('buddy:morph', into);
+let morphTimer = null;
+function buddyBox() { // the buddy itself, without the small chat box above it
+  const b = buddyWin.getBounds(), s = buddySize();
+  return { x: b.x + (b.width - s.width) / 2, y: b.y + b.height - s.height, ...s };
+}
+petcursor.configure({
+  settings,
+  icon: path.join(__dirname, '..', 'assets', 'icon-256.png'),
+  onChange: () => createTray.refresh?.(),
+  buddy: {
+    box: () => (buddyWin?.isVisible() ? buddyBox() : null),
+    home: () => (win?.isVisible() || !buddyWin ? null : buddyBox()),
+    hide: () => {
+      if (!buddyWin?.isVisible()) return;
+      stopRoaming();
+      morphBuddy('cat');
+      clearTimeout(morphTimer);
+      morphTimer = setTimeout(() => { if (petcursor.isOn()) buddyWin.hide(); }, 300);
+    },
+    show: () => {
+      if (quitting || !buddyWin || win?.isVisible()) return;
+      clearTimeout(morphTimer);
+      buddyWin.showInactive();
+      morphBuddy('buddy');
+    }
+  }
+});
+ipcMain.handle('pet:toggle', () => petcursor.toggle());
 
 // Tell both windows what the buddy should look like right now.
 // tool = the tool being used (if any), so the buddy can put on its
@@ -486,6 +522,7 @@ function setBuddyState(state, label = '', tool = '') {
   // 🎮 Discord Rich Presence shows it on your profile too.
   presence.update({ state, label, music: state === 'idle' ? nowPlaying : '' });
   nook.react({ state }); // 🏠 and so does the character in the nook
+  petcursor.react(state); // 🐾 and the cat on your desktop
 }
 
 function showWindow() {
@@ -514,6 +551,7 @@ function createTray() {
     Menu.buildFromTemplate([
       { label: 'Show Angry Blob Cat', click: showWindow },
       { label: '🏠 The nook', type: 'checkbox', checked: nook.isOpen(), click: () => nook.toggle() },
+      { label: '🐾 Cat cursor mode', type: 'checkbox', checked: petcursor.isOn(), click: () => petcursor.toggle() },
       { label: '🎯 Focus mode (hold still)', type: 'checkbox', checked: !!settings.load().buddy.focus, click: (item) => setFocusMode(item.checked) },
       ...(settings.load().wake.enabled ? [{ label: `👂 Listen for "${(wakeword.PHRASES[settings.load().wake.phrase] || wakeword.PHRASES.cat).label}"`, type: 'checkbox', checked: !settings.load().wake.paused, click: (item) => pauseWake(!item.checked) }] : []),
       ...(dashboard.info().running ? [{ label: '🌐 Open in browser', click: () => shell.openExternal(dashboard.link()) }] : []),
@@ -634,6 +672,8 @@ function trayCopyGpuScript() {
 function registerHotkey(hotkey) {
   globalShortcut.unregisterAll();
   registerStopHotkey();
+  const petKey = settings.load().petCursor.hotkey;
+  if (petKey && petKey !== hotkey) { try { globalShortcut.register(petKey, () => petcursor.toggle()); } catch { /* invalid or taken */ } }
   try {
     return globalShortcut.register(hotkey, toggleWindow);
   } catch {
@@ -711,6 +751,8 @@ ipcMain.handle('settings:save', (_event, changes) => {
   }
   if ('character' in changes || 'theme' in changes) nook.characterChanged();
   if ('nook' in changes) nook.applySettings();
+  if ('petCursor' in changes) petcursor.applySettings(before.petCursor, next.petCursor);
+  if ('character' in changes && before.character !== next.character && next.petCursor.animal === 'auto') petcursor.characterChanged();
   if ('discord' in changes) {
     // Restart the bot only if something it uses at login changed.
     const key = (d) => JSON.stringify([d.enabled, d.ownerId]);
@@ -1751,6 +1793,7 @@ ipcMain.handle('buddy:clicked', () => new Promise((resolve) => {
     { label: '⤢ Open the chat window', click: () => { picked = 'full'; } },
     { label: '⛶ Open the chat window, maximized', click: () => { picked = 'max'; } },
     { label: '🏠 The nook (3D room)', click: () => { picked = 'nook'; } },
+    { label: `🐾 Turn into a ${petcursor.animal()} and follow my mouse`, click: () => { picked = 'pet'; } },
     { type: 'separator' },
     { label: '💤 Unload models now', click: () => { picked = 'unload'; } },
     { label: '⚙ Change what a click does…', click: () => { picked = 'settings'; } }
@@ -1759,6 +1802,7 @@ ipcMain.handle('buddy:clicked', () => new Promise((resolve) => {
     if (picked === 'full' || picked === 'max') openBigChat(picked === 'max');
     if (picked === 'unload') unloadNow();
     if (picked === 'nook') nook.show();
+    if (picked === 'pet') petcursor.show();
     if (picked === 'settings') openSettingsTab('general');
     resolve(picked === 'mini' ? 'mini' : '');
   } });
@@ -2296,7 +2340,7 @@ app.whenReady().then(() => {
     attachments,
     // Hide the cat's windows for a screenshot, then put back what was showing.
     hideWindows: async () => {
-      const shown = [win, buddyWin, nook.window()].filter((w) => w && !w.isDestroyed() && w.isVisible());
+      const shown = [win, buddyWin, nook.window(), petcursor.window()].filter((w) => w && !w.isDestroyed() && w.isVisible());
       const focused = win && win.isFocused();
       // 🐧 Linux can't make a window see-through this way, so there we really hide them.
       if (linux.isLinux) {
@@ -2359,6 +2403,9 @@ app.whenReady().then(() => {
   }, 3000);
   createTray();
   if (settings.load().nook.open) safely('nook', () => nook.show()); // it was open last time
+  const pet = settings.load().petCursor;
+  if (pet.paw && !pet.on) safely('paw pointer', () => mousewatch.restoreArrow()); // in case the app was cut off last time
+  if (pet.on) safely('cat cursor', () => petcursor.show());
   refreshUsage();
   scheduleRoam();
   registerHotkey(settings.load().hotkey);
@@ -2371,7 +2418,7 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => { quitting = true; music.setQuitting(); music.flushCookies(); safely('mcp keys', () => mcp.lockKeys()); });
-app.on('will-quit', () => { modelLog.close(llamaServer.status().running); globalShortcut.unregisterAll(); piper.stop(); wakeword.stop(); mcp.stop().catch(() => {}); llamaServer.stop().catch(() => {}); });
+app.on('will-quit', () => { modelLog.close(llamaServer.status().running); globalShortcut.unregisterAll(); petcursor.hide({ now: true, keep: true }); piper.stop(); wakeword.stop(); mcp.stop().catch(() => {}); llamaServer.stop().catch(() => {}); });
 
 // Keep running in the tray even when the window is hidden.
 app.on('window-all-closed', () => {});

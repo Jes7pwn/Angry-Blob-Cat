@@ -50,7 +50,7 @@ That's it. The cat starts llama.cpp for you, and the memory-search model (Embedd
 5. [Everyday use](#everyday-use): chat, buddy, RAM/VRAM readout, moods, characters
 6. [Settings at a glance](#settings-at-a-glance)
 7. **The brain:** [🦙 Local AI and the Models tab](#-local-ai-llamacpp-and-the-models-tab) · [🧩 Model extras](#-model-extras-main--second-model-quick-model-cloud-services) · [🧠 Memory & speed](#-memory--speed) · [📎 Attachments & vision](#-attachments-files-pdfs-pictures)
-8. **3D:** [🧊 3D previews](#-3d-previews) · [🧱 Blender and Meshy](#-blender-and-meshy-ai) · [🏠 The nook](#-the-nook-a-3d-room-on-your-desktop)
+8. **3D:** [🧊 3D previews](#-3d-previews) · [🧱 Blender and Meshy](#-blender-and-meshy-ai) · [🏠 The nook](#-the-nook-a-3d-room-on-your-desktop) · [🐾 Cat cursor mode](#-cat-cursor-mode)
 9. **Connect things:** [🧩 Outside tools (MCP)](#-outside-tools-mcp) · [📓 Obsidian](#-obsidian-notes-and-to-dos) · [📧 Google](#-google-gmail-calendar-tasks-drive) · [🌐 Web](#-web-search-pages-weather-news) · [🎵 YouTube Music](#-youtube-music) · [💬 Discord](#-discord) · [🌐 Browser dashboard](#-browser-dashboard)
 10. **Your PC:** [💻 PC files](#-pc-tools) · [🧑‍💻 Code, Python, GitHub](#-code-tools) · [👀 Desk](#-desk-screen-clipboard-apps-media-reminders) · [🤖 Computer control](#-computer-control) · [📈 System, network & GPU reset](#-system-network-and-gpu-reset)
 11. **Make things:** [🎨 Images & 🎬 videos](#-images-draw-pictures-with-comfyui) · [🧮 Learn](#-learn-calculator-formulas-flashcards)
@@ -164,6 +164,7 @@ flowchart TB
 | 😺 | Moods: sleeps, yawns, purrs, gets dizzy, wears props while using tools | Pet it with the mouse |
 | 🎞️ | Your own drawn or animated character | Settings → Theme |
 | 🏠 | The nook: a 3D room on your desktop whose objects open the app's features | Tray menu → 🏠 The nook |
+| 🐾 | Cat cursor mode: the buddy turns into a small 3D cat or skunk that runs after your mouse | Tray menu → 🐾 Cat cursor mode, or `/cat` |
 | 🗣️ | Animal-babble voice, real Windows voices, or your own Piper voice, 🎤 dictation | 🔇 / 🎤 buttons |
 | 🔊 | Voice lines: your own clips ("Mrrp", a purr) for moods and inside spoken answers | Settings → Sounds & Voice |
 | ✨ | Themes, fonts, bubble styles, glass, background picture | Settings → Theme |
@@ -242,7 +243,7 @@ While you type, the chat box colors the words that matter:
 The line above the box says what will happen (which plugin, which tools).
 
 1. **`/btw <question>`** asks a side question. The cat answers briefly, without tools, and the question and answer are **not saved in the chat** (they show with a dashed border). So the main task stays on track.
-2. **Built-ins:** `/caveman`, `/short`, `/normal`, `/think`, `/nothink`, `/coach`, `/quiz`, `/animate`, `/focus`.
+2. **Built-ins:** `/caveman`, `/short`, `/normal`, `/think`, `/nothink`, `/coach`, `/quiz`, `/animate`, `/focus`, `/cat`.
 3. **`/plugins`** lists everything. **`/plugins folder`** opens the folder for your own (`%APPDATA%\desktop-assistant\plugins`).
 4. **Make your own:** add a `.md` file to that folder. Two examples are there already:
 
@@ -970,6 +971,44 @@ Your character copies what the app is doing: it thinks and talks with the chat, 
 - It draws on the graphics chip you chose for 🧊 3D previews, and draws nothing while hidden.
 - **Neko** can live there with any character: Decorate → Character → Neko.
 - Not there yet: a back view of the characters, and objects that run one of your ⚡ Actions.
+
+---
+
+## 🐾 Cat cursor mode
+
+> **Quick tip:** type **`/cat`** in the chat, then move your mouse. Type it again to change back.
+
+<img src="docs/images/cat-cursor.png" width="720" alt="The black cat and the skunk: standing, running, swatting, holding on, dizzy and asleep, and the skunk sitting and with its tail up">
+
+```
+ your buddy ─► puff of smoke ─► a 3D cat hops out and runs after your mouse
+      ▲                                      │
+      └──── puff ◄──── it runs home ◄──── /cat again
+```
+
+1. **Turn it on:** `/cat`, the tray menu, the buddy's click menu, **Ctrl + Shift + Alt + C**, or ⚙ Settings → General → 🐾 Cat cursor mode. If it was on when you quit, it comes back next time.
+2. **Move your mouse:** it walks after slow moves and runs after fast ones. It stops beside the pointer, and steps aside if it covers it.
+3. **Play with it:**
+
+   | You | The cat |
+   |--|--|
+   | click | swats |
+   | drag something | hangs on |
+   | scroll | rolls into a ball |
+   | shake the mouse hard | gets dizzy (the skunk lifts its tail…) |
+   | do nothing | sits after 3 seconds, sleeps after 45 |
+   | ask it something | shows a thought bubble, then hops when the answer is done |
+
+4. **Change it:** animal (cat, skunk, or the same as your character), size, reactions on or off, the shortcut, and on Windows a **paw instead of the arrow**.
+5. **Chat while the cat is out:** press your normal show/hide shortcut or click the tray icon.
+
+### Extras
+
+- Clicks go straight through the cat, and it never takes the keyboard from the window you're in.
+- **Private:** for the reactions, the app sees mouse buttons and the wheel while the cat is out. It never sees the keyboard, and saves and sends nothing. With reactions and the paw off, that helper doesn't run at all.
+- **Linux:** clicks and scrolling need `xinput` (CachyOS: `sudo pacman -S xorg-xinput`). Without it the cat still follows. On Wayland it only knows where the mouse is over some windows.
+- **The models are ours:** `scripts/make-pets.mjs` builds both from numbers, so change a number and run it again. The .glb files have a skeleton and 11 moves, and open in Blender.
+- The idea comes from [Cat Cursor](https://www.catcursor.space/). No code or art from it is used here.
 
 ---
 
@@ -1882,6 +1921,9 @@ flowchart TB
 | `src/learn.js` | 🧮 Calculator (mathjs), currency, 🃏 spaced-repetition flashcards |
 | `src/preview3d.js` + `src/preview3d/` | 🧊 3D preview windows: locked-down `abc3d://` window, three.js viewer, scene code and 3D files |
 | `src/nook.js` + `src/nook/` | 🏠 The nook: the see-through window, the list of what objects may open, saved designs and files; the 3D room page |
+| `src/petcursor.js` + `src/petcursor/` | 🐾 Cat cursor mode: the see-through window, `brain.js` (where it goes, what it does), `pose.js` (the moves), `pet.js` (the drawing), the two .glb models |
+| `src/local/mousewatch.js` | 🖱️ Tells the cat about clicks and the wheel (mouse only), and shows the paw pointer |
+| `scripts/make-pets.mjs` | 🐈‍⬛ Builds `cat.glb`, `skunk.glb` and `paw.cur` from numbers |
 | `src/carry.js` | 🎒 "Keep going": hands the last answer's tool results to the next message (memory only) |
 | `src/pagepreview.js` + `src/preview3d/page*` | 🌐 Live web pages in a locked iframe: runs the model's page, collects its errors and speed, edits it |
 | `src/local/blender.js` + `src/local/blender-runner.py` | 🧱 Hidden Blender: finds blender.exe, runs scripts on the workshop .blend, exports .glb for the viewer |
