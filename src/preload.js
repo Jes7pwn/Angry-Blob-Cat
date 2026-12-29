@@ -36,6 +36,13 @@ contextBridge.exposeInMainWorld('assistant', {
   localAiPickExe: () => ipcRenderer.invoke('localai:pickExe'),
   localAiPickModels: () => ipcRenderer.invoke('localai:pickModels'),
   localAiPickDraft: () => ipcRenderer.invoke('localai:pickDraft'),
+  // ⚡ Strata (the other chat engine): what's there, switch to it, switch back
+  strataStatus: () => ipcRenderer.invoke('strata:status'),
+  strataUse: (choice) => ipcRenderer.invoke('strata:use', choice),
+  strataOff: () => ipcRenderer.invoke('strata:off'),
+  strataOpenLog: () => ipcRenderer.invoke('strata:openLog'),
+  strataPickFolder: () => ipcRenderer.invoke('strata:pickFolder'),
+  onStrataProgress: (callback) => ipcRenderer.on('strata:progress', (_event, text) => callback(text)),
   // 🔄 llama.cpp update check: last answer, Check now, settings, Update, Undo last update
   llamaUpdateGet: () => ipcRenderer.invoke('llamaupdate:get'),
   llamaUpdateCheck: () => ipcRenderer.invoke('llamaupdate:check'),

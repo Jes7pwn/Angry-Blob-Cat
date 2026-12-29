@@ -44,6 +44,7 @@ const settings = require('./settings');
 const localAi = require('./localai');
 const llamacpp = require('./llamacpp');
 const llamaServer = require('./local/llama-server');
+const strata = require('./local/strata-server'); // ⚡ the other engine for the chat model
 const modelLog = require('./local/model-log');
 const llamaUpdate = require('./local/llama-update'); // 🔄 newer llama.cpp? one-click update with backup
 const modelErrors = require('./local/model-errors'); // 🩺 "needs a newer llama.cpp" instead of "answered 500"
@@ -635,7 +636,7 @@ ipcMain.handle('models:swap', async (_event, { pick } = {}) => {
   const r = modelSlots.swap(s, { pick, names });
   if (!r.ok) return r;
   settings.save(r.changes);
-  if (providers.isLocal(s.model)) await localAi.unloadAll(settings.load(), { force: true, why: 'switching the Main model' }).catch(() => {});
+  if (providers.isLocal(s.model) || providers.isStrata(s.model)) await localAi.unloadAll(settings.load(), { force: true, why: 'switching the Main model' }).catch(() => {});
   applyLlamaSettings(s, settings.load()); // ⚡ a speed-up can belong to one chat model only
   for (const w of [win, buddyWin]) w?.webContents.send('models:changed', { main: r.main, second: r.second });
   setTimeout(refreshUsage, 1500);
@@ -887,6 +888,68 @@ ipcMain.handle('localai:pickDraft', async () => {
 });
 ipcMain.handle('localai:pickModels', async () => (await pickFolder('Pick your folder of .gguf models')) || '');
 
+// ---------- ⚡ Strata (Settings → 🦙 Models → ⚡ Strata) ----------
+//
+//   [Switch to Strata] ─► what will it download? (changes nothing) ─► Yes/No
+//        ─► download, prepare, start ─► answers? ─ yes ─► it becomes Main, your old Main becomes Second
+//                                          └─ no ──► the reason; nothing changes
+//   [Back to llama.cpp] ─► your old Main is Main again ─► Strata stops
+const strataModels = (s) => {
+  const mine = strata.localFiles(llamaServer.cacheEnv(s.llamacpp).LLAMA_CACHE || '');
+  return [...mine, ...strata.MODELS];
+};
+ipcMain.handle('strata:status', async () => {
+  const s = settings.load();
+  return { installed: !!strata.find(s), install: strata.INSTALL, models: strataModels(s), settings: s.strata, busy: strataBusy || strata.isStarting(), ...await strata.health(s),
+    folder: s.strata.dataDir || (s.llamacpp.cacheDir ? path.join(s.llamacpp.cacheDir, 'strata') : '') };
+});
+let strataBusy = false;
+const strataSay = (text) => win?.webContents.send('strata:progress', text);
+ipcMain.handle('strata:use', async (_e, choice = {}) => {
+  if (strataBusy) return { ok: false, message: 'Strata is already being set up.' };
+  strataBusy = true;
+  try {
+    const s = settings.load();
+    const model = strataModels(s).find((m) => m.id === choice.model);
+    if (!model) return { ok: false, message: 'Pick a model first.' };
+    const next = { ...s.strata, model: model.id, modelPath: model.path || '', dataDir: String(choice.dataDir || '').trim(),
+      contextSize: Math.min(262144, Math.max(8192, Math.round(Number(choice.contextSize)) || 65536)) };
+    const trial = { ...s, strata: { ...next, on: true } };
+    strataSay('🔎 Asking Strata what it needs…');
+    const plan = await strata.check(trial);
+    const ok = await askUser(`Switch the chat engine to Strata?\n\nModel: ${model.name}\n${plan.text}` +
+      `${plan.warnings.length ? `\n\nStrata says:\n${plan.warnings.map((w) => `• ${w}`).join('\n')}` : ''}\n\n` +
+      'Your llama.cpp models stay on this PC. Memory search keeps using llama.cpp.');
+    if (!ok) return { ok: false, message: 'Nothing was changed.' };
+    await localAi.unloadAll(s, { force: true, why: 'switching to Strata' }).catch(() => {});
+    if (next.dataDir) fs.mkdirSync(next.dataDir, { recursive: true });
+    await strata.start(trial, { onLine: strataSay });
+    // Read the settings again: a download can take an hour, and you may have changed something.
+    const now = settings.load();
+    const old = providers.isStrata(now.model) ? now.strata.before : now.model;
+    const second = providers.isStrata(now.model) ? now.routing.fallbackModel : (old || now.routing.fallbackModel);
+    const saved = settings.save({ strata: { ...next, on: true, before: old || '' }, model: strata.spec(trial), routing: { fallbackModel: second } });
+    applyLlamaSettings(now, saved);
+    for (const w of [win, buddyWin]) w?.webContents.send('models:changed', { main: saved.model, second });
+    return { ok: true, message: `✅ Strata answers now. ⇄ switches to ${modelSlots.short(second) || 'your Second model, once you pick one'}.` };
+  } catch (err) { return { ok: false, message: err.message }; } finally { strataBusy = false; setTimeout(refreshUsage, 1500); }
+});
+ipcMain.handle('strata:off', async () => {
+  if (strataBusy) return { ok: false, message: 'Strata is still being set up. Wait until it is done.' };
+  const s = settings.load();
+  const keep = (id) => (providers.isStrata(id) ? '' : id);
+  const main = keep(s.model) || s.strata.before || keep(s.routing.fallbackModel) || '';
+  const second = keep(s.routing.fallbackModel);
+  const saved = settings.save({ strata: { on: false }, model: main, routing: { fallbackModel: second === main ? '' : second, quickModel: keep(s.routing.quickModel) } });
+  applyLlamaSettings(s, saved);
+  for (const w of [win, buddyWin]) w?.webContents.send('models:changed', { main, second: saved.routing.fallbackModel });
+  try { await strata.stop(s); } catch (err) { return { ok: false, message: `Back on llama.cpp, but Strata did not stop: ${err.message}` }; }
+  setTimeout(refreshUsage, 1500);
+  return { ok: true, message: `✅ Back on llama.cpp (${modelSlots.short(main) || 'pick a model at the top'}).` };
+});
+ipcMain.handle('strata:openLog', () => shell.openPath(strata.log()));
+ipcMain.handle('strata:pickFolder', async () => (await pickFolder('Pick a folder for Strata\'s files')) || '');
+
 // ---------- 🔄 llama.cpp update check (Settings → 🦙 Models → 🦙 llama.cpp) ----------
 //
 //   2 min after start, then every 6 h: last check > 24 h ago? ─► ask GitHub (src/local/llama-update.js)
@@ -1112,7 +1175,7 @@ async function runChat(history, io) {
   const last = recent[recent.length - 1];
   if (last?.role === 'user') {
     const recall = io.guest ? '' : await memory.recall(last.original ?? last.content).catch(() => '');
-    const before = carry.note(steps, carry.roomFor({ cloud: providers.isCloud(spec), contextSize: s.llamacpp?.contextSize }));
+    const before = carry.note(steps, carry.roomFor({ cloud: providers.isCloud(spec), contextSize: providers.contextSize(s, spec) }));
     const extra = `\n\n[Time now: ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}]` + recall + before;
     recent[recent.length - 1] = { role: 'user', content: last.content + extra, ...(last.images ? { images: last.images } : {}) };
   }
@@ -1250,11 +1313,12 @@ async function runChat(history, io) {
   // 🔁 Backup model (Settings → 🦙 Models → Second model): if the model fails
   // (missing, crashed, server off), try the backup once for the rest of this answer.
   // Returns the new spec, or null when there's no (different) backup.
+  const logOf = (sp) => (providers.isStrata(sp) ? '' : llamaServer.status().log); // Strata says what's wrong itself
   const switchToBackup = async (err) => {
     const backup = s.routing?.fallbackModel;
     if (err.name === 'AbortError' || !backup || backup === spec || (await providers.routeSpec(s, backup)) === spec) return null;
     const failed = providers.parseSpec(spec).name;
-    const why = modelErrors.explain(err, { model: failed, logFile: llamaServer.status().log });
+    const why = modelErrors.explain(err, { model: failed, logFile: logOf(spec) });
     const reason = why && why !== err.message ? ` Why: ${why.replace(`${failed}: `, '').replace(`${failed} `, 'it ')}` : '';
     io.onTool?.(`🔁 ${failed} failed, so your Second model (${providers.parseSpec(backup).name}) answers.${reason}`);
     spec = await providers.routeSpec(s, backup);
@@ -1355,7 +1419,7 @@ async function runChat(history, io) {
       return { ok: true, stopped: true, ...leftover(false) };
     }
     // 🩺 "model failed to load" → the reason from llama-server.log, in plain words.
-    const message = modelErrors.explain(err, { model: providers.parseSpec(spec).name, logFile: llamaServer.status().log });
+    const message = modelErrors.explain(err, { model: providers.parseSpec(spec).name, logFile: logOf(spec) });
     buddyWin?.webContents.send('mini:done', { error: message });
     alerts.failed();
     reactBuddy('startled');
@@ -2258,6 +2322,7 @@ app.whenReady().then(() => {
   // 🦙 llama.cpp: start llama-server first (if the app manages it), then keep watching.
   localAi.configure({ settings });
   llamaServer.configure({ userData: app.getPath('userData') });
+  strata.configure({ userData: app.getPath('userData') });
   // (A second copy of the app closes again at once: it must not write in the log.)
   if (app.hasSingleInstanceLock?.() !== false) safely('model log', () => modelLog.start({ userData: app.getPath('userData'), version: app.getVersion(), url: () => providers.llamaUrl(settings.load()) }));
   watchAi();
@@ -2407,6 +2472,7 @@ app.whenReady().then(() => {
   if (pet.paw && !pet.on) safely('paw pointer', () => mousewatch.restoreArrow()); // in case the app was cut off last time
   if (pet.on) safely('cat cursor', () => petcursor.show());
   refreshUsage();
+  if (settings.load().speed.warmUp && providers.isStrata(settings.load().model)) localAi.warmUp(settings.load().model);
   scheduleRoam();
   registerHotkey(settings.load().hotkey);
   applyStartWithWindows(settings.load().startWithWindows);
@@ -2418,7 +2484,7 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => { quitting = true; music.setQuitting(); music.flushCookies(); safely('mcp keys', () => mcp.lockKeys()); });
-app.on('will-quit', () => { modelLog.close(llamaServer.status().running); globalShortcut.unregisterAll(); petcursor.hide({ now: true, keep: true }); piper.stop(); wakeword.stop(); mcp.stop().catch(() => {}); llamaServer.stop().catch(() => {}); });
+app.on('will-quit', () => { modelLog.close(llamaServer.status().running); globalShortcut.unregisterAll(); petcursor.hide({ now: true, keep: true }); piper.stop(); wakeword.stop(); mcp.stop().catch(() => {}); llamaServer.stop().catch(() => {}); strata.stopOnQuit(settings.load()); });
 
 // Keep running in the tray even when the window is hidden.
 app.on('window-all-closed', () => {});

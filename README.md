@@ -49,7 +49,7 @@ That's it. The cat starts llama.cpp for you, and the memory-search model (Embedd
 4. [Getting started (full steps)](#getting-started-full-steps)
 5. [Everyday use](#everyday-use): chat, buddy, RAM/VRAM readout, moods, characters
 6. [Settings at a glance](#settings-at-a-glance)
-7. **The brain:** [🦙 Local AI and the Models tab](#-local-ai-llamacpp-and-the-models-tab) · [🧩 Model extras](#-model-extras-main--second-model-quick-model-cloud-services) · [🧠 Memory & speed](#-memory--speed) · [📎 Attachments & vision](#-attachments-files-pdfs-pictures)
+7. **The brain:** [🦙 Local AI and the Models tab](#-local-ai-llamacpp-and-the-models-tab) · [⚡ Strata engine](#-strata-engine-optional) · [🧩 Model extras](#-model-extras-main--second-model-quick-model-cloud-services) · [🧠 Memory & speed](#-memory--speed) · [📎 Attachments & vision](#-attachments-files-pdfs-pictures)
 8. **3D:** [🧊 3D previews](#-3d-previews) · [🧱 Blender and Meshy](#-blender-and-meshy-ai) · [🏠 The nook](#-the-nook-a-3d-room-on-your-desktop) · [🐾 Cat cursor mode](#-cat-cursor-mode)
 9. **Connect things:** [🧩 Outside tools (MCP)](#-outside-tools-mcp) · [📓 Obsidian](#-obsidian-notes-and-to-dos) · [📧 Google](#-google-gmail-calendar-tasks-drive) · [🌐 Web](#-web-search-pages-weather-news) · [🎵 YouTube Music](#-youtube-music) · [💬 Discord](#-discord) · [🌐 Browser dashboard](#-browser-dashboard)
 10. **Your PC:** [💻 PC files](#-pc-tools) · [🧑‍💻 Code, Python, GitHub](#-code-tools) · [👀 Desk](#-desk-screen-clipboard-apps-media-reminders) · [🤖 Computer control](#-computer-control) · [📈 System, network & GPU reset](#-system-network-and-gpu-reset)
@@ -107,6 +107,7 @@ flowchart TB
 | | Feature | Try saying |
 |--|---------|---------|
 | 🦙 | Local models through llama.cpp, with a **🦙 Models** tab to download, compare, switch and delete them | Settings → 🦙 Models |
+| ⚡ | Strata: another engine for the chat model, on or off with one button | Settings → 🦙 Models → ⚡ Strata engine |
 | 👀 | Vision: models that can see read your pictures and screenshots | "What's wrong in this screenshot?" |
 | 🧠 | Memory and personality saved in your vault, with search by meaning (EmbeddingGemma on its own small server) | "Remember that my dog is Biscuit" |
 | 📊 | RAM / VRAM readout under the chat, in the tray and on the taskbar, plus 💤 unload | "Where did my VRAM go?" |
@@ -543,7 +544,7 @@ Switching animals also switches colors, unless you made custom colors. Each char
                     + 🧠 llama-server :9932 = memory search (EmbeddingGemma, downloads itself the first time)
 ```
 
-**llama.cpp is the only local backend.** Ollama was removed in v0.38 because llama.cpp is faster, and llama.cpp can download models itself, so nothing is lost.
+**llama.cpp is the standard local engine** ([⚡ Strata](#-strata-engine-optional) is an extra you can switch on). Ollama was removed in v0.38 because llama.cpp is faster, and llama.cpp can download models itself, so nothing is lost.
 
 **What happens when the app opens**
 1. The cat checks whether llama.cpp answers at `http://127.0.0.1:9931` (llama.cpp's own default port).
@@ -633,6 +634,46 @@ Behind the scenes it goes into `llama-presets.ini`: `spec-type = draft-mtp`, `sp
 1. **Sampling** as Qwen recommends, with a different set when thinking is off. Type your own `--temp` (or similar) in Extra flags and yours is used instead.
 2. **Its thoughts between tool steps** go back to the model, so it carries on instead of starting over.
 3. **Thinking levels:** Qwen4 knows Low and High. Medium becomes High, so pick **Low** for speed.
+
+---
+
+## ⚡ Strata engine (optional)
+
+**Quick tip:** it's one button each way. If Strata isn't better on your PC, press **Back to llama.cpp**. Nothing gets deleted.
+
+[Strata](https://github.com/Niko1221/Strata) is another free program that runs AI models on your own PC. It keeps the busiest parts of the model on the graphics card and the rest in normal memory (RAM).
+
+```
+            ┌─ ⚡ Strata (:9941) ────── your chat model ─┐
+ your chat ─┤          only one at a time              ├─► graphics card
+            └─ 🦙 llama.cpp (:9931) ── your chat model ─┘
+
+ memory search ─► 🦙 llama.cpp (:9932), always
+```
+
+1. Open **Settings → 🦙 Models → ⚡ Strata engine**.
+2. No Strata yet? Copy the install line shown there, paste it into PowerShell (a terminal on Linux) and press Enter.
+3. Pick a model. **"you already have it"** means it uses the Qwen4 files llama.cpp downloaded.
+4. Press **Switch to Strata**. It shows the download size and any warnings, and asks Yes/No.
+5. Wait for **✅ Strata answers now**. The first start downloads its engine, so it can take a while.
+6. To go back, press **Back to llama.cpp**, or use **⇄** in the chat header to swap for a moment.
+
+**What changes while Strata is your Main model**
+
+| | On Strata |
+|--|--|
+| Tools, pictures, thinking on/off | Work the same way |
+| Quick model from llama.cpp | Rests. Two chat models don't fit on one card, and swapping for each message would be slow |
+| Speed-up and Extra flags | Not used. Those are llama.cpp settings |
+| Memory search | Stays on llama.cpp, because Strata can't do it |
+| Updates | By hand: type `strata update` in PowerShell. The cat switches off Strata's own automatic updates |
+
+### Extras
+
+- **Is it faster?** On one Linux PC with an RTX 3090, Strata's testers measured 180 tokens (pieces of words) per second against 113 for llama.cpp with the same Qwen4 file. The two tests weren't identical, so [compare on your own PC](https://github.com/Niko1221/Strata/blob/main/docs/bench-results/2026-12-04-community-rtx-3090-qwen4-35b-a3b-ud-q4-k-xl/README.md).
+- **RAM:** Strata leans on normal memory more than llama.cpp does. 64 GB is comfortable for Qwen4 35B.
+- **Won't start?** Press **Open log** (`strata.log`). The reason is also shown under the buttons.
+- **AMD and Intel cards, and Linux:** Strata supports them, but they are untested with this app.
 
 ---
 
@@ -1766,7 +1807,7 @@ flowchart LR
     end
 ```
 
-1. **The AI runs on your PC** (llama.cpp). That's the default and it always starts that way.
+1. **The AI runs on your PC** (llama.cpp, or [⚡ Strata](#-strata-engine-optional) if you switch it on; both listen on this PC only). That's the default and it always starts that way.
 2. **Asks Yes/No** before drafts, events, tasks, notes, file writes, Python, Blender scripts, Meshy jobs, forgetting memories (it shows which ones), MCP tools that change things, and every computer-control click or keypress.
 3. It **never sends email** (drafts only), and it can't delete files.
 4. **Checks a tool's inputs first** (v0.69): broken, missing or wrong inputs go back to the model to fix, and never reach a tool or its Yes/No pop-up.

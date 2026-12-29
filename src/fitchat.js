@@ -121,13 +121,15 @@ function fit(messages, tools, { limit, scale = 1 } = {}) {
 // ---------- What llama.cpp says when it's too much ----------
 //   {"error":{"message":"request (20412 tokens) exceeds the available context size (16384 tokens), …",
 //             "type":"exceed_context_size_error","n_prompt_tokens":20412,"n_ctx":16384}}
-const isOverflow = (text) => /exceed_context_size|exceeds the available context size/i.test(String(text || ''));
+// ⚡ Strata: "request exceeds the context window: prompt (20412 tokens) leaves no room to answer in the context (16384); …"
+//        or "… the prompt (15900 tokens) leaves 484 of the 16384-token context, …"
+const isOverflow = (text) => /exceed_context_size|exceeds the available context size|exceeds the context window/i.test(String(text || ''));
 function overflowNumbers(text) {
   const t = String(text || '');
   const pick = (...res) => { for (const re of res) { const m = re.exec(t); if (m) return Number(m[1]); } return 0; };
   return {
-    prompt: pick(/"n_prompt_tokens"\s*:\s*(\d+)/, /request \((\d+) tokens\)/),
-    limit: pick(/"n_ctx"\s*:\s*(\d+)/, /context size \((\d+) tokens\)/)
+    prompt: pick(/"n_prompt_tokens"\s*:\s*(\d+)/, /request \((\d+) tokens\)/, /prompt \((\d+) tokens\)/),
+    limit: pick(/"n_ctx"\s*:\s*(\d+)/, /context size \((\d+) tokens\)/, /in the context \((\d+)\)/, /of the (\d+)-token context/)
   };
 }
 

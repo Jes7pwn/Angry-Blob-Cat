@@ -715,7 +715,7 @@ async function loadModels() {
 }
 
 // ⇄ Main + Second model (src/model-slots.js). The button shows only when a Second model is set.
-const shortName = (id) => String(id || '').replace(/^(llamacpp|openai|claude|cloud-[a-z]+):/i, '');
+const shortName = (id) => String(id || '').replace(/^(llamacpp|strata|openai|claude|cloud-[a-z]+):/i, '');
 function showSwapButton(s) {
   const second = s.routing?.fallbackModel || '';
   const btn = $('swapModel');
@@ -748,7 +748,7 @@ function showModelWarning() {
 window.assistant.onLocalAiStatus(({ up }) => {
   onAiUpDown(up);
   if (up) loadModels();
-  else { modelEl.replaceChildren(new Option(`⏳ Waiting for ${localAiName}…`, '')); }
+  else { modelEl.replaceChildren(new Option(`⏳ Waiting for ${localAiName}…`, '')); if (strataOn) loadModels(); } // ⚡ Strata can chat without llama.cpp
 });
 
 // ↻ button: check again right now.
@@ -1122,6 +1122,42 @@ $('llamaRestart').addEventListener('click', async () => {
   setTimeout(checkLocalAiBadge, 1500);
 });
 
+// ---------- ⚡ Strata: the other chat engine ----------
+let strataOn = false; // it can answer even when llama.cpp is off
+async function showStrata(message) {
+  const st = await window.assistant.strataStatus();
+  const c = st.settings;
+  strataOn = c.on;
+  $('strataBadge').textContent = st.busy ? 'Setting up…' : c.on ? (st.up ? 'On' : 'On, starts with your next message') : st.installed ? 'Off' : 'Not installed';
+  $('strataBadge').className = `badge ${c.on ? 'ok' : ''}`;
+  $('strataInstall').textContent = st.install;
+  $('strataInstallStep').hidden = st.installed;
+  const pick = $('strataModel').value || c.model;
+  $('strataModel').replaceChildren(...st.models.map((m) => new Option(`${m.name} (${m.gb ? `${m.gb} GB, ` : ''}${m.note})`, m.id)));
+  $('strataModel').value = st.models.some((m) => m.id === pick) ? pick : st.models[0].id;
+  if (!$('strataCtx').value) $('strataCtx').value = c.contextSize;
+  if (!$('strataDir').value) $('strataDir').value = st.folder;
+  $('strataUse').disabled = !st.installed || st.busy;
+  $('strataUse').textContent = c.on ? 'Use these choices' : 'Switch to Strata';
+  $('strataOff').hidden = !c.on;
+  if (message !== undefined) $('strataText').textContent = message;
+}
+async function strataAction(call) {
+  $('strataUse').disabled = true;
+  let r;
+  try { r = await call(); } catch (err) { r = { ok: false, message: err.message }; }
+  await showStrata(`${r.ok || r.message === 'Nothing was changed.' ? '' : '❌ '}${r.message}`);
+  refreshModelsTab();
+}
+$('strataUse').addEventListener('click', () => strataAction(() => window.assistant.strataUse({
+  model: $('strataModel').value, contextSize: $('strataCtx').value, dataDir: $('strataDir').value })));
+$('strataOff').addEventListener('click', () => strataAction(window.assistant.strataOff));
+$('strataLog').addEventListener('click', () => window.assistant.strataOpenLog());
+$('strataCopy').addEventListener('click', () => navigator.clipboard.writeText($('strataInstall').textContent));
+$('strataPickDir').addEventListener('click', async () => { const dir = await window.assistant.strataPickFolder(); if (dir) $('strataDir').value = dir; });
+window.assistant.onStrataProgress((text) => { $('strataText').textContent = `⏳ ${text}`; });
+showStrata().catch(() => {});
+
 // ---------- 🦙 Models tab: download, compare, replace ----------
 //
 //   open the tab ─► localai:models ─► three lists:
@@ -1200,6 +1236,7 @@ function memoryRow(c, info) {
 async function refreshModelsTab() {
   clearTimeout(modelsTimer);
   if (document.querySelector('[data-panel="models"]')?.hidden) return;
+  showStrata().catch(() => {});
   let info;
   try { info = await window.assistant.localAiModels(); } catch { return; }
   const s = await window.assistant.getSettings();

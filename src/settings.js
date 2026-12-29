@@ -110,6 +110,10 @@ const DEFAULTS = {
       { name: 'Games (PC Gamer)', url: 'https://www.pcgamer.com/rss/' }
     ]
   },
+  // ⚡ Strata, the other engine for the chat model (src/local/strata-server.js)
+  //   on = you switched to it; model = Strata's "family/model"; modelPath = your own .gguf folder ('' = Strata downloads it)
+  //   dataDir = where it keeps its files ('' = its own default); before = your Main model from before the switch
+  strata: { on: false, model: '', modelPath: '', dataDir: '', contextSize: 65536, port: 9941, exePath: '', before: '' },
   // 💬 Discord (src/discord.js). The bot token is NOT here: it's encrypted in discord-token.bin.
   discord: {
     enabled: false,
@@ -267,6 +271,7 @@ function load() {
       memory: { ...DEFAULTS.memory, ...(saved.memory || {}) },
       speed: { ...DEFAULTS.speed, ...(saved.speed || {}) },
       llamacpp: { ...DEFAULTS.llamacpp, ...(saved.llamacpp || {}) },
+      strata: { ...DEFAULTS.strata, ...(saved.strata || {}) },
       llamaUpdates: { ...DEFAULTS.llamaUpdates, ...(saved.llamaUpdates || {}) },
       buddy: { ...DEFAULTS.buddy, ...(saved.buddy || {}) },
       nook: { ...DEFAULTS.nook, ...(saved.nook || {}) },

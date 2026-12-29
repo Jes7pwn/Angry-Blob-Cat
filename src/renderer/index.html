@@ -557,6 +557,29 @@
         </fieldset>
 
         <fieldset>
+          <legend>⚡ Strata engine <span id="strataBadge" class="badge">…</span></legend>
+          <p class="note"><b>Quick tip:</b> Strata is another engine for your chat model, often faster on NVIDIA cards. You can go back with one click.</p>
+          <ol class="note">
+            <li id="strataInstallStep">Install it: open PowerShell, paste this line, press Enter: <code id="strataInstall"></code> <button type="button" id="strataCopy">Copy</button></li>
+            <li><label>Pick a model <select id="strataModel"></select></label></li>
+            <li>Press <b>Switch to Strata</b>. It shows what it will download before anything happens.</li>
+          </ol>
+          <div class="row left">
+            <button type="button" id="strataUse">Switch to Strata</button>
+            <button type="button" id="strataOff" hidden>Back to llama.cpp</button>
+            <button type="button" id="strataLog">Open log</button>
+          </div>
+          <p id="strataText" class="note" role="status"></p>
+          <details>
+            <summary>More choices</summary>
+            <label>Context size (tokens) <input id="strataCtx" type="number" min="8192" max="262144" step="1024" /></label>
+            <label>Folder for its files (tens of GB)</label>
+            <div class="row left"><input id="strataDir" placeholder="Strata's default" /> <button type="button" id="strataPickDir">Browse…</button></div>
+            <p class="note">These count the next time you press Switch to Strata. llama.cpp still does memory search, and ⚡ Quick model rests while Strata answers, because the graphics card has room for one big model.</p>
+          </details>
+        </fieldset>
+
+        <fieldset>
           <legend>📦 Your models <span id="modelsBadge" class="badge">…</span></legend>
           <div id="haveList" class="model-list"></div>
         </fieldset>
