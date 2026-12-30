@@ -240,6 +240,9 @@ function switchChat(next) {
 }
 
 // ---------- 🩺 llama.cpp isn't running: say so, with the two buttons that fix it ----------
+//
+//   llama.cpp is off ─► does the Main model need it? ─► yes: wait 12 s, show the card
+//                                                    └► no (⚡ Strata, cloud): no card
 let aiDown = false;
 let setupTimer = null;
 function onAiUpDown(up) {
@@ -248,8 +251,16 @@ function onAiUpDown(up) {
   if (up) document.querySelector('.setup-card')?.remove();
   else setupTimer = setTimeout(showSetupCard, 12000); // a normal start takes a few seconds
 }
-function showSetupCard() {
-  if (!aiDown || busy || history.length || document.querySelector('.setup-card')) return;
+// Another Main model was picked: the card may have to go, or to come.
+async function mainModelChanged() {
+  if (!aiDown) return;
+  const { up, needed } = await window.assistant.localAiStatus();
+  if (!needed) document.querySelector('.setup-card')?.remove();
+  else onAiUpDown(up);
+}
+async function showSetupCard() {
+  const { needed } = await window.assistant.localAiStatus();
+  if (!needed || !aiDown || busy || history.length || document.querySelector('.setup-card')) return;
   const card = document.createElement('div');
   card.className = 'setup-card';
   const text = document.createElement('p');
@@ -261,6 +272,7 @@ function showSetupCard() {
     text.textContent = '⏳ Starting llama.cpp…';
     const r = await window.assistant.localAiRestart();
     text.textContent = r.ok ? '✅ Started.' : `❌ ${r.message}`;
+    showManaged();
   });
   const setup = document.createElement('button');
   setup.type = 'button';
@@ -733,7 +745,7 @@ async function swapModels(opts = {}) {
   } finally { btn.disabled = false; }
 }
 $('swapModel').addEventListener('click', () => swapModels());
-window.assistant.onModelsChanged(() => loadModels());
+window.assistant.onModelsChanged(() => { loadModels(); mainModelChanged(); });
 
 // Under the drop-down's tooltip: say plainly when the picked model can't use tools.
 function showModelWarning() {
@@ -1118,9 +1130,18 @@ $('llamaLoadLog').addEventListener('click', () => window.assistant.localAiOpenLo
 $('llamaRestart').addEventListener('click', async () => {
   $('llamaStatus').textContent = '⏳ Restarting llama-server…';
   const r = await window.assistant.localAiRestart();
-  $('llamaStatus').textContent = r.ok ? '✅ llama-server is running.' : `❌ ${r.message}`;
+  $('llamaStatus').textContent = r.ok ? `✅ llama-server is running.${/switched/.test(r.message) ? ` ${r.message}` : ''}` : `❌ ${r.message}`;
+  showManaged();
   setTimeout(checkLocalAiBadge, 1500);
 });
+
+// The app may have switched "Start llama-server for me" on again. Show it, or the next Save
+// would switch it off.
+async function showManaged() {
+  const s = await window.assistant.getSettings();
+  $('llamaManage').checked = s.llamacpp?.manage !== false;
+  return s;
+}
 
 // ---------- ⚡ Strata: the other chat engine ----------
 let strataOn = false; // it can answer even when llama.cpp is off
@@ -1152,8 +1173,7 @@ async function strataAction(call) {
   await showStrata(`${r.ok || r.message === 'Nothing was changed.' ? '' : '❌ '}${r.message}`);
   // The switch changed these too. Show it, or the next Save would put the old choices back.
   if (r.message !== 'Nothing was changed.') {
-    const s = await window.assistant.getSettings();
-    $('llamaManage').checked = s.llamacpp?.manage !== false;
+    const s = await showManaged();
     fillModelPicker($('fallbackModel'), s.routing?.fallbackModel, 'Off');
   }
   refreshModelsTab();
@@ -1632,6 +1652,7 @@ modelEl.addEventListener('change', async () => {
   showModelWarning();
   const r = await window.assistant.saveSettings({ model: modelEl.value });
   if (r?.settings) showSwapButton(r.settings);
+  mainModelChanged();
 });
 
 inputEl.addEventListener('keydown', (e) => {

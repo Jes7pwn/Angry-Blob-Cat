@@ -851,13 +851,21 @@ ipcMain.handle('models:list', async () => localAi.listModels());
 // 🦙 Local AI status for Settings → Services (which one, is it up, did the app start it).
 ipcMain.handle('localai:status', async () => {
   const s = settings.load();
-  return { up: await localAi.online(s), gpuWarning, server: llamaServer.status(),
+  // needed: your Main model runs on llama.cpp (not on Strata, a cloud service or another server)
+  return { up: await localAi.online(s), needed: providers.isLocal(s.model), gpuWarning, server: llamaServer.status(),
     exe: llamaServer.findExe(s.llamacpp), models: llamaServer.scanModels(s.llamacpp?.modelsDir).length,
     modelsDir: s.llamacpp?.modelsDir || '', modelsDirFound: llamaServer.isFolder(s.llamacpp?.modelsDir) };
 });
 ipcMain.handle('localai:restart', async () => {
-  const s = settings.load();
-  const r = s.llamacpp?.manage === false ? { ok: false, message: 'You run llama-server yourself: restart it there.' } : await llamaServer.restart(s);
+  let s = settings.load();
+  // "Start llama-server for me" is off. A server of your own answers? Leave it alone.
+  // Nothing answers? You pressed the button to get it running, so switch the setting on again.
+  const wake = s.llamacpp?.manage === false;
+  if (wake && await localAi.online(s)) return { ok: false, message: 'You run llama-server yourself: restart it there.' };
+  if (wake) s = settings.save({ llamacpp: { ...s.llamacpp, manage: true } });
+  llamaStarting = llamaServer.restart(s).finally(() => { llamaStarting = null; }); // the 15-second check mustn't start a second one
+  const r = await llamaStarting;
+  if (wake && r.ok) r.message = 'I switched "Start llama-server for me" on again.';
   aiUp = null; checkAiNow();
   return r;
 });
