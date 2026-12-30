@@ -98,3 +98,9 @@ test('🩺 explain() reads the log file and leaves unrelated errors alone', () =
   assert.equal(modelErrors.explain(new Error('The user said no.'), { model: NEMO, logFile: file }), 'The user said no.');
   assert.match(modelErrors.explain(new Error('llama.cpp answered 400: model not found'), { model: 'x', logFile: '' }), /isn't in llama\.cpp's list/);
 });
+
+test('⇄ picking your Second model as Main keeps the old Main as Second', () => {
+  const s = { model: 'a', routing: { fallbackModel: 'strata:x/y', quickModel: 'q' } };
+  assert.deepEqual(slots.keepBoth(s, { model: 'strata:x/y' }), { model: 'strata:x/y', routing: { fallbackModel: 'a', quickModel: 'q' } });
+  for (const same of [{ model: 'c' }, { model: 'a' }, { theme: 'x' }, { model: 'strata:x/y', routing: { fallbackModel: 'c' } }]) assert.equal(slots.keepBoth(s, same), same);
+});
