@@ -20,6 +20,14 @@ function decide(body) {
     return { status: 400, error: { code: 400, message: `request (${size} tokens) exceeds the available context size (${N_CTX} tokens), try increasing it`,
       type: 'exceed_context_size_error', n_prompt_tokens: size, n_ctx: N_CTX } };
   }
+  // 🤖 HELPERS: the chat sends one out. The helper reads a skill, opens the note it names, and reports.
+  if (/HELPERS/.test(asked) && last.role === 'user') return { tool: 'agent_run', args: '{"tasks":["HELPJOB for Rome"]}' };
+  if (/HELPJOB/.test(asked)) {
+    const did = body.messages.filter((m) => m.role === 'tool').length;
+    if (did === 0) return { tool: 'skill_use', args: '{"name":"trip"}' };
+    if (did === 1) return { tool: 'obsidian_read', args: '{"path":"Rome.md"}' };
+    return { text: `REPORT ${last.content}` };
+  }
   if (/LOOP/.test(asked)) return body.tools ? { tool: 'math_calculate', args: '{"expression":"1+1"}' } : { text: 'Loop ended in words.' };
   if (last.role === 'tool') return { text: `RESULT ${last.content}` };
   if (/MATH/.test(asked)) return { tool: 'math_calculate', args: '{"expression":"17*23"}' };

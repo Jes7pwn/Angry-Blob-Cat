@@ -964,7 +964,7 @@ ipcMain.handle('strata:off', async () => {
   const second = keep(s.routing.fallbackModel);
   // Going back needs llama.cpp: start it, unless a llama-server of your own answers already.
   const wake = s.llamacpp.manage === false && (!main || providers.isLocal(main)) && !(await localAi.online(s));
-  const saved = settings.save({ ...(wake ? { llamacpp: { ...s.llamacpp, manage: true } } : {}), strata: { on: false }, model: main, routing: { fallbackModel: second === main ? '' : second, quickModel: keep(s.routing.quickModel) } });
+  const saved = settings.save({ ...(wake ? { llamacpp: { ...s.llamacpp, manage: true } } : {}), strata: { on: false }, model: main, routing: { fallbackModel: second === main ? '' : second, quickModel: keep(s.routing.quickModel), helperModel: keep(s.routing.helperModel) } });
   llamaServer.holdEmbedInRam(true); // stay in RAM until Strata has left the card
   applyLlamaSettings(s, saved);
   for (const w of [win, buddyWin]) w?.webContents.send('models:changed', { main, second: saved.routing.fallbackModel });
@@ -1282,19 +1282,10 @@ async function runChat(history, io) {
   const useTool = async (call) => {
     const { name, arguments: args } = call.function;
     // ⚡ The model asked for a service we didn't send: add it for the next round.
-    if (name === 'tools_enable') {
-      let parsed = args || {};
-      if (typeof parsed === 'string') { try { parsed = JSON.parse(parsed); } catch { parsed = {}; } }
-      const want = String(parsed.service || '');
-      if (enabled[want]) active[want] = true;
-      return enabled[want]
-        ? `The ${want} tools are now available. Use them.`
-        : `Error: "${want}" is not switched on. Switched-on services: ${Object.keys(enabled).filter((k) => enabled[k]).join(', ')}.`;
-    }
-    // 🤖 Helpers (src/subagents.js): fresh chats on Main / Second / Quick, same tools minus agent_run.
+    if (name === 'tools_enable') return toolpick.enable(enabled, active, args);
+    // 🤖 Helpers (src/subagents.js): fresh chats on the model picked for helpers, each with the tools its task needs.
     if (name === 'agent_run' && enabled.agents) {
       const helperEnabled = { ...enabled, agents: false };
-      const helperActive = { ...active, agents: false };
       const routed = new Map();
       const helperChat = async (sp, msgs, tls) => {
         if (!routed.has(sp)) routed.set(sp, await providers.routeSpec(s, sp));
@@ -1308,8 +1299,8 @@ async function runChat(history, io) {
       setBuddyState('thinking', '🤖 Helpers working…', name);
       return timecap.raceSignal(subagents.runAll({
         s, args, current: spec, chat: helperChat, signal: currentChat.signal,
-        tools: tools.definitions(helperActive),
-        runTool: (toolName, toolArgs) => tools.runTool(toolName, toolArgs, ask, helperEnabled),
+        helper: (task) => subagents.kit({ task, all: tools, enabled, active,
+          run: (toolName, toolArgs, can) => tools.runTool(toolName, toolArgs, ask, can) }),
         onStatus: (text) => io.onTool?.(text)
       }), currentChat.signal);
     }
@@ -1326,6 +1317,8 @@ async function runChat(history, io) {
     talking = false;
     setBuddyState('thinking', `${label}…`, name);
     const result = await timecap.raceSignal(tools.runTool(name, args, ask, enabled), currentChat.signal);
+    // 📘 A skill it just read brings the tools it names, like a skill you start yourself.
+    if (name === 'skill_use') Object.assign(active, toolpick.named(enabled, result, (n) => tools.getTool(n)?.service));
     if (tools.isAction(name) && !/^Error:|^The user said no/.test(result)) {
       alerts.actionFinished(label, result);
       if (io.from !== 'discord') discordBot.alert('action', `✅ ${label}: done.`);

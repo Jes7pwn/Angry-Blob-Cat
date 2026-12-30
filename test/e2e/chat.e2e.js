@@ -153,6 +153,30 @@ test('the chat, end to end', { skip: process.platform !== 'linux' && 'runs on Li
     assert.deepStrictEqual(await effort('debug this'), ['low']);
   });
 
+  await t.test('a helper works on its own model, with a skill and a note from the vault', async () => {
+    const other = await mock.start(PORT + 1);
+    try {
+      const vault = path.join(home, 'vault');
+      fs.mkdirSync(path.join(vault, 'Angry Blob Cat', 'Skills'), { recursive: true });
+      fs.writeFileSync(path.join(vault, 'Rome.md'), 'The hotel is called Casa Blob.');
+      fs.writeFileSync(path.join(vault, 'Angry Blob Cat', 'Skills', 'trip.md'), '---\nname: Trip\ndescription: Plan a trip.\n---\n1. Open the note with obsidian_read.\n');
+      const pick = `openai:${mock.MODEL}`;
+      await page.evaluate(([v, url, m]) => window.assistant.saveSettings({ obsidian: { vault: v }, speed: { toolPicking: true },
+        providers: { openai: { enabled: true, baseUrl: url } }, routing: { helperModel: m } }), [vault, `http://127.0.0.1:${PORT + 1}/v1`, pick]);
+      const r = await ask('HELPERS please');
+      assert.match(r.shown, /Casa Blob/);
+      assert.strictEqual(other.requests.length, 3);          // all three helper steps went to the picked model
+      assert.ok(r.sent.every((b) => !/HELPJOB/.test(JSON.stringify(b.messages[1])))); // and none to the chat's
+      const names = (b) => (b.tools || []).map((x) => x.function.name);
+      assert.ok(!names(other.requests[0]).includes('obsidian_read'));
+      assert.ok(names(other.requests[1]).includes('obsidian_read')); // the skill brought it
+      assert.ok(!names(other.requests[0]).includes('agent_run'));
+    } finally {
+      await page.evaluate(() => window.assistant.saveSettings({ speed: { toolPicking: false }, routing: { helperModel: '' }, providers: { openai: { enabled: false } } }));
+      await other.stop();
+    }
+  });
+
   await t.test('Delete saved chats: No keeps them, Yes removes them', async () => {
     const saved = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('abc-chat')).sort());
     fs.mkdirSync(path.join(data, 'attachments'), { recursive: true });
