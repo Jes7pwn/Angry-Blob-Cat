@@ -2568,7 +2568,7 @@ for (const [kind, input, save, forget] of [['openai', 'openaiKey', 'openaiSaveKe
 
 // ---------- ☁️ Cloud services (src/cloud.js): one picker, one saved key per service ----------
 let cloudServices = [];
-const EFFORT_NAMES = { '': 'Automatic (the service decides)', low: 'Low: fastest, cheapest', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max: slowest, costs most' };
+const EFFORT_NAMES = { '': 'Automatic (the service decides)', off: 'Off: answers right away', low: 'Low: fastest, cheapest', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max: slowest, costs most' };
 const cloudNow = () => cloudServices.find((c) => c.id === $('cloudPick').value) || cloudServices[0];
 function showCloud(services) {
   cloudServices = services;

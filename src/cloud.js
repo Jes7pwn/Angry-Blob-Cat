@@ -63,10 +63,9 @@ const SERVICES = {
   deepseek: {
     name: 'DeepSeek', api: 'chat', url: 'https://api.deepseek.com',
     keyUrl: 'https://platform.deepseek.com/api_keys', hint: 'sk-…',
-    // With thinking on, DeepSeek refuses a chat unless every earlier thought is sent back,
-    // and the app doesn't keep those. So it answers without thinking.
-    extra: { thinking: { type: 'disabled' } },
-    models: (list) => list.map((m) => ({ name: m.id, capabilities: caps('tools') }))
+    note: 'Flash is the cheap, fast one and can see pictures. Pro costs more and can\'t see pictures. "Automatic" thinks on High; pick Off for quicker, cheaper answers.',
+    efforts: ['off', 'low', 'high', 'max'],
+    models: (list) => list.map((m) => ({ name: m.id, capabilities: caps('tools', ...(/flash/.test(m.id) ? ['vision'] : []), 'thinking') }))
   },
   groq: {
     name: 'Groq', api: 'chat', url: 'https://api.groq.com/openai/v1',
@@ -247,6 +246,9 @@ function fixChat(id, out, original) {
       });
     }
     if (id === 'openrouter' && m.tool_calls && from._raw?.provider === 'cloud-openrouter') m.reasoning_details = from._raw.details;
+    // DeepSeek thinking with tools: every answer in the chat must bring its thoughts along. The ones
+    // from this answer are real; older ones weren't kept, so they go as empty.
+    if (id === 'deepseek' && m.role === 'assistant') m.reasoning_content = from.thinking || '';
     if (id === 'mistral') { // ids must be exactly 9 letters or numbers
       if (m.tool_calls) m.tool_calls = m.tool_calls.map((c) => ({ ...c, id: nine(c.id) }));
       if (m.tool_call_id) m.tool_call_id = nine(m.tool_call_id);
@@ -255,6 +257,14 @@ function fixChat(id, out, original) {
   return out;
 }
 const nine = (id) => (/^[A-Za-z0-9]{9}$/.test(id) ? id : require('crypto').createHash('sha256').update(String(id)).digest('hex').slice(0, 9));
+
+// '' = DeepSeek's own default (High). Off: the thoughts stay out of the request too.
+function deepseekThinking(body, effort) {
+  const off = effort === 'off';
+  body.thinking = { type: off ? 'disabled' : 'enabled' };
+  if (!off && SERVICES.deepseek.efforts.includes(effort)) body.reasoning_effort = effort; else delete body.reasoning_effort;
+  if (off) for (const m of body.messages) delete m.reasoning_content;
+}
 
 const MAX_TOOLS = 128; // most services refuse a longer list
 
@@ -275,7 +285,8 @@ async function chat({ s, name, messages, tools, knownTools, onToken, onToolWriti
     if (svc.include) body.include = svc.include;
     if (offered.length) body.tools = offered.map((t) => ({ type: 'function', name: t.function.name, description: t.function.description, parameters: t.function.parameters, strict: false }));
   } else {
-    body = { model: name, messages: fixChat(id, h.toOpenAI(messages), h.withIds(messages)), stream: true, ...svc.extra };
+    body = { model: name, messages: fixChat(id, h.toOpenAI(messages), h.withIds(messages)), stream: true };
+    if (id === 'deepseek') deepseekThinking(body, s.cloud[id].effort);
     if (offered.length) body.tools = offered;
   }
   const post = () => request(id, `${trimUrl(svc.url)}/${responses ? 'responses' : 'chat/completions'}`, { method: 'POST', headers: headers(key), body: JSON.stringify(body), signal });
@@ -286,6 +297,12 @@ async function chat({ s, name, messages, tools, knownTools, onToken, onToolWriti
     if (res.status === 400 && (body.reasoning || body.include) && /reasoning|effort|encrypted/i.test(said)) {
       delete body.reasoning;
       delete body.include;
+      res = await post();
+      if (!res.ok) said = await res.text();
+    }
+    // DeepSeek missed an earlier thought: answer without thinking instead of not at all.
+    if (res.status === 400 && body.thinking?.type === 'enabled' && /reasoning|thinking/i.test(said)) {
+      deepseekThinking(body, 'off');
       res = await post();
       if (!res.ok) said = await res.text();
     }

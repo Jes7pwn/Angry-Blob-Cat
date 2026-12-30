@@ -160,9 +160,35 @@ test('OpenRouter, Mistral, DeepSeek: their own rules', async () => {
   assert.match(said.tool_calls[0].id, /^[a-z0-9]{9}$/i);
   assert.strictEqual(result.tool_call_id, said.tool_calls[0].id);
 
-  s = on('deepseek');
-  await ask('deepseek', 'deepseek-v4-pro', s);
-  assert.deepStrictEqual(calls[1].body.thinking, { type: 'disabled' });
+});
+
+test('DeepSeek: thinks with tools, brings its thoughts back, and copes when it is refused', async () => {
+  const answer = stream({ choices: [{ delta: { reasoning_content: 'let me look' } }] },
+    { choices: [{ delta: { tool_calls: [{ index: 0, id: 'd1', function: { name: 'weather_get', arguments: '{}' } }] }, finish_reason: 'tool_calls' }] });
+  pretend(answer);
+  let s = on('deepseek', { effort: 'max' });
+  const old = [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'hello' }, { role: 'user', content: 'weather?' }];
+  const r = await ask('deepseek', 'deepseek-flash', s, old);
+  assert.deepStrictEqual([calls[0].body.thinking, calls[0].body.reasoning_effort], [{ type: 'enabled' }, 'max']);
+  assert.strictEqual(calls[0].body.messages[1].reasoning_content, '', 'an old answer has no thoughts left: empty, not missing');
+  const next = [...old, { role: 'assistant', content: '', thinking: r.thinking, tool_calls: r.toolCalls }, { role: 'tool', tool_call_id: 'd1', content: 'hot' }];
+  await ask('deepseek', 'deepseek-flash', s, next);
+  assert.strictEqual(calls[1].body.messages[3].reasoning_content, 'let me look');
+  assert.ok(!('reasoning_content' in calls[1].body.messages[4]) && !('reasoning_content' in calls[1].body.messages[0]));
+
+  pretend(json({ error: { message: 'The reasoning_content in the thinking mode must be passed back to the API.' } }, 400), stream({ choices: [{ delta: { content: 'ok' } }] }));
+  assert.strictEqual((await ask('deepseek', 'deepseek-flash', s, next)).content, 'ok');
+  assert.deepStrictEqual([calls[1].body.thinking, calls[1].body.reasoning_effort], [{ type: 'disabled' }, undefined]);
+  assert.ok(!JSON.stringify(calls[1].body).includes('reasoning_content'));
+
+  s = on('deepseek', { effort: 'off' });
+  pretend(stream({ choices: [{ delta: { content: 'half' }, finish_reason: 'insufficient_system_resource' }] }));
+  await assert.rejects(ask('deepseek', 'deepseek-flash', s), /DeepSeek stopped in the middle.*too busy/);
+  assert.deepStrictEqual(calls[0].body.thinking, { type: 'disabled' });
+
+  pretend(json({ data: [{ id: 'deepseek-flash' }, { id: 'deepseek-v4-pro' }] }));
+  const can = Object.fromEntries((await cloud.list('deepseek', {}, 'k')).map((m) => [m.name, m.capabilities.includes('vision')]));
+  assert.deepStrictEqual(can, { 'deepseek-flash': true, 'deepseek-v4-pro': false });
 });
 
 test('errors are plain, never hold the key, and never blame llama.cpp', async () => {

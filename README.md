@@ -704,7 +704,8 @@ Behind the scenes it goes into `llama-presets.ini`: `spec-type = draft-mtp`, `sp
    | **Claude** | You can set how hard it thinks. |
    | **Google Gemini** | Its key is separate from the Gmail/Calendar sign-in. |
    | **OpenRouter** | One key for models from many companies. Lists the 40 newest that can use tools; type words in **Only show** to find others. |
-   | **Mistral**, **DeepSeek**, **Groq**, **Grok (xAI)** | DeepSeek answers without its thinking mode. |
+   | **DeepSeek** | Flash is cheap, fast and can see pictures. Pro costs more and can't. You can set how hard it thinks, or turn thinking off. |
+   | **Mistral**, **Groq**, **Grok (xAI)** | Nothing extra to set. |
 
    - Every service keeps **its own encrypted key**, so you can have several on at once and use ⇄ between them.
    - **Check** tests the key without sending a chat.

@@ -516,7 +516,9 @@ async function readOpenAIStream(stream, onToken = () => {}, onToolWriting = () =
     const part = JSON.parse(data);
     if (part.error) throw new Error(part.error.message || String(part.error));
     if (part.timings) promptTokens = (part.timings.prompt_n || 0) + (part.timings.cache_n || 0);
-    if (part.choices?.[0]?.finish_reason === 'length') cut = true;
+    const why = part.choices?.[0]?.finish_reason;
+    if (why === 'length') cut = true;
+    if (why === 'insufficient_system_resource' || why === 'aborted') throw new Error('it is too busy right now. Try again in a minute.'); // DeepSeek
     const delta = part.choices?.[0]?.delta || {};
     const think = delta.reasoning_content || delta.reasoning;
     if (think) thinking += think;
