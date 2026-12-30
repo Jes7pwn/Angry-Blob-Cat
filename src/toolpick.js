@@ -43,7 +43,7 @@ const KEYWORDS = {
   blender: /\b(blender|bpy|3d|3-d|model(l)?ing|models?|mesh|meshes|modifiers?|bevel|subdivide|sculpt|low-?poly|materials?|stl|3d print(ing)?|glb|fbx|obj|export|render|workshop)\b/i,
   meshy: /\b(meshy|3d|3-d|models?|text to 3d|image to 3d|photo to 3d|character|figurine|credits?)\b/i,
   web: /\b(search|look up|news|weather|latest|current|price|https?|www)\b/i,
-  agents: /\b(helpers?|sub-?agents?|agents?|in parallel|at the same time|delegate|split (it|this|the work)|compare|research)\b/i,
+  agents: /\b(helpers?|sub-?agents?|agents?|in parallel|at the same time|delegate|hand (it|this|that|these|them) (to|off|over)|split (it|this|the work)|compare|research)\b/i,
   actions: /\b(actions?|automat(e|ic|ically|ion)|whenever|every (morning|day|night|evening|hour|\d+ ?(m|min|minutes?|h|hours?))|each time|when i (say|type|pet)|trigger|routine)\b/i,
   localmusic: /\b(my (music|songs?|library|playlists?|albums?)|local (music|songs?|files?)|music (folder|library|files?)|mp3s?|flac|offline|download(ed|ing)?|save (the |this |that )?(song|audio|music|track))\b/i,
   memory: /\b(remember|forget|recall|my name|you know|preferences?|personality|soul)\b/i
@@ -87,6 +87,16 @@ function named(enabled, text, serviceOf) {
   return found;
 }
 
+// The model called tools_enable: add that service for the next round. Returns what to tell it.
+function enable(enabled, active, args) {
+  let a = args || {};
+  if (typeof a === 'string') { try { a = JSON.parse(a); } catch { a = {}; } }
+  const want = String(a.service || '');
+  if (!Object.hasOwn(enabled, want) || !enabled[want]) return `Error: "${want}" is not switched on. Switched-on services: ${Object.keys(enabled).filter((k) => enabled[k]).join(', ')}.`;
+  active[want] = true;
+  return `The ${want} tools are now available. Use them.`;
+}
+
 // Switched on, but not sent this time.
 function leftOut(enabled, picked) {
   return Object.keys(enabled).filter((s) => enabled[s] && !picked[s]);
@@ -110,4 +120,4 @@ function enableToolDefinition(missing) {
   };
 }
 
-module.exports = { pick, named, leftOut, enableToolDefinition, CORE, KEYWORDS };
+module.exports = { pick, named, enable, leftOut, enableToolDefinition, CORE, KEYWORDS };

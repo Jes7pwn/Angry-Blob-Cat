@@ -71,9 +71,10 @@ const DEFAULTS = {
   // ☁️ Cloud services with your own key (src/cloud.js): { openai: { on, effort, filter }, gemini: … }.
   // Nothing is on until you save a key; the keys are encrypted in cloud-<service>-key.bin, never here.
   cloud: {},
-  // 🚦 Routing: quickModel answers short everyday messages; fallbackModel is tried when a model fails.
+  // 🚦 Routing: quickModel answers short everyday messages; fallbackModel is tried when a model fails;
+  //   helperModel does the helpers' tasks ('' = the model you're chatting with).
   //   '' = off. Values are model ids as in the drop-down ("unsloth/Qwen3.5-4B-GGUF:UD-Q4_K_XL", "openai:…", "claude:…").
-  routing: { quickModel: '', fallbackModel: '', quickMaxChars: 160 },
+  routing: { quickModel: '', fallbackModel: '', helperModel: '', quickMaxChars: 160 },
   // 🖱️ Computer control (src/local/control.js): the hotkey that stops it at once.
   control: { stopHotkey: 'Control+Shift+Backspace' },
   // 🧩 Slash-command plugins (src/plugins.js): which of your "mode: toggle" plugins are switched on.
@@ -210,6 +211,7 @@ function migrateFromOllama(saved) {
   touch(saved, 'model', 'chat');
   touch(saved.routing, 'quickModel', 'quick', '');
   touch(saved.routing, 'fallbackModel', 'backup', '');
+  touch(saved.routing, 'helperModel', 'helpers', '');
   touch(saved.vision, 'model', 'vision', 'auto');
   if (isOllamaName(strip(saved.memory?.embedModel))) {
     from.memory = saved.memory.embedModel; saved.memory.embedModel = 'embeddinggemma';

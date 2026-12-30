@@ -141,7 +141,7 @@ async function list(id, s, key) {
   try { all = await fetchModels(id, key); } catch { all = lists.get(id)?.models || []; }
   const words = String(s.cloud?.[id]?.filter || '').toLowerCase().split(',').map((w) => w.trim()).filter(Boolean);
   const shown = all.filter((m) => !words.length || words.some((w) => m.name.toLowerCase().includes(w))).slice(0, svc.max && !words.length ? svc.max : undefined);
-  for (const spec of [s.model, s.routing?.fallbackModel, s.routing?.quickModel]) {
+  for (const spec of [s.model, s.routing?.fallbackModel, s.routing?.quickModel, s.routing?.helperModel]) {
     const p = parse(spec);
     if (p?.id === id && !shown.some((m) => m.name === p.name)) shown.push(all.find((m) => m.name === p.name) || { name: p.name, capabilities: null });
   }

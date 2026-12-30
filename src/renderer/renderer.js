@@ -1175,6 +1175,7 @@ async function strataAction(call) {
   if (r.message !== 'Nothing was changed.') {
     const s = await showManaged();
     fillModelPicker($('fallbackModel'), s.routing?.fallbackModel, 'Off');
+    fillModelPicker($('helperModel'), s.routing?.helperModel, 'Same model as the chat');
   }
   refreshModelsTab();
 }
@@ -1282,7 +1283,7 @@ async function refreshModelsTab() {
     const caps = m.capabilities || [];
     const memoryOnly = caps.includes('embedding');
     const marks = memoryOnly ? '🧠 memory only' : [caps.includes('tools') ? '🔧' : '', caps.includes('vision') ? '👀' : ''].join(' ');
-    const roles = [s.model === m.name && '💬 chat', s.routing?.quickModel === m.name && '⚡ quick', s.routing?.fallbackModel === m.name && '⇄ second'].filter(Boolean).join(' · ');
+    const roles = [s.model === m.name && '💬 chat', s.routing?.quickModel === m.name && '⚡ quick', s.routing?.fallbackModel === m.name && '⇄ second', s.routing?.helperModel === m.name && '🤖 helpers'].filter(Boolean).join(' · ');
     const row = el('div', { className: 'model-row' },
       el('div', { className: 'model-name' }, el('b', { textContent: m.name }), el('span', { className: 'note', textContent: `  ${marks}  ${roles ? `(${roles})` : ''}  ${progressText(m)}` })),
       progressBar(m));
@@ -2550,6 +2551,7 @@ async function showProviderKeys() {
 function fillModelsTab(s) {
   fillModelPicker($('quickModel'), s.routing?.quickModel, 'Off: always use the model at the top');
   fillModelPicker($('fallbackModel'), s.routing?.fallbackModel, 'Off');
+  fillModelPicker($('helperModel'), s.routing?.helperModel, 'Same model as the chat');
   $('openaiOn').checked = !!s.providers?.openai?.enabled;
   $('openaiUrl').value = s.providers?.openai?.baseUrl || '';
   window.assistant.cloudStatus().then(showCloud);
@@ -2597,9 +2599,10 @@ async function setCloud(changes) {
   showCloud(r.services);
   if (!r.ok) { $('cloudResult').textContent = `❌ ${r.error}`; return false; }
   await loadModels();
-  // The Quick and Second pickers get the new models too, keeping what's picked there.
+  // The Quick, Second and Helpers pickers get the new models too, keeping what's picked there.
   fillModelPicker($('quickModel'), $('quickModel').value, 'Off: always use the model at the top');
   fillModelPicker($('fallbackModel'), $('fallbackModel').value, 'Off');
+  fillModelPicker($('helperModel'), $('helperModel').value, 'Same model as the chat');
   return true;
 }
 async function checkCloud() {
@@ -2660,7 +2663,7 @@ function readMemoryTab() {
     providers: {
       openai: { enabled: $('openaiOn').checked, baseUrl: $('openaiUrl').value.trim() || 'http://127.0.0.1:1234/v1' } // Claude and the other cloud services save themselves (setCloud)
     },
-    routing: { quickModel: $('quickModel').value, fallbackModel: $('fallbackModel').value },
+    routing: { quickModel: $('quickModel').value, fallbackModel: $('fallbackModel').value, helperModel: $('helperModel').value },
     memory: {
       enabled: $('memOn').checked,
       autoRecall: $('memRecall').checked,

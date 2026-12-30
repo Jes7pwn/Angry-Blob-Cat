@@ -28,6 +28,6 @@ test('saving part of a group keeps its other values; colors are replaced whole',
   settings.save({ routing: { quickModel: 'a', fallbackModel: 'b', quickMaxChars: 99 }, theme: { bg: '#000', old: 1 } });
   settings.save({ routing: { quickModel: 'c' }, theme: { bg: '#fff' } });
   const s = settings.load();
-  assert.deepStrictEqual(s.routing, { quickModel: 'c', fallbackModel: 'b', quickMaxChars: 99 });
+  assert.deepStrictEqual(s.routing, { quickModel: 'c', fallbackModel: 'b', helperModel: '', quickMaxChars: 99 });
   assert.deepStrictEqual(s.theme, { bg: '#fff' });
 });
