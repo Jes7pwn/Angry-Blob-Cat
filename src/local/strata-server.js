@@ -17,6 +17,9 @@
 //   strata launch --no-tui …  download, prepare, start, then return       (start)
 //   strata launch --stop  …   stop OUR model only                         (stop)
 //
+// A start may take an hour (a big download), so it has no fixed time limit. It ends early when you
+// press Cancel, or when Strata prints nothing at all for 15 minutes. Then we also ask it to stop.
+//
 // It keeps running in the background after "launch" returns, so we stop it when the app closes.
 // It listens on 127.0.0.1 only, so there is no key to keep.
 // Engine updates never happen by themselves (STRATA_NO_AUTO_UPDATE): you run "strata update".
@@ -25,8 +28,9 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, execFile } = require('child_process');
 const modelLog = require('./model-log');
+const turns = require('./card-turns');
 
 const isWin = process.platform === 'win32';
 const PRESET = 'Angry Blob Cat'; // the name Strata saves our choices under, so we only ever stop our own
@@ -123,26 +127,46 @@ function programEnv() {
 const MISSING = 'Strata is not installed yet. Install it first (step 1 in Settings → 🦙 Models → ⚡ Strata).';
 
 // Run "strata …". onLine gets each printed line. → { code, out, err }
-function run(s, args, { onLine = () => {}, timeout = 0 } = {}) {
+//   quiet    end it after this many ms without a printed line
+//   onStart  gets a function that ends it early, with the reason
+function run(s, args, { onLine = () => {}, timeout = 0, quiet = 0, onStart = () => {} } = {}) {
   const prog = find(s);
   if (!prog) return Promise.reject(new Error(MISSING));
   return new Promise((resolve, reject) => {
     const p = spawn(prog.exe, [...prog.pre, ...args], { env: programEnv(), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let ended = false;
+    let hush = null;
+    // Windows: also the helpers it started (its download, its setup).
+    const end = (why) => {
+      if (ended) return;
+      ended = true;
+      clearTimeout(timer); clearTimeout(hush);
+      if (isWin && p.pid) execFile('taskkill', ['/PID', String(p.pid), '/T', '/F'], { windowsHide: true }, () => {});
+      else { p.kill(); setTimeout(() => { if (p.exitCode === null && p.signalCode === null) p.kill('SIGKILL'); }, 5000).unref(); }
+      // Don't wait for its last words longer than this.
+      const gone = () => { p.stdout.destroy(); p.stderr.destroy(); reject(Object.assign(new Error(why), { early: true })); };
+      const late = setTimeout(gone, 8000);
+      p.once('exit', () => { clearTimeout(late); gone(); });
+    };
+    const heard = () => { if (!quiet || ended) return; clearTimeout(hush); hush = setTimeout(end, quiet, 'It printed nothing for too long, so Neko stopped waiting. Try again, or press Open log.'); };
+    onStart(end);
+    heard();
     const text = { out: '', err: '' };
-    const timer = timeout && setTimeout(() => { p.kill(); reject(new Error('Strata took too long to answer.')); }, timeout);
+    const timer = timeout && setTimeout(end, timeout, 'Strata took too long to answer.');
     for (const [key, stream] of [['out', p.stdout], ['err', p.stderr]]) {
       let rest = '';
       stream.setEncoding('utf8');
       stream.on('data', (d) => {
+        heard();
         text[key] = (text[key] + d).slice(-200000);
         const lines = (rest + d).split(/\r?\n|\r/);
         rest = lines.pop();
         for (const l of lines) if (l.trim()) onLine(l.trim());
       });
     }
-    p.on('error', (err) => { clearTimeout(timer); reject(new Error(`Strata could not start: ${err.message}`)); });
+    p.on('error', (err) => { clearTimeout(timer); clearTimeout(hush); reject(new Error(`Strata could not start: ${err.message}`)); });
     // 'exit', not 'close': the server it leaves running can keep these pipes open.
-    p.on('exit', (code) => { clearTimeout(timer); setTimeout(() => { p.stdout.destroy(); p.stderr.destroy(); resolve({ code, ...text }); }, 200); });
+    p.on('exit', (code) => { clearTimeout(timer); clearTimeout(hush); if (!ended) setTimeout(() => { p.stdout.destroy(); p.stderr.destroy(); resolve({ code, ...text }); }, 200); });
   });
 }
 
@@ -164,79 +188,124 @@ function lastError({ out, err }) {
 
 // ---------- Is it running? ----------
 // → { up, model, loaded, sees }     up = Strata answers (its model may be unloaded)
-async function health(s) {
+//   { up: false, slow: true }        something is there, but it's too busy to answer in time
+let lastUp = null; // the last good answer
+async function health(s, wait = 3000) {
   try {
-    const res = await fetch(`${url(s)}/health`, { signal: AbortSignal.timeout(3000) });
+    const res = await fetch(`${url(s)}/health`, { signal: AbortSignal.timeout(wait) });
     const j = await res.json();
     if (j.service !== 'strata') return { up: false };
-    return { up: true, model: String(j.model || ''), loaded: j.loaded !== false, sees: !!j.images, context: Number(j.max_context) || 0 };
-  } catch { return { up: false }; }
+    lastUp = { up: true, model: String(j.model || ''), loaded: j.loaded !== false, sees: !!j.images, context: Number(j.max_context) || 0 };
+    return lastUp;
+  } catch (err) { return { up: false, ...(err.name === 'TimeoutError' ? { slow: true } : {}) }; }
 }
 
 let starting = null;   // the start that is going on now
 let startedKey = '';   // the choices it was started with ('' = not by this run of the app)
 let used = false;      // we started it, or found it running: stop it when the app closes
+let endStart = null;   // ends the start that is going on now, with the reason
+const QUIET = 15 * 60000;
+const CANCELED = 'Canceled.';
 
-function start(s, { onLine = () => {} } = {}) {
-  if (!starting) starting = startNow(s, onLine).finally(() => { starting = null; });
+function start(s, { onLine = () => {}, quiet = QUIET } = {}) {
+  if (!starting) starting = startNow(s, onLine, quiet).finally(() => { starting = null; endStart = null; });
   return starting;
 }
-async function startNow(s, onLine) {
+// ✋ Cancel: end the start that is going on. Resolves when it's over. → was there one?
+async function cancel() {
+  const going = starting;
+  if (!going) return false;
+  endStart?.(CANCELED);
+  await going.catch(() => {});
+  return true;
+}
+async function startNow(s, onLine, quiet) {
   const name = cfg(s).model;
   used = true;
   startedKey = '';
+  let canceled = false;
   modelLog.seen(`${name} (Strata)`, 'loading', { own: true });
   try {
     try { fs.writeFileSync(logFile, `${new Date().toLocaleString()}  starting ${name}\n`); } catch { /* no log this time */ }
-    const r = await run(s, launchArgs(s), { onLine: (l) => {
+    const r = await run(s, launchArgs(s), { quiet, onStart: (end) => { endStart = (why) => { canceled = true; end(why); }; }, onLine: (l) => {
       try { fs.appendFileSync(logFile, `${l}\n`); } catch { /* disk full: go on */ }
       onLine(l);
     } });
+    if (canceled) throw Object.assign(new Error(CANCELED), { early: true }); // it finished just before you pressed
     if (r.code) throw new Error(lastError(r) || `it ended with code ${r.code}`);
-    const h = await health(s);
+    const h = await health(s, 30000);
     if (!h.up) throw new Error(lastError(r) || 'its server does not answer');
     startedKey = configKey(s);
     note(s, h);
     return h;
   } catch (err) {
-    modelLog.seen(`${name} (Strata)`, 'unloaded', { own: true, why: 'Strata could not start it' });
+    // Ended early? Then its program is gone, but the server it started may not be.
+    if (err.early) await halt(s).catch(() => {});
+    const h = await health(s);
+    used = h.up || !!h.slow;
+    modelLog.seen(`${name} (Strata)`, 'unloaded', { own: true, why: err.message === CANCELED ? 'you pressed Cancel' : 'Strata could not start it' });
+    if (err.message === CANCELED) throw new Error('Starting Strata was canceled.');
     throw err.message === MISSING ? err : new Error(`Strata could not start: ${err.message}`);
   }
 }
 // Before a message: running with the right choices? If not, start it.
+//   answers                        ─► use it
+//   slow, and it's answering you   ─► use it (starting again would cut those answers off)
+//   gone, stuck, or other choices  ─► start (again)
 async function ensure(s) {
   if (starting) return starting;
-  const h = await health(s);
+  let h = await health(s);
+  if (h.slow) h = await health(s, 30000);
+  if (h.slow && lastUp && turns.running('strata') > 1) h = lastUp; // 1 = only the one asking now
   if (h.up && (!startedKey || startedKey === configKey(s))) { used = true; return h; }
+  if (starting) return starting;
+  modelLog.seen(`${cfg(s).model} (Strata)`, 'unloaded', { own: true, why: h.up ? 'your Strata choices changed, so it starts again' : GONE });
   return start(s);
 }
 
 // 📒 One line in the load log each time its model comes or goes (it also unloads by itself when idle).
-function note(s, h) {
-  modelLog.seen(`${cfg(s).model} (Strata)`, h.up && h.loaded ? 'loaded' : 'unloaded', { own: true, why: 'Neko asked, or it was not used for a while' });
+const GONE = 'its server does not answer any more: it stopped or crashed';
+function note(s, h, why = h.up ? 'it was not used for a while' : GONE) {
+  modelLog.seen(`${cfg(s).model} (Strata)`, h.up && h.loaded ? 'loaded' : 'unloaded', { own: true, why });
 }
 // For the memory chip: [] or one model.
 async function status(s) {
   if (!cfg(s).on || starting) return [];
-  const h = await health(s);
+  let h = await health(s);
+  if (h.slow && lastUp) h = lastUp; // busy, not gone
   note(s, h);
   return h.up ? [{ name: `⚡ ${cfg(s).model.split('/').pop()}`, capabilities: ['completion'], status: h.loaded ? 'loaded' : 'unloaded' }] : [];
 }
 
 // Free the graphics card, keep the server: its model loads again with the next message.
+// Throws when the model is still there, so nothing else is loaded next to it.
+// (used: also after "Back to llama.cpp" when Strata didn't stop.)
 async function unload(s) {
-  if (!cfg(s).on) return;
-  const h = await health(s);
-  if (!h.up || !h.loaded) return;
-  await fetch(`${url(s)}/v1/unload?wait=20`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
-    signal: AbortSignal.timeout(40000) }).catch(() => {});
+  if (!cfg(s).on && !used) return;
+  let h = await health(s);
+  if (!h.slow && (!h.up || !h.loaded)) return;
+  let busy = false;
+  try {
+    const res = await fetch(`${url(s)}/v1/unload?wait=20`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      signal: AbortSignal.timeout(40000) });
+    busy = !res.ok;
+  } catch { /* the check below says how it is */ }
+  h = await health(s, 10000);
+  if (!h.slow && (!h.up || !h.loaded)) { note(s, h, h.up ? 'Neko asked' : GONE); return; }
+  throw new Error(`Strata still has its model on the graphics card${busy ? ' because it is answering something' : ''}. Try again in a moment, or stop it in Settings → 🦙 Models → ⚡ Strata.`);
 }
 
+// "strata launch --stop". Throws when it says that didn't work.
+async function halt(s) {
+  const r = await run(s, ['launch', '--stop', '--preset', PRESET], { timeout: 200000 });
+  if (r.code) throw new Error(r.out.split(/\r?\n/).find((l) => /could not stop/i.test(l))?.trim() || lastError(r) || `it ended with code ${r.code}`);
+}
 async function stop(s) {
-  startedKey = '';
+  await cancel(); // a start that is still going would bring it back
   if (!find(s)) return;
-  await run(s, ['launch', '--stop', '--preset', PRESET], { timeout: 200000 });
-  note(s, { up: false });
+  await halt(s); // on an error "used" stays true: llama.cpp and closing the app still know about it
+  startedKey = '';
+  note(s, { up: false }, 'Neko stopped Strata');
   used = false;
 }
 // The app is closing: start "strata launch --stop" on its own and don't wait for it.
@@ -249,5 +318,5 @@ function stopOnQuit(s) {
   } catch { /* closing anyway */ }
 }
 
-module.exports = { configure, find, localFiles, launchArgs, configKey, check, start, ensure, health, status, unload, stop, stopOnQuit, url, spec,
-  isStarting: () => !!starting, log: () => logFile, MODELS, INSTALL, _test: { idleSeconds, lastError } };
+module.exports = { configure, find, localFiles, launchArgs, configKey, check, start, cancel, ensure, health, status, unload, stop, stopOnQuit, url, spec,
+  isStarting: () => !!starting, inUse: () => used, log: () => logFile, MODELS, INSTALL, _test: { idleSeconds, lastError } };

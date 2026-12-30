@@ -22,22 +22,28 @@ const LLAMA = 19962;
 strata.configure({ userData: dir });
 
 fs.writeFileSync(path.join(dir, 'server.js'), `
-let loaded = true, log = [];
+let loaded = true, log = [], mode = {}, now = 0, peak = 0;
 require('http').createServer((q, r) => { let b = ''; q.on('data', (d) => b += d).on('end', () => {
-  if (q.url === '/health') return r.end(JSON.stringify({ service: 'strata', model: 'qwen4-served', loaded, images: true, max_context: 65536 }));
+  if (q.url.startsWith('/mode?')) { mode = JSON.parse(decodeURIComponent(q.url.slice(6))); peak = 0; return r.end(); }
+  if (q.url === '/peak') return r.end(String(peak));
+  if (q.url === '/health') return void setTimeout(() => r.end(JSON.stringify({ service: 'strata', model: 'qwen4-served', loaded, images: true, max_context: 65536 })), mode.slowHealth || 0);
   if (q.url === '/log') return r.end(JSON.stringify(log));
   if (q.url === '/quit') { r.end(); process.exit(0); }
   log.push({ url: q.url, body: JSON.parse(b || '{}') });
+  if (q.url.startsWith('/v1/unload') && mode.busy) { r.statusCode = 409; return r.end('{}'); }
   if (q.url.startsWith('/v1/unload')) { loaded = false; return r.end('{}'); }
-  loaded = true;
-  r.end('data: {"choices":[{"delta":{"content":"Hi from Strata"}}]}\\n\\n: keep-alive\\n\\ndata: [DONE]\\n\\n');
+  loaded = true; now++; peak = Math.max(peak, now);
+  if (mode.poolFull > 0) { mode.poolFull--; now--; return r.end('data: {"error":{"message":"shared_kv_pool: out of physical pages (23741/32768 used, need 9893; increase STRATA_SHARED_KV_CELLS)"}}\\n\\n'); }
+  setTimeout(() => { now--; r.end('data: {"choices":[{"delta":{"content":"Hi from Strata"}}]}\\n\\n: keep-alive\\n\\ndata: [DONE]\\n\\n'); }, mode.think || 0);
 }); }).listen(${PORT}, '127.0.0.1');`);
 fs.writeFileSync(exe, `#!${process.execPath}
 const a = process.argv.slice(2), fs = require('fs');
 fs.appendFileSync(${JSON.stringify(calls)}, a.join(' ') + '\\n');
 if (a.includes('--plan')) { console.log(JSON.stringify({ ok: true, plan: { download: { gb: 0.9, text: 'About 0.9 GB' }, warnings: ['This engine does not list --idle-unload.', 'may run slower'] } })); process.exit(); }
-if (a.includes('--stop')) fetch('http://127.0.0.1:${PORT}/quit').catch(() => {});
+if (a.includes('--stop') && fs.existsSync(${JSON.stringify(path.join(dir, 'wont-stop'))})) { console.log('Could not stop angry-blob-cat: leftover_process_not_ended.'); process.exitCode = 1; }
+else if (a.includes('--stop')) fetch('http://127.0.0.1:${PORT}/quit').catch(() => {});
 else if (a.includes('Broken')) { console.log('    Downloading 10%'); console.error('strata: There is not enough free disk space.'); process.exitCode = 5; }
+else if (a.includes('Stuck')) { console.log('    Downloading 1%'); setInterval(() => {}, 1000); }
 else {
   console.log('    Loading the model');
   require('child_process').spawn(process.execPath, [${JSON.stringify(path.join(dir, 'server.js'))}], { detached: true, stdio: ['ignore', 'inherit', 'inherit'] }).unref();
@@ -132,4 +138,125 @@ test('a start that fails says why; without the program it says how to get it', {
   const off = S({ on: false });
   await assert.rejects(providers.chat({ s: off, spec: off.model, messages: [], onToken() {} }), /switched off/);
   assert.deepStrictEqual(await strata.status(off), []);
+});
+
+// ---------- One engine on the card at a time, also when something goes wrong ----------
+const posix = { skip: process.platform === 'win32' };
+const runs = () => fs.readFileSync(calls, 'utf8').trim().split('\n');
+const starts = () => runs().filter((l) => /--save-preset/.test(l)).length;
+const mode = (m) => fetch(`http://127.0.0.1:${PORT}/mode?${encodeURIComponent(JSON.stringify(m))}`);
+const ask = (s, spec, more = {}) => providers.chat({ s, spec, messages: [{ role: 'user', content: 'hello' }], think: 'off', onToken() {}, ...more });
+function fakeLlama(t, { stuck = false } = {}) {
+  const seen = { asked: [], answering: 0 };
+  let held = stuck ? 'loaded' : 'unloaded';
+  const srv = http.createServer((q, r) => {
+    seen.asked.push(q.url);
+    if (q.url.startsWith('/models/unload') && !stuck) held = 'unloaded';
+    if (!q.url.startsWith('/v1/chat')) { r.end(q.url === '/models' ? JSON.stringify({ data: [{ id: 'big', status: { value: held } }] }) : '{}'); return; }
+    held = 'loaded'; seen.answering++;
+    setTimeout(() => { seen.answering--; r.end('data: {"choices":[{"delta":{"content":"Hi from llama"}}]}\n\n'); }, 300);
+  }).listen(LLAMA, '127.0.0.1');
+  t.after(() => { srv.closeAllConnections(); srv.close(); });
+  return seen;
+}
+
+test('Strata keeps its model: llama.cpp loads nothing next to it, and says why', posix, async (t) => {
+  const seen = fakeLlama(t);
+  const s = S();
+  t.after(() => strata.stop(s));
+  await ask(s, s.model);
+  await mode({ busy: true });
+  await assert.rejects(ask(s, 'big'), /Strata still has its model on the graphics card because it is answering/);
+  assert.ok(!seen.asked.some((u) => u.startsWith('/v1/chat')));
+  await mode({});
+  assert.strictEqual((await ask(s, 'big')).content, 'Hi from llama');
+});
+
+test('llama.cpp keeps its model: unloading says so instead of going on', posix, async (t) => {
+  fakeLlama(t, { stuck: true });
+  await assert.rejects(require('../src/llamacpp').unloadAll(`http://127.0.0.1:${LLAMA}`, { wait: 300 }), /still has big on the graphics card/);
+});
+
+test('asked at the same moment, the engines take turns', posix, async (t) => {
+  const seen = fakeLlama(t);
+  const s = S();
+  t.after(() => strata.stop(s));
+  await ask(s, s.model);
+  let together = false;
+  const a = ask(s, 'big');
+  while (!seen.answering) await new Promise((r) => setTimeout(r, 10)); // llama.cpp is writing its answer
+  const b = ask(s, s.model, { onToken() { together ||= seen.answering > 0; } });
+  assert.deepStrictEqual((await Promise.all([a, b])).map((r) => r.content), ['Hi from llama', 'Hi from Strata']);
+  assert.ok(!together);
+  assert.ok(seen.asked.lastIndexOf('/models/unload?wait=1') > seen.asked.indexOf('/v1/chat/completions'), 'llama.cpp left the card in between');
+});
+
+test('four helpers: two at a time; a full memory pool is tried once more, alone', posix, async (t) => {
+  fakeLlama(t);
+  const s = S();
+  t.after(() => strata.stop(s));
+  await ask(s, s.model);
+  await mode({ think: 150 });
+  await Promise.all([1, 2, 3, 4].map(() => ask(s, s.model)));
+  assert.strictEqual(await (await fetch(`http://127.0.0.1:${PORT}/peak`)).text(), '2');
+  await mode({ poolFull: 1 });
+  assert.strictEqual((await ask(s, s.model)).content, 'Hi from Strata');
+  await mode({ poolFull: 9 });
+  await assert.rejects(ask(s, s.model), /ran out of chat memory. Start a new chat/);
+});
+
+test('a slow health answer is not a reason to start again', posix, async (t) => {
+  fakeLlama(t);
+  const s = S();
+  t.after(() => strata.stop(s));
+  await ask(s, s.model);
+  const before = starts();
+  await mode({ slowHealth: 3300 });
+  assert.strictEqual((await ask(s, s.model)).content, 'Hi from Strata');
+  assert.strictEqual(starts(), before);
+  await mode({});
+});
+
+test('Strata does not stop: said out loud, and llama.cpp still makes it leave the card', posix, async (t) => {
+  fakeLlama(t);
+  const s = S();
+  await ask(s, s.model);
+  fs.writeFileSync(path.join(dir, 'wont-stop'), '');
+  await assert.rejects(strata.stop(s), /Could not stop angry-blob-cat/);
+  assert.ok(strata.inUse());
+  await ask(S({ on: false }), 'big');
+  assert.strictEqual((await strata.health(s)).loaded, false);
+  fs.rmSync(path.join(dir, 'wont-stop'));
+  await strata.stop(s);
+  assert.ok(!strata.inUse() && !(await strata.health(s)).up);
+});
+
+test('a stuck start: Cancel ends it, and so does a long silence; a chat can start again after', posix, async (t) => {
+  fakeLlama(t);
+  const stuck = S({ model: 'qwen4-35b-a3b/Stuck' });
+  const going = assert.rejects(strata.start(stuck), /Starting Strata was canceled/);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.ok(await strata.cancel());
+  await going;
+  assert.match(runs().at(-1), /--stop/); // its server may be up already
+  assert.ok(!strata.isStarting() && !strata.inUse() && !(await strata.cancel()));
+  await assert.rejects(strata.start(stuck, { quiet: 400 }), /printed nothing for too long/);
+  assert.match(runs().at(-1), /--stop/);
+  const s = S();
+  assert.strictEqual((await ask(s, s.model)).content, 'Hi from Strata');
+  await strata.stop(s);
+});
+
+test('waiting for a turn: Stop works, and a stuck Strata start does not block llama.cpp for ever', async () => {
+  const turns = require('../src/local/card-turns').create({ patience: 40 });
+  const release = await turns.take('strata');
+  const stop = new AbortController();
+  const waiting = assert.rejects(turns.take('llamacpp', { signal: stop.signal }), { name: 'AbortError' });
+  stop.abort();
+  await waiting;
+  await assert.rejects(turns.take('llamacpp', { giveUp: () => 'still starting' }), /still starting/);
+  const next = turns.take('llamacpp');
+  release(); release(); // twice changes nothing
+  (await next)();
+  assert.strictEqual(turns.running('llamacpp'), 0);
 });
