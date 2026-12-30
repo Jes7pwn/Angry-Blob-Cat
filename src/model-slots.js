@@ -61,4 +61,14 @@ function swap(s, { pick, names = [] } = {}) {
   };
 }
 
-module.exports = { swap, findModel, short };
+// A new Main was picked (drop-down, "Use for chat"). Was it your Second? Then they trade places,
+// or both slots would hold the same model and there'd be nothing left to ⇄ to.
+//   before = the settings now, changes = what is about to be saved → the changes to save
+function keepBoth(before, changes) {
+  const main = changes?.model;
+  const second = changes?.routing?.fallbackModel ?? before.routing?.fallbackModel;
+  if (!main || !before.model || main === before.model || main !== second) return changes;
+  return { ...changes, routing: { ...(before.routing || {}), ...(changes.routing || {}), fallbackModel: before.model } };
+}
+
+module.exports = { swap, keepBoth, findModel, short };

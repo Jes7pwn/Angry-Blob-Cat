@@ -736,7 +736,7 @@ function applyLlamaSettings(before, next) {
 
 ipcMain.handle('settings:save', (_event, changes) => {
   const before = settings.load();
-  const next = settings.save(changes);
+  const next = settings.save(modelSlots.keepBoth(before, changes));
   if ('startWithWindows' in changes) applyStartWithWindows(next.startWithWindows);
   if ('preview3dGpu' in changes) preview3d.setWindowsGpuPreference(next.preview3dGpu).catch(() => {}); // used from the next start
   if ('character' in changes) {
@@ -954,7 +954,9 @@ ipcMain.handle('strata:off', async () => {
   const keep = (id) => (providers.isStrata(id) ? '' : id);
   const main = keep(s.model) || s.strata.before || keep(s.routing.fallbackModel) || '';
   const second = keep(s.routing.fallbackModel);
-  const saved = settings.save({ strata: { on: false }, model: main, routing: { fallbackModel: second === main ? '' : second, quickModel: keep(s.routing.quickModel) } });
+  // Going back needs llama.cpp: start it, unless a llama-server of your own answers already.
+  const wake = s.llamacpp.manage === false && (!main || providers.isLocal(main)) && !(await localAi.online(s));
+  const saved = settings.save({ ...(wake ? { llamacpp: { ...s.llamacpp, manage: true } } : {}), strata: { on: false }, model: main, routing: { fallbackModel: second === main ? '' : second, quickModel: keep(s.routing.quickModel) } });
   llamaServer.holdEmbedInRam(true); // stay in RAM until Strata has left the card
   applyLlamaSettings(s, saved);
   for (const w of [win, buddyWin]) w?.webContents.send('models:changed', { main, second: saved.routing.fallbackModel });
@@ -962,7 +964,7 @@ ipcMain.handle('strata:off', async () => {
   try { await strata.stop(s); } catch (err) { return { ok: false, message: `Back on llama.cpp, but Strata did not stop: ${err.message.replace(/\.+$/, '')}. Press "Stop Strata" to try again.` }; }
   embedFollows();
   setTimeout(refreshUsage, 1500);
-  return { ok: true, message: `✅ Back on llama.cpp (${modelSlots.short(main) || 'pick a model at the top'}).` };
+  return { ok: true, message: `✅ Back on llama.cpp (${modelSlots.short(main) || 'pick a model at the top'}).${wake ? ' I switched "Start llama-server for me" on again.' : ''}` };
 });
 ipcMain.handle('strata:openLog', () => shell.openPath(strata.log()));
 ipcMain.handle('strata:pickFolder', async () => (await pickFolder('Pick a folder for Strata\'s files')) || '');

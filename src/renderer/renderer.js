@@ -1150,6 +1150,12 @@ async function strataAction(call) {
   let r;
   try { r = await call(); } catch (err) { r = { ok: false, message: err.message }; }
   await showStrata(`${r.ok || r.message === 'Nothing was changed.' ? '' : '❌ '}${r.message}`);
+  // The switch changed these too. Show it, or the next Save would put the old choices back.
+  if (r.message !== 'Nothing was changed.') {
+    const s = await window.assistant.getSettings();
+    $('llamaManage').checked = s.llamacpp?.manage !== false;
+    fillModelPicker($('fallbackModel'), s.routing?.fallbackModel, 'Off');
+  }
   refreshModelsTab();
 }
 $('strataUse').addEventListener('click', () => strataAction(() => window.assistant.strataUse({

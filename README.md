@@ -676,6 +676,7 @@ Behind the scenes it goes into `llama-presets.ini`: `spec-type = draft-mtp`, `sp
 - **Won't start?** Press **Open log** (`strata.log`). The reason is also shown under the buttons.
 - **Stuck?** If Strata prints nothing for 15 minutes while starting, the cat stops waiting and says so. **Cancel** works at any time.
 - **"Strata still has its model on the graphics card"?** The cat won't load a second big model next to it. Try again in a moment, or press **Back to llama.cpp**. If Strata didn't stop, that button becomes **Stop Strata**.
+- **Is llama-server off?** **Back to llama.cpp** switches **Start llama-server for me** on again (v0.87.2).
 - **Why did it unload or restart?** [📒 Load history](#-local-ai-llamacpp-and-the-models-tab) gives the reason, for example a crash or changed choices.
 - **AMD and Intel cards, and Linux:** Strata supports them, but they are untested with this app.
 
