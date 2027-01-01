@@ -17,16 +17,22 @@ on:
     types: [published] # creating a Release on GitHub also builds and attaches the installer
   workflow_dispatch:
 
+# Building only needs to read the code. Only the small publish jobs (release tags only) may
+# write to the repo, and they run no npm code:
+#
+#   build (read) ─► publish-windows (write) ─┬─► publish-linux (write)
+#     └─► linux (read) ──────────────────────┘
+#                     publish-windows ─► preview: its own build (read) ─► publish (write)
 permissions:
-  contents: write # needed to create a Release
+  contents: read
 
 jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -55,7 +61,7 @@ jobs:
         run: npx electron-builder --win --x64 --publish never
 
       - name: Save installer on the run page
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Angry-Blob-Cat-Setup
           path: dist/*.exe
@@ -64,24 +70,47 @@ jobs:
       # and uses the .blockmap to download only the parts that changed.
       # IMPORTANT: the Release tag must match "version" in package.json (v0.5.0 = 0.5.0).
 
-      - name: Publish a Release (tags only)
+      - name: Hand the release files to the publish job (tags only)
         if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          files: |
+          name: windows-release
+          path: |
             dist/*.exe
             dist/*.exe.blockmap
             dist/latest.yml
+          if-no-files-found: error
 
-  # 🐧 Linux: Angry-Blob-Cat-x.y.z-x86_64.pacman and .AppImage. Runs after the Windows job, so
-  # the Release is there already (two jobs making the same Release at once can clash).
+  publish-windows:
+    needs: build
+    if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # needed to create a Release
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: windows-release
+          path: release
+
+      - name: Publish a Release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          fail_on_unmatched_files: true
+          files: |
+            release/*.exe
+            release/*.exe.blockmap
+            release/latest.yml
+
+  # 🐧 Linux: Angry-Blob-Cat-x.y.z-x86_64.pacman and .AppImage. Runs after the Windows job,
+  # which runs the tests.
   linux:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -104,7 +133,7 @@ jobs:
           test -x "/tmp/root/opt/Angry Blob Cat/angry-blob-cat"
 
       - name: Save the packages on the run page
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Angry-Blob-Cat-Linux
           path: |
@@ -112,19 +141,44 @@ jobs:
             dist/*.AppImage
 
       # latest-linux.yml tells the app's update checker about the newest Linux version.
-      - name: Add them to the Release (tags only)
+      - name: Hand the release files to the publish job (tags only)
         if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          files: |
+          name: linux-release
+          path: |
             dist/*.pacman
             dist/*.AppImage
             dist/latest-linux.yml
+          if-no-files-found: error
+
+  # After publish-windows, so the Release is there already (two jobs making the same Release
+  # at once can clash).
+  publish-linux:
+    needs: [linux, publish-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # needed to add files to the Release
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linux-release
+          path: release
+
+      - name: Add the Linux packages to the Release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          fail_on_unmatched_files: true
+          files: |
+            release/*.pacman
+            release/*.AppImage
+            release/latest-linux.yml
 
   # 🦀 The Tauri preview goes on the same Release (with latest-tauri.json for its updates).
   preview:
-    needs: build
-    if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
+    needs: publish-windows
+    permissions:
+      contents: write # the most its jobs may ask for: only its publish job does
     uses: ./.github/workflows/build-tauri-preview.yml
     with:
       release: true
