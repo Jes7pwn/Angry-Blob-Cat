@@ -1185,7 +1185,7 @@ This takes about 10 minutes, one time. You're making your own private "app" in G
 | `weather_get` | Now plus up to 7 days, °F or °C (automatic from your Windows region). |
 | `news_headlines` | Latest headlines from your feeds. The defaults are Hacker News, BBC World, The Verge and PC Gamer. Add your own as `Name | RSS link`, one per line. |
 
-**Safety:** `web_fetch` refuses addresses inside your PC or home network, so a web page can't trick the cat into poking your router or llama.cpp.
+**Safety:** `web_fetch` refuses addresses inside your PC or home network, so a web page can't trick the cat into poking your router or llama.cpp. It connects only to the address it checked.
 
 **If DuckDuckGo says "robot check":** wait a minute, or switch to Brave: get a free key at [api-dashboard.search.brave.com](https://api-dashboard.search.brave.com), choose Brave in Settings, and paste the key.
 
@@ -1966,6 +1966,7 @@ flowchart TB
 | `src/renderer/platform.js` | 🐧 Swaps the Windows words in the windows for Linux ones |
 | `src/dictation.js` | Presses Win+H for Windows dictation |
 | `src/web.js` | Web fetching with safety checks |
+| `src/local/safe-download.js` | 🔏 Downloads llama.cpp, Piper and yt-dlp, and refuses a file whose fingerprint (SHA-256) is wrong |
 | `src/updater.js` | Auto-updates from GitHub Releases |
 | `src/google/*.js` | Google sign-in, Gmail, Calendar, Tasks, Drive |
 | `src/local/obsidian.js` · `pc.js` · `code.js` · `safepath.js` | Obsidian, PC files, code files, and the folder fence |

@@ -20,6 +20,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const safe = require('./safe-download');
 
 const AUDIO = /\.(mp3|m4a|aac|flac|wav|ogg|oga|opus|wma|webm|aiff?|alac)$/i;
 const PLAYLIST = /\.(m3u8?|pls|wpl|xspf)$/i;
@@ -124,9 +125,8 @@ async function play({ query = '', shuffle: mix = false } = {}) {
 
 // ---------- ⬇️ Downloads with yt-dlp ----------
 
-const YTDLP_URL = process.platform === 'win32'
-  ? 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe'
-  : 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux';
+const YTDLP_LATEST = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/';
+const YTDLP_FILE = process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp_linux';
 const UPDATE_DAYS = 14; // YouTube changes often; an old yt-dlp stops working
 
 const ytdlpPath = () => path.join(userData || '.', 'yt-dlp', process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
@@ -152,8 +152,17 @@ function run(args, timeoutMs) {
   });
 }
 
+// Get yt-dlp, checked against the list of fingerprints in the same release ("<sha256>  yt-dlp.exe").
+// (Its own "-U" update checks that list by itself.)
+async function getYtdlp(exe, fetchFn) {
+  const res = await fetchFn(`${YTDLP_LATEST}SHA2-256SUMS`);
+  if (!res.ok) throw new Error(`Couldn't get yt-dlp's fingerprint (HTTP ${res.status}).`);
+  const line = (await res.text()).split(/\r?\n/).map((l) => l.trim().split(/\s+\*?/)).find((l) => l[1] === YTDLP_FILE);
+  await safe.download({ url: YTDLP_LATEST + YTDLP_FILE, file: exe, name: 'yt-dlp', sha256: line?.[0], fetchFn });
+}
+
 let installing = null;
-async function ensureYtdlp() {
+async function ensureYtdlp(fetchFn = fetch) {
   const exe = ytdlpPath();
   if (fs.existsSync(exe)) {
     const days = (Date.now() - fs.statSync(exe).mtimeMs) / 86400000;
@@ -165,11 +174,10 @@ async function ensureYtdlp() {
   if (!installing) {
     installing = (async () => {
       fs.mkdirSync(path.dirname(exe), { recursive: true });
-      const res = await fetch(YTDLP_URL);
-      if (!res.ok) throw new Error(`Couldn't get yt-dlp (HTTP ${res.status}).`);
-      const tmp = `${exe}.part`;
-      fs.writeFileSync(tmp, Buffer.from(await res.arrayBuffer()));
-      fs.renameSync(tmp, exe);
+      try { await getYtdlp(exe, fetchFn); } catch (err) {
+        if (!err.mismatch) throw err;
+        await getYtdlp(exe, fetchFn); // a new release came out between the two downloads? Once more.
+      }
       if (process.platform !== 'win32') fs.chmodSync(exe, 0o755);
       return exe;
     })().finally(() => { installing = null; });
