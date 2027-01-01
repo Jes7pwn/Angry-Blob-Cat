@@ -22,11 +22,17 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn, execFile } = require('child_process');
+const safe = require('./safe-download');
 
 // The last Windows build of Piper's engine (the project moved to Python
 // after this; the .onnx voice format is the same).
 const RELEASE = 'https://github.com/rhasspy/piper/releases/download/2023.11.14-2/';
 const ASSET = process.platform === 'win32' ? 'piper_windows_amd64.zip' : 'piper_linux_x86_64.tar.gz';
+// The fingerprints of those two files. The release never changes, so neither do these.
+const SHA256 = {
+  'piper_windows_amd64.zip': 'f3c58906402b24f3a96d92145f58acba6d86c9b5db896d207f78dc80811efcea',
+  'piper_linux_x86_64.tar.gz': 'a50cb45f355b7af1f6d758c1b360717877ba0a398cc8cbe6d2a7a3a26e225992'
+};
 const EXE = process.platform === 'win32' ? 'piper.exe' : 'piper';
 const IDLE_MS = 5 * 60 * 1000;
 
@@ -81,27 +87,15 @@ function status(voice = {}) {
 // ---------- Getting the engine ----------
 
 let installing = null;
-function install(onProgress = () => {}) {
-  if (!installing) installing = doInstall(onProgress).finally(() => { installing = null; });
+function install(onProgress = () => {}, fetchFn = fetch) {
+  if (!installing) installing = doInstall(onProgress, fetchFn).finally(() => { installing = null; });
   return installing;
 }
 
-async function doInstall(onProgress) {
+async function doInstall(onProgress, fetchFn) {
   fs.mkdirSync(engineDir(), { recursive: true });
   const archive = path.join(baseDir, ASSET);
-  const res = await fetch(RELEASE + ASSET);
-  if (!res.ok) throw new Error(`Download failed (HTTP ${res.status}).`);
-  const total = Number(res.headers.get('content-length')) || 0;
-  const out = fs.createWriteStream(archive);
-  let got = 0;
-  let lastPct = -1;
-  for await (const chunk of res.body) {
-    out.write(chunk);
-    got += chunk.length;
-    const pct = total ? Math.floor((got / total) * 100) : 0;
-    if (pct !== lastPct) { lastPct = pct; onProgress(pct); }
-  }
-  await new Promise((resolve, reject) => out.end((err) => (err ? reject(err) : resolve())));
+  await safe.download({ url: RELEASE + ASSET, file: archive, name: ASSET, sha256: SHA256[ASSET], fetchFn, onProgress });
   // Windows 10+ has tar.exe, which also opens .zip files.
   const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
   await new Promise((resolve, reject) =>

@@ -18,33 +18,46 @@
 // address that points at your own PC or private network.
 // ------------------------------------------------------------
 
-const dns = require('dns').promises;
+const dns = require('dns');
 const net = require('net');
+const { Agent, fetch } = require('undici'); // Node's own fetch, as a package: it lets us check each connection
 const { decodeEntities, stripTags } = require('./htmltext');
 
 const TIMEOUT_MS = 15 * 1000;
 const MAX_BYTES = 3 * 1024 * 1024;
 const MAX_TEXT = 8000;
 
-// Is this IP address inside your PC or a private network?
+// ---------- Addresses inside your PC or a private network ----------
+const V4 = [
+  ['0.0.0.0', 8], ['10.0.0.0', 8], ['127.0.0.0', 8],
+  ['169.254.0.0', 16],                    // link-local
+  ['172.16.0.0', 12], ['192.168.0.0', 16],
+  ['100.64.0.0', 10],                     // carrier-grade NAT
+  ['224.0.0.0', 3]                        // multicast and reserved
+];
+const V6 = [
+  ['::', 96],                             // ::1 (this PC), :: and old "IPv4 inside IPv6" addresses
+  ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], // private networks
+  ['ff00::', 8],                          // multicast
+  ['2002::', 16]                          // 6to4 (retired; can hide a private IPv4)
+];
+const blocked = new net.BlockList();
+for (const [ip, bits] of V4) {
+  blocked.addSubnet(ip, bits, 'ipv4');    // also matches ::ffff:127.0.0.1, in every spelling
+  blocked.addSubnet(`64:ff9b::${ip}`, 96 + bits, 'ipv6'); // NAT64: the same IPv4, written as IPv6
+}
+for (const [ip, bits] of V6) blocked.addSubnet(ip, bits, 'ipv6');
+
 function isPrivateIp(ip) {
-  if (net.isIPv4(ip)) {
-    const [a, b] = ip.split('.').map(Number);
-    return (
-      a === 10 || a === 127 || a === 0 ||
-      (a === 169 && b === 254) ||           // link-local
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 100 && b >= 64 && b <= 127) || // carrier-grade NAT
-      a >= 224                              // multicast and reserved
-    );
-  }
-  const v6 = ip.toLowerCase();
-  if (v6.startsWith('::ffff:')) return isPrivateIp(v6.slice(7));
-  return v6 === '::1' || v6 === '::' || v6.startsWith('fc') || v6.startsWith('fd') || v6.startsWith('fe80');
+  const plain = String(ip).replace(/%.*$/, ''); // fe80::1%eth0
+  const kind = net.isIP(plain);
+  return !kind || blocked.check(plain, kind === 6 ? 'ipv6' : 'ipv4'); // not an IP at all: refuse
 }
 
-async function checkUrl(raw) {
+const refuse = () => Object.assign(new Error('Links to your own PC or home network are blocked for safety.'), { refused: true });
+
+// The check before the connection: the kind of link, and addresses written as numbers.
+function checkUrl(raw) {
   let url;
   try {
     url = new URL(String(raw).trim());
@@ -53,14 +66,39 @@ async function checkUrl(raw) {
   }
   if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Only http and https links are allowed.');
   const host = url.hostname.replace(/^\[|\]$/g, '');
-  if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) {
-    throw new Error('Links to your own PC or home network are blocked for safety.');
-  }
-  const addresses = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true });
-  if (addresses.some((a) => isPrivateIp(a.address))) {
-    throw new Error('Links to your own PC or home network are blocked for safety.');
-  }
+  const name = host.replace(/\.$/, '');
+  if (name === 'localhost' || /\.(localhost|local|internal)$/.test(name)) throw refuse();
+  if (net.isIP(host) && isPrivateIp(host)) throw refuse();
   return url;
+}
+
+// The check while connecting: names are looked up here, ONCE, and the connection goes to exactly
+// the addresses we checked. (Looking a name up twice would let a hostile site answer with a
+// public address for the check and a private one for the connection: "DNS rebinding".)
+//
+//   example.com ─► look up ─► every address public? ─► connect to those
+//                                   └─ no ─► refused, nothing is sent
+function makeLookup(find = dns.lookup) {
+  return (host, options, done) => find(host, { ...options, all: true }, (err, list) => {
+    if (err) return done(err);
+    if (!list.length || list.some((a) => isPrivateIp(a.address))) return done(refuse());
+    return options.all ? done(null, list) : done(null, list[0].address, list[0].family);
+  });
+}
+const agent = new Agent({ connect: { lookup: makeLookup() } });
+
+// undici wraps connection errors in "fetch failed": show our own reason instead.
+async function get(url, dispatcher) {
+  try {
+    return await fetch(url, {
+      dispatcher,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: { 'User-Agent': 'AngryBlobCat/1.0 (desktop assistant)', Accept: 'text/html,text/plain,application/json;q=0.9,*/*;q=0.5' }
+    });
+  } catch (err) {
+    throw err.cause?.refused ? err.cause : err;
+  }
 }
 
 // Turn HTML into readable text.
@@ -95,20 +133,18 @@ async function readLimited(res) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-async function fetchPage({ url }) {
-  let current = await checkUrl(url);
+// dispatcher: how to connect (the tests bring their own).
+async function fetchPage({ url }, { dispatcher = agent } = {}) {
+  let current = checkUrl(url);
 
   // Follow up to 5 redirects ourselves, checking each new address.
   let res;
   for (let hop = 0; hop < 6; hop++) {
-    res = await fetch(current, {
-      redirect: 'manual',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: { 'User-Agent': 'AngryBlobCat/1.0 (desktop assistant)', Accept: 'text/html,text/plain,application/json;q=0.9,*/*;q=0.5' }
-    });
+    res = await get(current, dispatcher);
     const next = res.headers.get('location');
     if (res.status >= 300 && res.status < 400 && next) {
-      current = await checkUrl(new URL(next, current).toString());
+      await res.body?.cancel();
+      current = checkUrl(new URL(next, current).toString());
       continue;
     }
     break;
@@ -126,4 +162,4 @@ async function fetchPage({ url }) {
   return { url: current.toString(), title, text };
 }
 
-module.exports = { fetchPage, isPrivateIp, htmlToText };
+module.exports = { fetchPage, isPrivateIp, makeLookup, htmlToText };

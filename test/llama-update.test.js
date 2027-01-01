@@ -12,13 +12,16 @@ const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse('2026-12-23T12:00:00Z');
 const daysAgo = (n) => new Date(NOW - n * DAY).toISOString();
 
+// The fingerprint of the pretend download (fakeFetch answers 'zip' for every file).
+const ZIP_SHA = `sha256:${require('crypto').createHash('sha256').update('zip').digest('hex')}`;
+
 // A GitHub release with the usual Windows files.
 function release(build, ageDays, extra = {}) {
   const names = [`llama-b${build}-bin-win-cuda-12.4-x64.zip`, `llama-b${build}-bin-win-cuda-13.5-x64.zip`,
     'cudart-llama-bin-win-cuda-12.4-x64.zip', 'cudart-llama-bin-win-cuda-13.5-x64.zip',
     `llama-b${build}-bin-win-vulkan-x64.zip`, `llama-b${build}-bin-win-cpu-x64.zip`, `llama-b${build}-bin-ubuntu-x64.tar.gz`];
   return { tag_name: `b${build}`, published_at: daysAgo(ageDays), html_url: `https://example/b${build}`, draft: false, prerelease: false,
-    assets: names.map((n) => ({ name: n, browser_download_url: `https://dl/${n}`, size: 10 })), ...extra };
+    assets: names.map((n) => ({ name: n, browser_download_url: `https://dl/${n}`, size: 10, digest: ZIP_SHA })), ...extra };
 }
 const CUDA13 = { kind: 'cuda', major: 13, label: 'CUDA 13 (NVIDIA)' };
 
@@ -73,7 +76,7 @@ const run = async (exe) => fs.readFileSync(exe, 'utf8'); // "llama-server --vers
 const fakeFetch = (releases) => async (url) => {
   if (url === up.RELEASES_URL) return { ok: true, status: 200, json: async () => releases };
   if (url.startsWith(up.RELEASES_URL)) return { ok: true, status: 200, json: async () => [] };
-  return { ok: true, status: 200, headers: { get: () => '4' }, body: [Buffer.from(url)] };
+  return { ok: true, status: 200, headers: { get: () => '4' }, body: [Buffer.from('zip')] };
 };
 // "Unzip": the main zip holds llama-server + ggml-cuda + a brand-new DLL; cudart holds cublas.
 const fakeExtract = (build, reportBuild = build) => async (zip, dest) => {
@@ -142,6 +145,20 @@ test('a download without llama-server changes nothing', async () => {
     /no llama-server in it/);
   assert.ok(!stopped, 'llama-server keeps running');
   assert.strictEqual(fs.readFileSync(path.join(dir, 'ggml-cuda.dll'), 'utf8'), 'old cuda');
+});
+
+test('a download with a wrong or missing fingerprint changes nothing', async () => {
+  for (const [digest, says] of [[`sha256:${'0'.repeat(64)}`, /doesn't match/], [null, /Check now/]]) {
+    const { dir, exe } = fakeInstall(7412);
+    const rel = release(7460, 4);
+    for (const a of rel.assets) a.digest = digest;
+    const latest = up.pickRelease([rel], { flavor: CUDA13, now: NOW }).pick;
+    const did = [];
+    await assert.rejects(up.update({ exe, latest, installed: 7412, fetchFn: fakeFetch([]), run,
+      extract: async () => did.push('unzip'), stopServers: async () => did.push('stop') }), says);
+    assert.deepStrictEqual(did, [], 'not unzipped, and llama-server keeps running');
+    assert.strictEqual(fs.readFileSync(exe, 'utf8'), 'version: 7412 (old)');
+  }
 });
 
 test('a winget install is never touched', async () => {

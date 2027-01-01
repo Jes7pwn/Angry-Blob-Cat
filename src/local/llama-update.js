@@ -12,6 +12,7 @@
 //        • has a Windows zip of the SAME kind as yours (CUDA 13, CUDA 12, Vulkan, CPU…)
 //
 //   [Update] ─► download the zip(s) into <llama.cpp folder>\_update
+//            ─► check each one against the fingerprint (SHA-256) GitHub lists for it
 //            ─► unzip them there (Windows' own tar.exe opens .zip files)
 //            ─► stop llama-server (chat + memory search)
 //            ─► copy every file it replaces into <llama.cpp folder>\_backup\b7412
@@ -30,6 +31,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const safe = require('./safe-download');
 
 // llama.cpp ships 10-20 builds a day, so one page (100) is only about a week: we read up to 3.
 const RELEASES_URL = 'https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=100';
@@ -168,9 +170,9 @@ function managedBy(exe, { linux = isLinux } = {}) {
 // Release file names (from llama.cpp's release workflow):
 //   llama-b7412-bin-win-cuda-13.5-x64.zip   +   cudart-llama-bin-win-cuda-13.5-x64.zip (the CUDA DLLs)
 //   llama-b7412-bin-win-vulkan-x64.zip      llama-b7412-bin-win-cpu-x64.zip
-// Returns [{ name, url, size }] (one or two files), or null when that build has none for you.
+// Returns [{ name, url, size, sha256 }] (one or two files), or null when that build has none for you.
 function assetsFor(release, flavor) {
-  const list = (release?.assets || []).map((a) => ({ name: a.name, url: a.browser_download_url, size: a.size || 0 }));
+  const list = (release?.assets || []).map((a) => ({ name: a.name, url: a.browser_download_url, size: a.size || 0, sha256: safe.cleanSha256(a.digest) }));
   const find = (re) => list.find((a) => re.test(a.name));
   // Linux: llama-b12939-bin-ubuntu-cuda-13.5-x64.tar.gz + cudart-llama-b12939-bin-ubuntu-cuda-13.5-x64.tar.gz
   if (flavor.os === 'linux') {
@@ -335,25 +337,6 @@ function extractZip(zip, dest) {
     execFile(tar, args, { windowsHide: true, timeout: 5 * 60 * 1000 }, (err) => (err ? reject(new Error(`Could not unzip ${path.basename(zip)}: ${err.message}`)) : resolve())));
 }
 
-async function download(asset, file, fetchFn, onProgress) {
-  const res = await fetchFn(asset.url, { headers: { 'User-Agent': 'angry-blob-cat' } });
-  if (!res.ok) throw new Error(`Download of ${asset.name} failed (HTTP ${res.status}).`);
-  const total = Number(res.headers.get('content-length')) || asset.size || 0;
-  const out = fs.createWriteStream(file);
-  let got = 0;
-  let last = -1;
-  try {
-    for await (const chunk of res.body) {
-      if (!out.write(chunk)) await new Promise((r) => out.once('drain', r));
-      got += chunk.length;
-      const pct = total ? Math.floor((got / total) * 100) : 0;
-      if (pct !== last) { last = pct; onProgress(asset.name, pct); }
-    }
-  } finally {
-    await new Promise((resolve) => out.end(resolve));
-  }
-}
-
 // ---------- ⬆️ The update ----------
 // opts: { exe, latest (from check), installed, stopServers(), startServers(), fetchFn, extract, onProgress(text) }
 // Returns { ok, from, to, message }.
@@ -370,6 +353,9 @@ async function doUpdate({ exe, latest, installed = 0, stopServers = async () => 
   if (isWinget(exe)) throw new Error('This llama.cpp was installed with winget. Run "winget upgrade llama.cpp" in a terminal instead.');
   if (managedBy(exe)) throw new Error(`Not updated. ${managedBy(exe)}`);
   if (!latest?.assets?.length) throw new Error('No download was picked. Click "Check now" first.');
+  // Also true for a check saved by v0.89.0 or older: a new check brings the fingerprints.
+  const bare = latest.assets.find((a) => !a.sha256);
+  if (bare) throw new Error(`No fingerprint is known for ${bare.name}, so it was not downloaded. Click "Check now", then try again.`);
   const folder = path.dirname(exe);
   const exeName = path.basename(exe);
   const work = path.join(folder, '_update');
@@ -380,7 +366,7 @@ async function doUpdate({ exe, latest, installed = 0, stopServers = async () => 
   // 1. Download and unzip next to the old files (nothing is replaced yet).
   for (const a of latest.assets) {
     const file = path.join(work, a.name);
-    await download(a, file, fetchFn, (name, pct) => onProgress(`📥 Downloading ${name}: ${pct}%`));
+    await safe.download({ ...a, file, fetchFn, headers: { 'User-Agent': 'angry-blob-cat' }, onProgress: (pct) => onProgress(`📥 Downloading ${a.name}: ${pct}%`) });
     onProgress(`📦 Unzipping ${a.name}…`);
     await extract(file, unpacked);
   }
